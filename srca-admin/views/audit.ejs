@@ -1,0 +1,22 @@
+<%- include('partials/head') %>
+<h1>Audit log</h1>
+<p class="muted">The latest 200 actions. Entries can’t be edited or deleted.</p>
+<% if (!entries.length) { %><p>No activity recorded yet.</p><% } else { %>
+<div class="table-wrap">
+<table>
+  <thead><tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">Action</th><th scope="col">Record</th><th scope="col">Details</th></tr></thead>
+  <tbody>
+  <% entries.forEach(e => { %>
+    <tr>
+      <td><time datetime="<%= new Date(e.createdAt).toISOString() %>"><%= new Date(e.createdAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) %></time></td>
+      <td><%= e.userName || '—' %></td>
+      <td><code><%= e.action %></code></td>
+      <td><%= e.entityType ? `${e.entityType} ${e.entityId || ''}` : '—' %></td>
+      <td class="small"><%= e.details && Object.keys(typeof e.details === 'string' ? JSON.parse(e.details) : e.details).length ? (typeof e.details === 'string' ? e.details : JSON.stringify(e.details)) : '' %></td>
+    </tr>
+  <% }) %>
+  </tbody>
+</table>
+</div>
+<% } %>
+<%- include('partials/foot') %>

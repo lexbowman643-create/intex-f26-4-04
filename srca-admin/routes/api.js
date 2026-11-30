@@ -1,0 +1,132 @@
+// JSON API used by the field app (/app). Same sign-in, roles and audit log as
+// the admin site. All routes need a signed-in user who may record entries.
+//
+// Responses are small on purpose: field staff pay for every megabyte.
+
+const express = require('express');
+const entries = require('../lib/entries');
+const photos = require('../lib/photos');
+const audit = require('../lib/audit');
+const { can } = require('../lib/permissions');
+const { ROLES } = require('../lib/permissions');
+
+const router = express.Router();
+const MAX_BATCH = 25;
+const CHUNK_LIMIT = 80 * 1024; // phones send 64 KB pieces
+
+// API callers get JSON errors, not redirects to the sign-in page.
+router.use((req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  if (!req.user) return res.status(401).json({ error: 'signed-out' });
+  if (!can(req.user, 'entries.create')) return res.status(403).json({ error: 'role' });
+  next();
+});
+
+/** Who is signed in, plus the CSRF token the app must send with every change. */
+router.get('/session', (req, res) => {
+  const u = req.user;
+  res.json({
+    user: { id: u.id, name: u.name, role: u.role, roleLabel: ROLES[u.role].label, pillarId: u.pillarId, pillarName: u.pillarName },
+    csrfToken: req.session.csrfToken,
+  });
+});
+
+/** Lists the phone keeps for offline use (the business dropdown). */
+router.get('/reference', async (req, res, next) => {
+  try {
+    res.json({ businesses: await entries.listBusinesses(req.user), asOf: new Date().toISOString() });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/** Send a batch of entries saved on the phone. Each gets its own result. */
+router.post('/entries/sync', express.json({ limit: '300kb' }), async (req, res, next) => {
+  try {
+    const batch = Array.isArray(req.body.entries) ? req.body.entries.slice(0, MAX_BATCH) : [];
+    const results = [];
+    for (const input of batch) {
+      const outcome = await entries.saveFromDevice(req.user, input);
+      if (outcome.result === 'saved' && outcome.action !== 'repeat') {
+        await audit.record(req, outcome.action === 'insert' ? 'entry.create' : 'entry.update', { type: 'field_entry', id: input.clientId }, { via: 'field app', version: outcome.entry.version });
+      }
+      if (outcome.result === 'conflict') {
+        await audit.record(req, 'entry.conflict', { type: 'field_entry', id: input.clientId }, { baseVersion: input.baseVersion, serverVersion: outcome.entry.version });
+      }
+      const { action, ...reply } = outcome;
+      results.push({ clientId: input && input.clientId, ...reply });
+    }
+    res.json({ results });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/** This person's entries, so the phone can show review status. */
+router.get('/entries', async (req, res, next) => {
+  try {
+    res.json({ entries: await entries.listMine(req.user) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/** In a conflict, the person chose the server's version. */
+router.post('/entries/:clientId/keep-server', async (req, res, next) => {
+  try {
+    const entry = await entries.keepServerVersion(req.user, req.params.clientId);
+    if (!entry) return res.status(404).json({ error: 'not-found' });
+    await audit.record(req, 'entry.conflictResolved', { type: 'field_entry', id: entry.clientId }, { kept: 'server' });
+    res.json({ entry });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ── Photos (resumable) ──────────────────────────────────────────────────────
+
+/** Only the person who recorded the entry (or a reviewer) may upload its photos. */
+async function loadPhoto(req, res, next) {
+  try {
+    if (!entries.UUID.test(req.params.photoId)) return res.status(400).json({ error: 'bad-id' });
+    const photo = await entries.findPhoto(req.params.photoId);
+    // The entry must be synced before its photos, so an unknown photo means "send the entry first".
+    if (!photo) return res.status(404).json({ error: 'entry-not-synced' });
+    if (photo.recordedBy !== req.user.id && !can(req.user, 'entries.review')) return res.status(403).json({ error: 'not-yours' });
+    req.photo = photo;
+    next();
+  } catch (err) {
+    next(err);
+  }
+}
+
+router.get('/photos/:photoId', loadPhoto, async (req, res) => {
+  res.json(await photos.status(req.photo.photoId));
+});
+
+router.put('/photos/:photoId', loadPhoto, express.raw({ type: 'application/octet-stream', limit: CHUNK_LIMIT }), async (req, res, next) => {
+  try {
+    const offset = Number(req.get('x-upload-offset'));
+    if (!Number.isInteger(offset) || offset < 0 || !Buffer.isBuffer(req.body) || !req.body.length) {
+      return res.status(400).json({ error: 'bad-chunk' });
+    }
+    const result = await photos.appendChunk(req.photo.photoId, offset, req.body, req.photo.size);
+    if (result.complete && result.accepted) {
+      await entries.markPhotoComplete(req.photo.photoId);
+      await audit.record(req, 'photo.upload', { type: 'photo', id: req.photo.photoId }, { entry: req.photo.clientId, bytes: req.photo.size });
+    }
+    res.json(result);
+  } catch (err) {
+    if (err.status === 400) return res.status(400).json({ error: err.message });
+    next(err);
+  }
+});
+
+// JSON errors for anything that goes wrong in the API.
+router.use((err, req, res, next) => {
+  if (err.type === 'entity.too.large') return res.status(413).json({ error: 'too-large' });
+  console.error(err);
+  res.status(500).json({ error: 'server' });
+});
+
+module.exports = router;

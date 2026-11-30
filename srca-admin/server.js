@@ -1,0 +1,166 @@
+// SRCA admin site: Express + EJS.
+//
+// Run locally:  npm run dev   then open http://localhost:3001
+// Without database settings it runs on in-memory demo data (see lib/db.js).
+
+require('./lib/env');
+const path = require('path');
+const crypto = require('crypto');
+const express = require('express');
+const session = require('express-session');
+const helmet = require('helmet');
+
+const db = require('./lib/db');
+const memory = require('./lib/memory');
+const { hashPassword } = require('./lib/passwords');
+const { loadUser, csrf } = require('./lib/middleware');
+const { SCREENS } = require('./lib/screens');
+
+const app = express();
+const production = process.env.NODE_ENV === 'production';
+
+app.set('view engine', 'ejs');
+app.set('views', path.join(__dirname, 'views'));
+
+// Beanstalk puts a load balancer in front of the app. Trusting one proxy hop
+// lets req.ip and req.secure reflect the visitor, which rate limiting and
+// secure cookies depend on.
+app.set('trust proxy', 1);
+app.disable('x-powered-by');
+
+// HTTPS only. The load balancer terminates TLS and tells us the original
+// protocol in X-Forwarded-Proto; anything that arrived over HTTP is redirected.
+if (production) {
+  app.use((req, res, next) => (req.secure ? next() : res.redirect(301, `https://${req.headers.host}${req.originalUrl}`)));
+}
+
+// Security headers. The content security policy allows only our own files,
+// plus data: images for the MFA QR code. There is no inline JavaScript at all.
+app.use(
+  helmet({
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        imgSrc: ["'self'", 'data:', 'blob:'], // blob: for photo previews in the field app
+        styleSrc: ["'self'"],
+        scriptSrc: ["'self'"],
+        formAction: ["'self'"],
+        frameAncestors: ["'none'"],
+        upgradeInsecureRequests: production ? [] : null,
+      },
+    },
+    hsts: production ? { maxAge: 31536000 } : false,
+  }),
+);
+
+// Small, cacheable stylesheet: the whole admin site's CSS is a few KB, in
+// keeping with the client's low-bandwidth goal.
+app.use('/admin-assets', express.static(path.join(__dirname, 'public'), { maxAge: production ? '7d' : 0 }));
+
+// The field app (an installable web app). Its files are cached on the phone by
+// its service worker, so the browser's own HTTP cache is told to always check
+// for a newer version; otherwise an update could take days to reach phones.
+app.use('/app', express.static(path.join(__dirname, 'field-app'), {
+  setHeaders: res => res.set('Cache-Control', 'no-cache'),
+}));
+app.use(express.urlencoded({ extended: false, limit: '20kb' }));
+
+// Defaults every page template can rely on, set before anything that might
+// fail (such as the session store when the database is down), so an error
+// page can always be drawn.
+app.use((req, res, next) => {
+  Object.assign(res.locals, { user: null, can: () => false, roles: {}, path: req.path, screens: [], csrfToken: '', title: 'SRCA Staff' });
+  next();
+});
+
+// ── Sessions (the sign-in cookie) ───────────────────────────────────────────
+// The browser holds only a random session ID in a cookie named srca.sid. The
+// cookie is HttpOnly (JavaScript can't read it), Secure in production (HTTPS
+// only) and SameSite=Lax (not sent on cross-site form posts).
+//
+// Decision: with a database configured, sessions are stored in PostgreSQL,
+// because Beanstalk may run several servers behind the load balancer and they
+// must all recognize the same sign-in. Without one, sessions stay in memory.
+let store;
+if (db.configured) {
+  const PgStore = require('connect-pg-simple')(session);
+  // The table comes from db/schema.sql; the app's database login can't create tables.
+  store = new PgStore({
+    pool: db.pool,
+    tableName: 'user_sessions',
+    createTableIfMissing: false,
+    errorLog: err => console.error(`[sessions] ${err.code || err.message}`), // one line, not a stack trace
+  });
+}
+
+let secret = process.env.SESSION_SECRET;
+if (!secret) {
+  if (production) throw new Error('SESSION_SECRET must be set in production (Beanstalk environment property).');
+  secret = crypto.randomBytes(32).toString('hex'); // dev only: sign-ins reset on restart
+}
+
+app.use(
+  session({
+    name: 'srca.sid',
+    secret,
+    store,
+    resave: false,
+    saveUninitialized: false,
+    rolling: true, // each click extends the session...
+    cookie: { httpOnly: true, secure: production, sameSite: 'lax', maxAge: 8 * 60 * 60 * 1000 }, // ...up to 8 idle hours
+  }),
+);
+
+app.use(loadUser);
+app.use(csrf);
+app.use((req, res, next) => {
+  res.locals.screens = SCREENS;
+  res.locals.title = 'SRCA Staff';
+  next();
+});
+
+// ── Routes ──────────────────────────────────────────────────────────────────
+
+app.get('/', (req, res) => res.redirect(req.user ? '/admin' : '/login'));
+app.get('/health', (req, res) => res.type('text').send('ok')); // Beanstalk health check
+app.use(require('./routes/auth'));
+app.use('/api/app', require('./routes/api'));
+app.use('/admin/users', require('./routes/users'));
+app.use('/admin', require('./routes/admin'));
+
+app.use((req, res) => res.status(404).render('error', { title: 'Page not found', message: 'That page doesn’t exist.' }));
+
+// Never show stack traces to users; log them for the team instead.
+const DB_DOWN = ['ECONNREFUSED', 'ENOTFOUND', 'ETIMEDOUT', 'EAI_AGAIN', '57P01', '57P03'];
+app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  const dbDown = DB_DOWN.includes(err.code) || /timeout exceeded when trying to connect/i.test(err.message);
+  // Log a one-line reason for a down database; full details for anything else.
+  console.error(dbDown ? `[db] Can't reach the database (${err.code || err.message}).` : err);
+  const status = dbDown ? 503 : 500;
+  const title = dbDown ? 'Database not reachable' : 'Something went wrong';
+  const message = dbDown
+    ? 'The site can’t reach its database right now. Try again in a minute; if it keeps happening, tell an admin.'
+    : 'The error has been logged. Try again, and tell an admin if it keeps happening.';
+  if (req.path.startsWith('/api/')) return res.status(status).json({ error: dbDown ? 'database' : 'server' });
+  res.status(status).render('error', { title, message });
+});
+
+// ── Start ───────────────────────────────────────────────────────────────────
+
+const port = Number(process.env.PORT || 3001);
+(async () => {
+  if (db.configured) {
+    // Fail fast with a clear message rather than serving errors.
+    if (!(await db.isConnected())) console.error('[db] Database settings are present but the database is not answering. Check host, password and security groups.');
+    else console.log('[db] Connected to PostgreSQL.');
+  } else {
+    await memory.seed(hashPassword);
+    console.log(`[db] No database settings: DEMO MODE. Demo accounts: admin@ / editor@ / field@ / viewer@srca.test, password "${memory.DEMO_PASSWORD}"`);
+  }
+  const photos = require('./lib/photos');
+  console.log(`[photos] Storing photos ${photos.backend === 's3' ? `in S3 bucket ${process.env.PHOTO_BUCKET}` : 'on local disk (uploads/)'}.`);
+  app.listen(port, () => console.log(`SRCA admin: http://localhost:${port}`));
+})();
+
+module.exports = app;

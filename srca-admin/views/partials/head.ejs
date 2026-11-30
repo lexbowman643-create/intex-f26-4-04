@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title><%= title %> | SRCA Staff</title>
+  <link rel="stylesheet" href="/admin-assets/admin.css">
+  <script src="/admin-assets/admin.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="<%= user ? '/admin' : '/login' %>"><span class="brand-mark" aria-hidden="true">✳</span> SRCA Staff</a>
+  <% if (user) { %>
+    <div class="who">
+      <span><%= user.name %> · <%= roles[user.role].label %><% if (user.pillarName) { %> · <%= user.pillarName %><% } %></span>
+      <a href="/account">My account</a>
+      <form method="post" action="/logout"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="link" type="submit">Sign out</button></form>
+    </div>
+  <% } %>
+</header>
+<div class="<%= user ? 'shell' : 'shell shell--bare' %>">
+<% if (user) { %>
+  <nav class="side" aria-label="Staff">
+    <% const visible = screens.filter(s => can(s.permission)); %>
+    <% [...new Set(visible.map(s => s.group))].forEach(group => { %>
+      <p class="side-group"><%= group %></p>
+      <ul>
+        <% visible.filter(s => s.group === group).forEach(s => { %>
+          <% const current = s.path === '/admin' ? path === '/admin' : path.startsWith(s.path); %>
+          <li><a href="<%= s.path %>"<%- current ? ' aria-current="page"' : '' %>><%= s.title %><% if (!s.built) { %> <small>soon</small><% } %></a></li>
+        <% }) %>
+      </ul>
+    <% }) %>
+  </nav>
+<% } %>
+<main id="main" tabindex="-1">

@@ -1,0 +1,44 @@
+<%- include('partials/head') %>
+<% const money = n => n == null ? '—' : 'SI$' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 }); %>
+<div class="heading-row"><h1>Field entries</h1></div>
+<p class="muted">Entries synced from the field app<% if (user.role === 'field') { %> for <%= user.pillarName %><% } %>. Approve and reject are coming next.</p>
+<nav class="filters" aria-label="Filter by status">
+  <a href="/admin/entries"<%- !status ? ' aria-current="true"' : '' %>>All</a>
+  <% statuses.forEach(s => { %><a href="/admin/entries?status=<%= s %>"<%- status === s ? ' aria-current="true"' : '' %>><%= s[0].toUpperCase() + s.slice(1) %></a><% }) %>
+</nav>
+<% if (!entries.length) { %>
+  <p class="note">No entries yet. They appear here as soon as a phone syncs.</p>
+<% } else { %>
+<p class="small muted"><%= entries.length %> <%= entries.length === 1 ? 'entry' : 'entries' %></p>
+<div class="table-wrap">
+<table>
+  <thead><tr><th scope="col">Business and month</th><th scope="col">Employees</th><th scope="col">Hours</th><th scope="col">Revenue</th><th scope="col">Photos</th><th scope="col">Recorded</th><th scope="col">Status</th></tr></thead>
+  <tbody>
+  <% entries.forEach(e => { %>
+    <tr>
+      <td><strong><%= e.businessName %></strong><br><span class="small muted"><%= new Date(e.periodMonth + '-01T12:00:00').toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) %></span>
+        <% if (e.note) { %><br><span class="small"><%= e.note %></span><% } %></td>
+      <td><%= e.employees %></td>
+      <td><%= Number(e.hoursWorked).toLocaleString('en-US') %></td>
+      <td><%= money(e.monthlyRevenue) %></td>
+      <td>
+        <% if (!e.photos.length) { %><span class="muted">None</span><% } %>
+        <div class="thumbs">
+        <% e.photos.forEach(p => { %>
+          <% if (p.complete) { %><a href="/admin/photos/<%= p.photoId %>"><img src="/admin/photos/<%= p.photoId %>" alt="Photo from <%= e.businessName %><%= p.peopleShown ? ', showing ' + p.consents.map(c => c.personName).join(', ') : '' %>" width="56" height="56" loading="lazy"></a>
+          <% } else { %><span class="tag tag--off" title="Still uploading from the phone">Uploading</span><% } %>
+        <% }) %>
+        </div>
+        <% const people = e.photos.flatMap(p => p.consents); if (people.length) { %>
+          <span class="small muted">Consent: <%= people.map(c => c.isChild ? `${c.personName} (child; guardian ${c.guardianName})` : c.personName).join(', ') %></span>
+        <% } %>
+      </td>
+      <td class="small"><%= e.recordedByName %><br><%= e.entryDate %><br><%= e.latitude == null ? 'No location' : `${e.latitude.toFixed(4)}, ${e.longitude.toFixed(4)}` %></td>
+      <td><span class="status status--<%= e.reviewStatus %>"><%= e.reviewStatus %></span><% if (e.version > 1) { %><br><span class="small muted">edited (v<%= e.version %>)</span><% } %></td>
+    </tr>
+  <% }) %>
+  </tbody>
+</table>
+</div>
+<% } %>
+<%- include('partials/foot') %>

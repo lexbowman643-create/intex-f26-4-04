@@ -1,0 +1,54 @@
+<%- include('../partials/head') %>
+<div class="heading-row"><h1>Staff accounts</h1><a class="button" href="/admin/users/new">Add staff</a></div>
+
+<% if (message) { %>
+  <div class="alert alert--<%= message.type %>" role="<%= message.type === 'error' ? 'alert' : 'status' %>">
+    <p><%= message.message %></p>
+    <% if (message.tempPassword) { %><p><%= message.tempFor %>: <code class="key"><%= message.tempPassword %></code></p><% } %>
+  </div>
+<% } %>
+
+<div class="table-wrap">
+<table>
+  <thead><tr><th scope="col">Name</th><th scope="col">Role and pillar</th><th scope="col">Two-step</th><th scope="col">Last sign-in</th><th scope="col">Actions</th></tr></thead>
+  <tbody>
+  <% staff.forEach(s => { const self = s.id === user.id; %>
+    <tr class="<%= s.isActive ? '' : 'inactive' %>">
+      <td><strong><%= s.name %></strong><% if (self) { %> <span class="tag">you</span><% } %><br><span class="muted small"><%= s.email %></span>
+        <% if (!s.isActive) { %><br><span class="tag tag--off">Deactivated</span><% } %></td>
+      <td>
+        <form method="post" action="/admin/users/<%= s.id %>/access" class="inline" data-role-form>
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <label class="sr-only" for="role-<%= s.id %>">Role for <%= s.name %></label>
+          <select id="role-<%= s.id %>" name="role">
+            <% Object.entries(roles).forEach(([code, role]) => { %><option value="<%= code %>" <%= s.role === code ? 'selected' : '' %>><%= role.label %></option><% }) %>
+          </select>
+          <span data-pillar-field>
+            <label class="sr-only" for="pillar-<%= s.id %>">Pillar for <%= s.name %></label>
+            <select id="pillar-<%= s.id %>" name="pillarId">
+              <option value="">Pillar…</option>
+              <% pillars.forEach(p => { %><option value="<%= p.id %>" <%= String(s.pillarId) === String(p.id) ? 'selected' : '' %>><%= p.name %></option><% }) %>
+            </select>
+          </span>
+          <button class="button button--small" type="submit">Save</button>
+        </form>
+      </td>
+      <td><%= s.mfaEnabled ? 'On' : 'Not set up' %></td>
+      <td class="small"><%= s.lastLoginAt ? new Date(s.lastLoginAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) : 'Never' %></td>
+      <td class="actions">
+        <% const action = (path, label, confirm) => { %>
+          <form method="post" action="/admin/users/<%= s.id %>/<%= path %>"<% if (confirm) { %> data-confirm="<%= confirm %>"<% } %>>
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="link" type="submit"><%= label %></button>
+          </form>
+        <% } %>
+        <% action('reset-password', 'Reset password', `Give ${s.name} a new temporary password?`) %>
+        <% if (s.mfaEnabled) action('reset-mfa', 'Reset two-step', `Reset two-step sign-in for ${s.name}? They'll set it up again at next sign-in.`) %>
+        <% if (s.isActive && !self) action('deactivate', 'Deactivate', `Deactivate ${s.name}? They won't be able to sign in. Their history is kept.`) %>
+        <% if (!s.isActive) action('reactivate', 'Reactivate') %>
+      </td>
+    </tr>
+  <% }) %>
+  </tbody>
+</table>
+</div>
+<%- include('../partials/foot') %>

@@ -1,0 +1,10 @@
+<%- include('partials/head') %>
+<h1>Exports</h1>
+<p>Exports contain personal information. Each one is recorded in the audit log with your name and the time.</p>
+<form method="post" action="/admin/exports/crm.csv" class="card">
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <h2 class="h3">Contacts (CRM)</h2>
+  <p class="muted">Donors, funders, partners and everyone who sent an inquiry. Opens in Excel or Google Sheets.</p>
+  <button class="button" type="submit">Download CSV</button>
+</form>
+<%- include('partials/foot') %>

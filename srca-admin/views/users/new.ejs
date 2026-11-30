@@ -1,0 +1,24 @@
+<%- include('../partials/head') %>
+<h1>Add staff</h1>
+<%- include('../partials/errors') %>
+<form method="post" action="/admin/users/new" class="form card narrow" data-role-form>
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <label>Full name <input name="name" value="<%= values.name || '' %>" autocomplete="off" required></label>
+  <label>Email <input type="email" name="email" value="<%= values.email || '' %>" autocomplete="off" required></label>
+  <fieldset>
+    <legend>Role</legend>
+    <% Object.entries(roles).forEach(([code, role]) => { %>
+      <label class="choice"><input type="radio" name="role" value="<%= code %>" <%= (values.role || 'editor') === code ? 'checked' : '' %> required>
+        <span><strong><%= role.label %></strong> <span class="muted"><%= role.description %></span></span></label>
+    <% }) %>
+  </fieldset>
+  <label data-pillar-field>Pillar (field staff only)
+    <select name="pillarId">
+      <option value="">Choose a pillar</option>
+      <% pillars.forEach(p => { %><option value="<%= p.id %>" <%= String(values.pillarId) === String(p.id) ? 'selected' : '' %>><%= p.name %></option><% }) %>
+    </select>
+  </label>
+  <p class="muted small">They’ll get a temporary password to replace at first sign-in, then set up two-step sign-in.</p>
+  <button class="button" type="submit">Create account</button>
+</form>
+<%- include('../partials/foot') %>

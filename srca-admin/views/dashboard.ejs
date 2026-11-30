@@ -1,0 +1,32 @@
+<%- include('partials/head') %>
+<% const show = n => n === null || n === undefined ? '—' : Number(n).toLocaleString('en-US'); %>
+<h1>Dashboard</h1>
+<p class="muted">Results as of <%= new Date().toLocaleDateString('en-US', { dateStyle: 'long' }) %>, from approved field entries<% if (user.role === 'field') { %> in <%= user.pillarName %><% } %>.</p>
+
+<section aria-labelledby="totals-h">
+  <h2 id="totals-h" class="h3">Headline results</h2>
+  <dl class="tiles">
+    <div><dt>People served</dt><dd><%= show(totals.peopleServed) %></dd></div>
+    <div><dt>Active SRCA businesses</dt><dd><%= show(totals.activeBusinesses) %></dd></div>
+    <div><dt>People employed by them</dt><dd><%= show(totals.employees) %></dd></div>
+    <div><dt>Approved field entries</dt><dd><%= show(totals.approvedEntries) %></dd></div>
+  </dl>
+</section>
+
+<% if (queue) { %>
+<section aria-labelledby="queue-h">
+  <h2 id="queue-h" class="h3">Waiting for you</h2>
+  <dl class="tiles">
+    <div><dt>Field entries to review</dt><dd><%= show(queue.pendingEntries) %></dd>
+      <% if (can('entries.view')) { %><a href="/admin/entries"><%= can('entries.review') ? 'Review' : 'View' %> entries</a><% } %></div>
+    <% if (can('crm.view')) { %>
+      <div class="<%= queue.overdueInquiries ? 'tile--warn' : '' %>"><dt>No reply after <%= responseDays %> business days</dt><dd><%= show(queue.overdueInquiries) %></dd><a href="/admin/inquiries">Open inquiries</a></div>
+      <div><dt>Open inquiries assigned to you</dt><dd><%= show(queue.myInquiries) %></dd></div>
+      <div><dt>All open inquiries</dt><dd><%= show(queue.openInquiries) %></dd></div>
+    <% } %>
+  </dl>
+</section>
+<% } else { %>
+<p class="note">Board view: you see organization-wide totals only. Individual donors, inquiries and beneficiaries are not shown.</p>
+<% } %>
+<%- include('partials/foot') %>

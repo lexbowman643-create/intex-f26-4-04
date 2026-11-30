@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#153d32">
+  <title>SRCA Field</title>
+  <link rel="manifest" href="/app/manifest.webmanifest">
+  <link rel="icon" href="/app/icon-192.png">
+  <link rel="apple-touch-icon" href="/app/icon-192.png">
+  <link rel="stylesheet" href="/app/app.css">
+  <script src="/app/sync.js" defer></script>
+  <script src="/app/app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#view">Skip to content</a>
+  <header class="bar">
+    <a class="brand" href="#/"><span aria-hidden="true">✳</span> SRCA Field</a>
+    <span id="net-status" class="net" role="status"></span>
+  </header>
+  <main id="view" tabindex="-1"><p class="muted">Loading…</p></main>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <nav class="tabs" aria-label="App">
+    <a href="#/" data-tab="home">Home</a>
+    <a href="#/new" data-tab="new">New report</a>
+    <a href="#/entries" data-tab="entries">My entries</a>
+  </nav>
+  <noscript>SRCA Field needs JavaScript turned on.</noscript>
+</body>
+</html>

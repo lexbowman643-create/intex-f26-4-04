@@ -1,0 +1,31 @@
+<%- include('../partials/head') %>
+<section class="card narrow">
+  <h1>Staff sign in</h1>
+  <p class="muted">For SRCA staff and board members.</p>
+  <%- include('../partials/errors') %>
+  <form method="post" action="/login" class="form">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <input type="hidden" name="next" value="<%= next %>">
+    <label>Email <input type="email" name="email" value="<%= email %>" autocomplete="username" required autofocus></label>
+    <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
+    <button class="button" type="submit">Continue</button>
+  </form>
+  <p class="muted small">Forgot your password or lost your phone? Ask an SRCA admin to reset it.</p>
+</section>
+<% if (devAccounts) { %>
+<section class="card narrow dev-login" aria-labelledby="dev-h">
+  <h2 id="dev-h" class="h3">Development shortcut</h2>
+  <p class="muted small">Skips password and two-step sign-in. Only appears with <code>npm run dev</code>; it doesn’t exist on the live site.</p>
+  <div class="dev-buttons">
+    <% devAccounts.forEach(([email, label]) => { %>
+      <form method="post" action="/dev-login">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <input type="hidden" name="email" value="<%= email %>">
+        <input type="hidden" name="next" value="<%= next %>">
+        <button class="button button--small" type="submit"><%= label %></button>
+      </form>
+    <% }) %>
+  </div>
+</section>
+<% } %>
+<%- include('../partials/foot') %>
