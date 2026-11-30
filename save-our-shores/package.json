@@ -1,0 +1,6 @@
+{
+  "name": "save-our-shores-preview",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node server.mjs", "dev": "node --watch server.mjs" }
+}
