@@ -324,3 +324,52 @@ button, input, textarea, select { font: inherit; }
 
 /* Spam trap for the inquiry form: hidden from people, filled in by bots. */
 .hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+
+
+/* Impact map: self-contained SVG of the Solomon Islands */
+.map { background: var(--paper); }
+.map h2 { max-width: 18ch; }
+.map-intro { max-width: 44rem; margin-top: .8rem; color: var(--muted); font-size: 1.06rem; }
+.map-board { display: grid; gap: clamp(1.25rem, 3vw, 2rem); margin-top: clamp(1.5rem, 3vw, 2.25rem); align-items: start; }
+.map-board-placeholder { padding: 3rem 1rem; text-align: center; color: var(--muted); border: 1px dashed var(--line); border-radius: .6rem; }
+.map-svg-wrap { min-width: 0; }
+.map-svg { display: block; width: 100%; height: auto; }
+.map-sea { fill: #dce8e2; }
+.map-island { fill: #2c6d68; opacity: .85; }
+.map-markers { pointer-events: none; }
+.map-marker-btn { pointer-events: auto; cursor: pointer; }
+.map-marker-hit { fill: transparent; }
+.map-pin-ring { fill: none; stroke: #153d32; stroke-width: 3; }
+.map-pin-core { fill: #c6a15d; }
+.map-marker-btn.selected .map-pin-core { fill: #9a451e; }
+.map-marker-btn:focus-visible .map-pin-ring { stroke: #9a451e; stroke-width: 4; }
+.map-side { display: grid; gap: 1rem; min-width: 0; }
+.map-legend, .map-detail { padding: 1.1rem 1.25rem; background: #fffdf7; border: 1px solid var(--line); border-radius: .5rem; }
+.map-legend-line { display: flex; align-items: center; gap: .55rem; font-size: .92rem; color: var(--muted); }
+.map-pin-sample { flex: 0 0 auto; width: 1rem; height: 1rem; border-radius: 50%; background: #c6a15d; box-shadow: 0 0 0 3px #153d32; }
+.map-pin-sample { background: radial-gradient(circle at 50% 50%, #c6a15d 0 40%, #153d3222 41% 100%); }
+.map-asof { margin-top: .7rem; font-size: .88rem; color: var(--muted); }
+.map-asof strong { color: var(--ink); }
+.map-detail-hint { color: var(--muted); font-size: .95rem; }
+.map-detail h3 { font-size: 1.5rem; margin-bottom: .8rem; }
+.map-detail-list { display: grid; gap: .6rem; margin: 0; }
+.map-detail-list > div { display: grid; grid-template-columns: minmax(7rem, auto) 1fr; gap: .6rem; align-items: baseline; }
+.map-detail-list dt { font-size: .66rem; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); font-weight: 750; }
+.map-detail-list dd { margin: 0; font-weight: 700; }
+.map-detail-asof { margin-top: .9rem; padding-top: .7rem; border-top: 1px solid var(--line); font-size: .82rem; color: var(--muted); }
+.map-noscript { margin-top: 1rem; padding: 1rem; color: var(--muted); background: var(--sea); border-radius: .5rem; }
+@media (prefers-reduced-motion: reduce) { .map-marker-btn { transition: none; } }
+@media (min-width: 53rem) { .map-board { grid-template-columns: minmax(0, 1.65fr) minmax(15rem, 1fr); } }
+
+/* ── Impact map: project markers, photos & legend ────────────────────────── */
+.map-pin-sample--business { box-shadow: 0 0 0 3px #153d32; }
+.map-pin-sample--project { box-shadow: 0 0 0 3px #9a451e; background: #9a451e; border-radius: 2px; }
+.map-marker-project .map-sq-ring { fill: none; stroke: #9a451e; stroke-width: 3; }
+.map-marker-project .map-sq-core { fill: #9a451e; }
+.map-marker-project.selected .map-sq-core { fill: #153d32; }
+.map-marker-project.selected .map-sq-ring { stroke: #153d32; }
+.map-marker-project:focus-visible .map-sq-ring { stroke: #9a451e; stroke-width: 4; }
+.map-detail-photo { margin-bottom: .8rem; border-radius: .5rem; overflow: hidden; }
+.map-detail-photo img { display: block; width: 100%; height: 10rem; object-fit: cover; }
+.map-detail-kind { display: inline-block; margin-bottom: .4rem; padding: .15rem .6rem; border-radius: 999px; font-size: .72rem; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; background: #dce8e2; color: #153d32; }
+.map-detail-photo-note { margin-top: .6rem; font-size: .78rem; color: var(--muted); font-style: italic; }

@@ -150,6 +150,12 @@ async function publicResults() {
        ORDER BY e.period_month DESC, e.entry_date DESC LIMIT 1) latest ON TRUE
      WHERE b.is_active ORDER BY b.business_name`,
   );
+  // Active projects (e.g. WASH stations, school-fee support) with their map location.
+  const projects = await query(
+    `SELECT pj.project_id, pj.project_name, pj.province, pj.latitude, pj.longitude, pl.pillar_name
+     FROM projects pj JOIN pillars pl ON pl.pillar_id = pj.pillar_id
+     WHERE pj.is_active ORDER BY pj.project_name`,
+  );
   const rows = businesses.rows;
   const reported = rows.filter(r => r.employees != null);
   const asOf = reported.map(r => r.reviewed_at).sort((a, b) => b - a)[0] || null;
@@ -162,6 +168,10 @@ async function publicResults() {
       name: r.business_name, province: r.province, pillar: r.pillar_name, startDate: r.start_date,
       latitude: r.latitude == null ? null : Number(r.latitude), longitude: r.longitude == null ? null : Number(r.longitude),
       employees: r.employees, monthlyRevenueSbd: r.monthly_revenue_sbd == null ? null : Number(r.monthly_revenue_sbd), month: r.period_month,
+    })),
+    projects: projects.rows.map(r => ({
+      name: r.project_name, province: r.province, pillar: r.pillar_name,
+      latitude: r.latitude == null ? null : Number(r.latitude), longitude: r.longitude == null ? null : Number(r.longitude),
     })),
   };
 }
