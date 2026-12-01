@@ -38,7 +38,7 @@ async function loadItem(req, res, next) {
     const item = await content.getItem(Number(req.params.id));
     if (!item) return res.status(404).render('error', { title: 'Not found', message: 'That item doesn’t exist.' });
     if (!allowedType(req.user, item.item_type)) {
-      return res.status(403).render('error', { title: 'Not available for your role', message: 'Field staff can work on stories only.' });
+      return res.status(403).render('error', { title: 'Not available for your role', message: 'Staff accounts can work on stories only.' });
     }
     req.item = item;
     next();
@@ -77,7 +77,7 @@ router.get('/new', async (req, res, next) => {
 router.post('/new', async (req, res, next) => {
   try {
     const input = readForm(req.body);
-    const errors = allowedType(req.user, input.type) ? content.itemProblems(input, input.type === 'story') : ['Field staff can create stories only.'];
+    const errors = allowedType(req.user, input.type) ? content.itemProblems(input, input.type === 'story') : ['Staff accounts can create stories only.'];
     if (input.type === 'story' && req.app.locals.isReservedNewsSlug(input.slug)) errors.push('That web address is already used by a News article. Choose another.');
     if (input.type === 'story' && req.storyPhotoError) errors.push(req.storyPhotoError);
     if (!errors.length) {

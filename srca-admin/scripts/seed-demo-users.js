@@ -1,4 +1,4 @@
-// Add the four demo accounts (admin@, editor@, field@, viewer@srca.test) to the
+// Add the three demo accounts (admin@, editor@, field@srca.test) to the
 // database, so the one-click demo sign-in works there too.
 // Refuses production or when local demo sign-in is disabled (DEV_LOGIN=off).
 // Usage: npm run db:demo-users
@@ -12,7 +12,6 @@ const DEMO = [
   ['admin@srca.test', 'Ana Admin', 'admin', null],
   ['editor@srca.test', 'Eli Editor', 'editor', null],
   ['field@srca.test', 'Fiona Field', 'field', 3],
-  ['viewer@srca.test', 'Victor Viewer', 'viewer', null],
 ];
 
 (async () => {

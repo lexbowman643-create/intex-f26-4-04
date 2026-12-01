@@ -46,9 +46,8 @@ const attemptLimiter = rateLimit({
 const { demoLogin: DEV_LOGIN, mfaTesting: MFA_TEST_MODE } = require('../lib/auth-config');
 const DEV_ACCOUNTS = [
   ['admin@srca.test', 'Admin'],
-  ['editor@srca.test', 'Editor'],
-  ['field@srca.test', 'Field staff'],
-  ['viewer@srca.test', 'Viewer'],
+  ['editor@srca.test', 'Manager'],
+  ['field@srca.test', 'Staff'],
 ];
 if (DEV_LOGIN) console.warn('[auth] Demo sign-in is ON: anyone can sign in as a demo admin. Set DEV_LOGIN=off to disable.');
 

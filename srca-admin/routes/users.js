@@ -32,7 +32,7 @@ async function cleanAccess(body) {
   if (role !== 'field') return { role, pillarId: null };
   const pillarId = Number(body.pillarId);
   const pillars = await users.listPillars();
-  if (!pillars.some(p => Number(p.id) === pillarId)) return { error: 'Field staff need a pillar.' };
+  if (!pillars.some(p => Number(p.id) === pillarId)) return { error: 'Staff accounts need a pillar.' };
   return { role, pillarId };
 }
 

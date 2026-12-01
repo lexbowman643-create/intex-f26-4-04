@@ -3,14 +3,12 @@
 One Node server for Solomon Rise & Care Association staff:
 
 - **Field app** at `/app/`: an installable mobile web app (PWA) that field staff use to record business results with or without signal. Business metrics is the first entry type.
-- **Admin site** at `/admin`: sign-in with two-step verification (MFA), four roles, and these screens:
+- **Admin site** at `/admin`: sign-in with two-step verification (MFA), three roles (Admin, Manager, Staff), and these screens:
   - **Dashboard:** headline results and work waiting.
   - **Inquiries & contacts:** lite CRM, fed by the public inquiry form.
   - **Field entries:** approve or reject, and resolve sync conflicts.
   - **Site content:** drafts, publishing and version history.
   - **Photos & consent:** consent records and withdrawal.
-  - **Donor updates:** AI drafts from approved entries.
-  - **University projects:** rubric scoring and milestone funding.
   - **Admin tools:** staff accounts, exports, audit log and settings.
 
 Both use the same sign-in, roles and audit log.
@@ -30,9 +28,8 @@ Open http://localhost:3001 (admin site) or http://localhost:3001/app/ (field app
 | Email | Role |
 | --- | --- |
 | admin@srca.test | Admin |
-| editor@srca.test | Editor |
-| field@srca.test | Field staff (Job creation) |
-| viewer@srca.test | Viewer (board) |
+| editor@srca.test | Manager |
+| field@srca.test | Staff (Job creation) |
 
 All demo accounts use the password `srca-demo-password`. On first sign-in, each one walks through MFA setup: scan the QR code with Google Authenticator or Microsoft Authenticator. Restarting the server resets everything, including MFA.
 
@@ -66,21 +63,19 @@ Acceptance test (automated in headless Chrome, passed 5 runs in a row): 10 entri
 
 Defined in `lib/permissions.js`, the single source of truth. The menu and the server checks both read it.
 
-| Can… | Admin | Editor | Field staff | Viewer |
-| --- | :-: | :-: | :-: | :-: |
-| See headline totals | ✓ | ✓ | ✓ (own pillar) | ✓ |
-| See work queue counts | ✓ | ✓ | ✓ (own pillar) | |
-| Work inquiries and contacts (CRM) | ✓ | ✓ | | |
-| Record field entries | ✓ | ✓ | ✓ | |
-| View field entries | ✓ | ✓ | ✓ (own pillar) | |
-| Approve field entries (self-approval allowed, logged) | ✓ | ✓ | | |
-| Draft content | ✓ | ✓ | ✓ (stories) | |
-| Publish content, manage photo consent | ✓ | ✓ | | |
-| Draft donor updates | ✓ | ✓ | | |
-| Review university applications, release funds | ✓ | | | |
-| Export CSV, manage staff, audit log, settings, hard delete | ✓ | | | |
+| Can… | Admin | Manager | Staff |
+| --- | :-: | :-: | :-: |
+| See headline totals | ✓ | ✓ | ✓ (own pillar) |
+| See work queue counts | ✓ | ✓ | ✓ (own pillar) |
+| Work inquiries and contacts (CRM) | ✓ | ✓ | |
+| Record field entries | ✓ | ✓ | ✓ |
+| View field entries | ✓ | ✓ | ✓ (own pillar) |
+| Approve field entries (self-approval allowed, logged) | ✓ | ✓ | |
+| Draft content | ✓ | ✓ | ✓ (stories) |
+| Publish content, manage photo consent | ✓ | ✓ | |
+| Export CSV, manage staff, audit log, settings, hard delete | ✓ | | |
 
-Why there are four roles instead of three: most SRCA staff are field staff, who must record results without being able to publish or see donor data. None of the client's three roles fit them.
+Three roles: Admins control access, money and exports; Managers run the CRM, review entries and publish; Staff record results and stories for one pillar. University partners use the normal inquiry form (type "University"), so there is no separate university board.
 
 ## Local demo sign-in and temporary hosted testing
 
@@ -118,17 +113,15 @@ on `DEV_LOGIN=off` to disable this separate hosted testing mode.
 
 ## Admin screens
 
-The CRM, content, consent, donor-update, university and settings screens store their data only in PostgreSQL. In demo mode (no database) they show a page explaining how to connect one.
+The CRM, content, consent, donations and settings screens store their data only in PostgreSQL. In demo mode (no database) they show a page explaining how to connect one.
 
 | Screen | Who | What it does |
 | --- | --- | --- |
-| Inquiries & contacts | editor, admin | One contact per email (repeat submitters merged). Inquiries come from the public form. Filters: type, status, pillar, owner, search. Status pipeline New → Contacted → In conversation → Partner/Donor → Closed. Notes, extra people, owner, a flag after 5 business days with no reply, spam view, archive. AI triage suggestion (type, pillar, likely value, spam, owner); staff changes are logged in `triage_overrides` for the accuracy report. Draft reply → edit → send. Admins: CSV export (Exports) and permanent delete (type the email to confirm). |
-| Field entries | editor, admin review; field staff view their pillar | Approve, or reject with a note the field worker sees in the app. Self-approval allowed and flagged in the audit log. Sync conflicts screen: both versions side by side. |
-| Site content | editor, admin publish; field staff draft stories only | Pages, pillar pages, business profiles, stories. Every save is a new version; publish any version; restore old versions as drafts; take off the public site. Stories need recorded consent before publishing. |
-| Photos & consent | editor, admin | Every photo and story with who consented and when; children view; withdraw (off the public site immediately) and restore. |
-| Donor updates | editor, admin | Draft from a period's **approved** entries; every figure cites `[entry N]` (linked to the entry). Approval is blocked if a citation isn't an approved entry. Download as text. |
-| University projects | admin | Post problems; teams apply from the public endpoint; score against the rubric; approve; milestones; record a progress report; release funds (only after the report, audited). |
-| Settings | admin | Businesses and projects (with map locations) that the field app lists; auto-reply text; AI on/off; shows whether AI and email are configured. |
+| Inquiries & contacts | Manager, Admin | One contact per email (repeat submitters merged). Inquiries come from the public form. Filters: type, status, pillar, owner, search. Status pipeline New → Contacted → In conversation → Partner/Donor → Closed. Notes, extra people, owner, a flag after 5 business days with no reply, spam view, archive. AI triage suggestion (type, pillar, likely value, spam, owner); staff changes are logged in `triage_overrides` for the accuracy report. Draft reply → edit → send. Admins: CSV export (Exports) and permanent delete (type the email to confirm). |
+| Field entries | Manager, Admin review; Staff view their pillar | Approve, or reject with a note the field worker sees in the app. Self-approval allowed and flagged in the audit log. Sync conflicts screen: both versions side by side. |
+| Site content | Manager, Admin publish; Staff draft stories only | Pages, pillar pages, business profiles, stories. Every save is a new version; publish any version; restore old versions as drafts; take off the public site. Stories need recorded consent before publishing. |
+| Photos & consent | Manager, Admin | Every photo and story with who consented and when; children view; withdraw (off the public site immediately) and restore. |
+| Settings | Admin | Businesses and projects (with map locations) that the field app lists; auto-reply text; AI on/off; shows whether AI and email are configured. |
 
 ### Public endpoints (for the public website)
 
@@ -137,10 +130,8 @@ Mounted before sessions, so visitors get no cookie. Protected by a same-site Ori
 | Endpoint | Purpose |
 | --- | --- |
 | `POST /api/public/inquiries` | The contact form (already wired up in `srca-website`). Works with or without JavaScript. |
-| `POST /api/public/university-applications` | Student team applications (`problemId, teamName, university, contactName, contactEmail, proposal, requestedUsd`) |
 | `GET /api/public/results` | Headline results from **approved** entries only, with an `asOf` date, plus each business's latest numbers and map location |
 | `GET /api/public/content/:slug` | Published text for a page / pillar / business / story (withdrawn or consent-less stories return 404) |
-| `GET /api/public/university-problems` | Open problems |
 | `GET /api/public/photos/:id` | A photo from an approved entry with consent intact (withdrawn → 404) |
 
 ### AI (documented for the client)
@@ -148,8 +139,8 @@ Mounted before sessions, so visitors get no cookie. Protected by a same-site Ori
 - **Service:** Anthropic Claude API (Messages endpoint), called from `lib/ai.js`. Model set by `AI_MODEL` (default: a small, low-cost model). The key goes in `ANTHROPIC_API_KEY` (Secrets Manager → Beanstalk environment property).
 - **Data sent:**
   - *Triage and reply drafts:* only what the inquirer wrote about themselves (type, organization, pillars, giving range, message), never their email or phone.
-  - *Donor updates:* only business names, months and numbers, never field notes, people's names or photos. No beneficiary personal information is ever sent.
-- **A person approves everything:** nothing AI-written is sent automatically. Replies are sent by staff, and donor updates must be approved.
+  - No beneficiary personal information is ever sent.
+- **A person approves everything:** nothing AI-written is sent automatically. Replies are sent by staff.
 - **If the service is unavailable** (no key, switched off in Settings, slow over 15 s, or erroring), every feature falls back to keyword rules and templates, labelled "Rules" or "template" in the UI.
 - **Monthly cost:** fill in from Anthropic's current pricing × expected volume, which is a few hundred short requests a month at SRCA's scale.
 - **Accuracy:** run the 30+ sample inquiries through the form. The CRM page shows how many suggestions staff changed (`triage_overrides`).
@@ -257,8 +248,6 @@ Tested against PostgreSQL 16 with these roles: the admin and role tests, plus th
 | `routes/crm.js`, `lib/crm.js` | Inquiries & contacts |
 | `routes/content.js`, `lib/content.js` | Site content, versions, public results |
 | `routes/media.js`, `lib/media.js` | Photos & consent |
-| `routes/newsletter.js`, `lib/newsletter.js` | Donor updates |
-| `routes/university.js`, `lib/university.js` | University project board |
 | `routes/settings.js`, `lib/catalog.js`, `lib/settings.js` | Settings |
 | `routes/public-api.js` | Public endpoints used by the website |
 | `lib/ai.js`, `lib/mailer.js` | Claude API with rules fallback; email outbox + SES |

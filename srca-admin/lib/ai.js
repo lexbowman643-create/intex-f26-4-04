@@ -1,4 +1,4 @@
-// AI helpers: inquiry triage, draft replies and donor-update drafts.
+// AI helpers: inquiry triage and draft replies.
 //
 // Service: Anthropic's Claude API (Messages endpoint), called with fetch.
 //   ANTHROPIC_API_KEY  enables it (store in Secrets Manager / Beanstalk env)
@@ -10,8 +10,7 @@
 //    outside SRCA. Nothing here sends anything.
 //  - No beneficiary personal information and no photos are sent. Triage and
 //    replies send only what the inquirer wrote about themselves (no email or
-//    phone). Donor updates send only business names, months and numbers:
-//    never field notes, people's names or photos.
+//    phone).
 //  - If the API is not configured, switched off, slow or failing, every feature
 //    falls back to simple rules, marked "rules" so staff can tell.
 
@@ -144,53 +143,4 @@ async function draftReply(contact, inquiry, staffName) {
   }
 }
 
-// ── Donor updates from approved field entries ───────────────────────────────
-// entries: [{ id, businessName, periodMonth, employees, hoursWorked, monthlyRevenue }]
-// Every figure in the draft cites its entry as [entry 123]; the admin screen
-// turns those into links to the entry.
-
-const money = n => `SI$${Number(n).toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
-
-function updateRules(entries, periodLabel) {
-  const byBusiness = new Map();
-  for (const e of entries) {
-    if (!byBusiness.has(e.businessName)) byBusiness.set(e.businessName, []);
-    byBusiness.get(e.businessName).push(e);
-  }
-  const lines = [...byBusiness].map(([name, list]) => {
-    const latest = list.sort((a, b) => (a.periodMonth < b.periodMonth ? 1 : -1))[0];
-    const month = new Date(`${latest.periodMonth}-01T12:00:00`).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
-    return `- ${name}: ${latest.employees} people employed and ${money(latest.monthlyRevenue)} in revenue in ${month} [entry ${latest.id}].`;
-  });
-  const employed = [...byBusiness.values()].reduce((sum, list) => sum + list[0].employees, 0);
-  return {
-    title: `SRCA update: ${periodLabel}`,
-    body: `Thank you for standing with the people of the Solomon Islands.\n\nDuring ${periodLabel}, SRCA’s community businesses employed ${employed} local people across ${byBusiness.size} ${byBusiness.size === 1 ? 'business' : 'businesses'}:\n\n${lines.join('\n')}\n\nEvery number here comes from a visit report recorded by our field staff and approved by our team.\n\nWith gratitude,\nSolomon Rise & Care Association`,
-    source: 'rules',
-  };
-}
-
-async function donorUpdate(entries, periodLabel) {
-  if (!entries.length) return null;
-  if (!(await available())) return updateRules(entries, periodLabel);
-  try {
-    const data = entries
-      .map(e => `entry ${e.id}: ${e.businessName}, ${e.periodMonth}, employees ${e.employees}, hours ${e.hoursWorked}, revenue SI$${e.monthlyRevenue}`)
-      .join('\n');
-    const body = await ask(
-      'You draft short, warm donor updates for Solomon Rise & Care Association (SRCA), a small charity in the Solomon Islands that starts small businesses and hires local people. Use ONLY the figures provided. After every figure, cite its source exactly as [entry N]. Never invent numbers, names or stories. Plain text, under 250 words, no title line.',
-      `Period: ${periodLabel}\nApproved business reports:\n${data}`,
-      800,
-    );
-    // Safety check: every cited entry must be one we sent; otherwise use rules.
-    const cited = [...body.matchAll(/\[entry (\d+)\]/g)].map(m => Number(m[1]));
-    const known = new Set(entries.map(e => Number(e.id)));
-    if (!cited.length || cited.some(id => !known.has(id))) throw new Error('draft cited unknown or no entries');
-    return { title: `SRCA update: ${periodLabel}`, body, source: 'claude' };
-  } catch (err) {
-    console.warn(`[ai] donor update fell back to rules: ${err.message}`);
-    return updateRules(entries, periodLabel);
-  }
-}
-
-module.exports = { triage, triageRules, draftReply, donorUpdate, available, MODEL };
+module.exports = { triage, triageRules, draftReply, available, MODEL };

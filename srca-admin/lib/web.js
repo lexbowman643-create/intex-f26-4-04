@@ -3,8 +3,8 @@
 const db = require('./db');
 
 /**
- * Screens that store their data only in PostgreSQL (CRM, content, donor
- * updates, university board, settings). In demo mode (no database settings)
+ * Screens that store their data only in PostgreSQL (CRM, content,
+ * donations, settings). In demo mode (no database settings)
  * they explain how to connect one instead of failing.
  */
 function requireDatabase(req, res, next) {

@@ -31,7 +31,7 @@ async function count(sql, params) {
 }
 
 /**
- * Headline totals. Everyone, including viewers, may see these: they are
+ * Headline totals. Every role may see these: they are
  * calculated only from approved field entries and contain no personal data.
  */
 async function totals(user) {
@@ -75,7 +75,7 @@ function memoryTotals(pillar) {
   };
 }
 
-/** Work waiting for staff. Viewers never get this. */
+/** Work waiting for staff. */
 async function workQueue(user) {
   if (!can(user, 'dashboard.workQueue')) return null;
   const pillar = pillarScope(user);

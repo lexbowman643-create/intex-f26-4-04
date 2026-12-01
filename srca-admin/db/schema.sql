@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS pillars (
 );
 
 CREATE TABLE IF NOT EXISTS roles (
-  role_code  VARCHAR(20) PRIMARY KEY,          -- 'admin', 'editor', 'field', 'viewer'
+  role_code  VARCHAR(20) PRIMARY KEY,          -- 'admin', 'editor' (Manager), 'field' (Staff)
   role_label VARCHAR(40) NOT NULL
 );
 
@@ -60,8 +60,14 @@ INSERT INTO pillars (pillar_name) VALUES ('Education'), ('Basic human needs'), (
   ON CONFLICT (pillar_name) DO NOTHING;
 
 INSERT INTO roles (role_code, role_label) VALUES
-  ('admin', 'Admin'), ('editor', 'Editor'), ('field', 'Field staff'), ('viewer', 'Viewer')
-  ON CONFLICT (role_code) DO NOTHING;
+  ('admin', 'Admin'), ('editor', 'Manager'), ('field', 'Staff')
+  ON CONFLICT (role_code) DO UPDATE SET role_label = EXCLUDED.role_label;
+
+-- The read-only "viewer" (board) role was removed (Dec 1). Anyone who still has
+-- it is switched off and moved to Manager, so nobody gains access by accident;
+-- an admin can turn them back on from Staff accounts.
+UPDATE staff_users SET role_code = 'editor', is_active = FALSE, updated_at = NOW() WHERE role_code = 'viewer';
+DELETE FROM roles WHERE role_code = 'viewer';
 
 
 -- ── Field app ───────────────────────────────────────────────────────────────
@@ -153,7 +159,7 @@ DO $$ BEGIN
   END IF;
 END $$;
 
--- ═══ Admin screens (CRM, content, consent, donor updates, university board, settings) ═══
+-- ═══ Admin screens (CRM, content, consent, settings) ═══
 
 -- Settings the admin can change without a developer (email texts, AI on/off).
 CREATE TABLE IF NOT EXISTS app_settings (
@@ -311,84 +317,11 @@ ALTER TABLE content_versions ADD COLUMN IF NOT EXISTS story_photo_type TEXT;
 
 CREATE INDEX IF NOT EXISTS content_versions_item ON content_versions (item_id, created_at DESC);
 
--- ── Donor updates drafted from approved field entries ───────────────────────
-CREATE TABLE IF NOT EXISTS donor_updates (
-  update_id    SERIAL PRIMARY KEY,
-  period_start DATE NOT NULL,
-  period_end   DATE NOT NULL,
-  title        VARCHAR(160) NOT NULL,
-  body         TEXT NOT NULL,                                -- figures cite entries as [entry 123]
-  ai_source    VARCHAR(10) CHECK (ai_source IN ('claude', 'rules')),
-  status       VARCHAR(10) NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'approved')),
-  created_by   INT NOT NULL REFERENCES staff_users (user_id),
-  created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  approved_by  INT REFERENCES staff_users (user_id),
-  approved_at  TIMESTAMPTZ,
-  CHECK (period_end >= period_start)
-);
-
--- ── University project board ────────────────────────────────────────────────
-CREATE TABLE IF NOT EXISTS university_problems (
-  problem_id  SERIAL PRIMARY KEY,
-  title       VARCHAR(160) NOT NULL,
-  description TEXT NOT NULL,
-  pillar_id   INT REFERENCES pillars (pillar_id),
-  budget_usd  NUMERIC(12, 2) CHECK (budget_usd >= 0),
-  status      VARCHAR(10) NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'closed')),
-  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
-CREATE TABLE IF NOT EXISTS university_applications (
-  application_id SERIAL PRIMARY KEY,
-  problem_id     INT NOT NULL REFERENCES university_problems (problem_id),
-  team_name      VARCHAR(120) NOT NULL,
-  university     VARCHAR(160) NOT NULL,
-  contact_name   VARCHAR(120) NOT NULL,
-  contact_email  VARCHAR(254) NOT NULL,
-  proposal       TEXT NOT NULL,
-  requested_usd  NUMERIC(12, 2) CHECK (requested_usd >= 0),
-  status         VARCHAR(10) NOT NULL DEFAULT 'submitted' CHECK (status IN ('submitted', 'approved', 'rejected')),
-  decided_by     INT REFERENCES staff_users (user_id),
-  decided_at     TIMESTAMPTZ,
-  created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
-CREATE TABLE IF NOT EXISTS rubric_criteria (
-  criterion_id   SERIAL PRIMARY KEY,
-  criterion_name VARCHAR(80) NOT NULL UNIQUE,
-  description    VARCHAR(300),
-  max_points     INT NOT NULL CHECK (max_points > 0),
-  sort_order     INT NOT NULL DEFAULT 0
-);
-INSERT INTO rubric_criteria (criterion_name, description, max_points, sort_order) VALUES
-  ('Fit with the problem', 'Does the proposal solve the problem SRCA posted?', 5, 1),
-  ('Feasibility', 'Realistic scope, timeline and budget for the team.', 5, 2),
-  ('Local benefit', 'Lasting value for the community after the team leaves.', 5, 3),
-  ('Team capability', 'Relevant skills and faculty support.', 5, 4)
-  ON CONFLICT (criterion_name) DO NOTHING;
-
-CREATE TABLE IF NOT EXISTS application_scores (
-  application_id   INT NOT NULL REFERENCES university_applications (application_id) ON DELETE CASCADE,
-  criterion_id     INT NOT NULL REFERENCES rubric_criteria (criterion_id),
-  reviewer_user_id INT NOT NULL REFERENCES staff_users (user_id),
-  points           INT NOT NULL CHECK (points >= 0),
-  comment          VARCHAR(500),
-  scored_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  PRIMARY KEY (application_id, criterion_id, reviewer_user_id)
-);
-
-CREATE TABLE IF NOT EXISTS milestones (
-  milestone_id   SERIAL PRIMARY KEY,
-  application_id INT NOT NULL REFERENCES university_applications (application_id) ON DELETE CASCADE,
-  title          VARCHAR(160) NOT NULL,
-  due_date       DATE,
-  amount_usd     NUMERIC(12, 2) NOT NULL CHECK (amount_usd >= 0),
-  status         VARCHAR(20) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'report_received', 'released')),
-  report_text    TEXT,
-  report_at      TIMESTAMPTZ,
-  released_by    INT REFERENCES staff_users (user_id),
-  released_at    TIMESTAMPTZ
-);
+-- ── Removed features (Dec 1) ────────────────────────────────────────────────
+-- Donor updates and the university project board were dropped: university
+-- partners now use the normal inquiry form (type "University"). These lines
+-- delete the old tables and their data on databases that still have them.
+DROP TABLE IF EXISTS milestones, application_scores, rubric_criteria, university_applications, university_problems, donor_updates;
 
 ALTER TABLE entry_photos ADD COLUMN IF NOT EXISTS withdrawn_by INT REFERENCES staff_users (user_id);
 

@@ -161,8 +161,6 @@ app.use('/admin/users', require('./routes/users'));
 app.use('/admin/inquiries', require('./routes/crm'));
 app.use('/admin/content', require('./routes/content'));
 app.use('/admin/media', require('./routes/media'));
-app.use('/admin/newsletter', require('./routes/newsletter'));
-app.use('/admin/university', require('./routes/university'));
 app.use('/admin/donations', require('./routes/donations'));
 app.use('/admin/settings', require('./routes/settings'));
 app.use('/admin', require('./routes/admin'));
@@ -207,7 +205,7 @@ const port = Number(process.env.PORT || 3001);
       : '[db] Database unavailable; database-backed routes will report errors.'));
   } else {
     await memory.seed(hashPassword);
-    console.log(`[db] No database settings: DEMO MODE. Demo accounts: admin@ / editor@ / field@ / viewer@srca.test, password "${memory.DEMO_PASSWORD}"`);
+    console.log(`[db] No database settings: DEMO MODE. Demo accounts: admin@ / editor@ / field@srca.test, password "${memory.DEMO_PASSWORD}"`);
   }
   const photos = require('./lib/photos');
   console.log(`[photos] Storing photos ${photos.backend === 's3' ? `in S3 bucket ${process.env.PHOTO_BUCKET}` : 'on local disk (uploads/)'}.`);

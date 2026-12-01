@@ -12,7 +12,7 @@
         <span><strong><%= role.label %></strong> <span class="muted"><%= role.description %></span></span></label>
     <% }) %>
   </fieldset>
-  <label data-pillar-field>Pillar (field staff only)
+  <label data-pillar-field>Pillar (Staff role only)
     <select name="pillarId">
       <option value="">Choose a pillar</option>
       <% pillars.forEach(p => { %><option value="<%= p.id %>" <%= String(values.pillarId) === String(p.id) ? 'selected' : '' %>><%= p.name %></option><% }) %>

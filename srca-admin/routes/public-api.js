@@ -1,9 +1,7 @@
 // Public endpoints used by the public website (no sign-in):
 //   POST /api/public/inquiries                 the inquiry / contact form
-//   POST /api/public/university-applications   student team applications
 //   GET  /api/public/results                   headline results from approved field entries
 //   GET  /api/public/content/:slug             published page / pillar / business / story text
-//   GET  /api/public/university-problems       open problems for student teams
 //
 // Mounted before sessions, so public visitors never get a session cookie.
 // Protection instead of CSRF tokens: form posts must come from this site
@@ -14,7 +12,6 @@ const express = require('express');
 const rateLimit = require('express-rate-limit');
 const db = require('../lib/db');
 const crm = require('../lib/crm');
-const university = require('../lib/university');
 const content = require('../lib/content');
 const media = require('../lib/media');
 const photos = require('../lib/photos');
@@ -89,37 +86,6 @@ router.post('/inquiries', sameSite, limiter(), needDatabase, async (req, res, ne
     reply(req, res, 200, { ok: true });
     // Triage, auto-reply and staff notification happen after the visitor's "thank you".
     crm.afterSubmission(saved, inquiry);
-  } catch (err) {
-    next(err);
-  }
-});
-
-// ── University applications ─────────────────────────────────────────────────
-
-router.post('/university-applications', sameSite, limiter(), needDatabase, async (req, res, next) => {
-  try {
-    if (req.body.website) return reply(req, res, 200, { ok: true });
-    const text = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
-    const app = {
-      problemId: Number(req.body.problemId),
-      teamName: text(req.body.teamName, 120),
-      university: text(req.body.university, 160),
-      contactName: text(req.body.contactName, 120),
-      contactEmail: text(req.body.contactEmail, 254).toLowerCase(),
-      proposal: text(req.body.proposal, 8000),
-      requestedUsd: req.body.requestedUsd === '' || req.body.requestedUsd == null ? null : Number(req.body.requestedUsd),
-    };
-    const errors = [];
-    if (!app.teamName) errors.push('Enter your team name.');
-    if (!app.university) errors.push('Enter your university.');
-    if (!app.contactName) errors.push('Enter a contact name.');
-    if (!EMAIL.test(app.contactEmail)) errors.push('Enter a valid email address.');
-    if (app.proposal.length < 50) errors.push('Describe your proposal (at least a few sentences).');
-    if (app.requestedUsd != null && !(app.requestedUsd >= 0)) errors.push('Requested funding must be a number.');
-    if (!(await university.openProblem(app.problemId))) errors.push('That problem isn’t open for applications.');
-    if (errors.length) return reply(req, res, 400, { ok: false, errors });
-    await university.createApplication(app);
-    reply(req, res, 200, { ok: true });
   } catch (err) {
     next(err);
   }
@@ -201,14 +167,6 @@ router.get('/content/:slug', needDatabase, async (req, res, next) => {
     const item = await content.published(req.params.slug);
     if (!item) return res.status(404).json({ error: 'not-found' });
     res.json(item);
-  } catch (err) {
-    next(err);
-  }
-});
-
-router.get('/university-problems', needDatabase, async (req, res, next) => {
-  try {
-    res.json({ problems: await university.openProblems() });
   } catch (err) {
     next(err);
   }

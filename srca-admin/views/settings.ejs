@@ -10,7 +10,7 @@
   <label>Subject <input name="autoreply_subject" value="<%= values.autoreply_subject %>" required maxlength="200"></label>
   <label>Message <textarea name="autoreply_body" rows="7" required><%= values.autoreply_body %></textarea></label>
   <h2 class="h3">AI features</h2>
-  <label class="choice"><input type="checkbox" name="ai_enabled" <%= values.ai_enabled === 'on' ? 'checked' : '' %>> <span>Use AI for inquiry triage, reply drafts and donor-update drafts. When off, simple rules and templates are used instead.</span></label>
+  <label class="choice"><input type="checkbox" name="ai_enabled" <%= values.ai_enabled === 'on' ? 'checked' : '' %>> <span>Use AI for inquiry triage and reply drafts. When off, simple rules and templates are used instead.</span></label>
   <button class="button" type="submit">Save</button>
 </form>
 <aside class="card">

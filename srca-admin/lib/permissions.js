@@ -1,32 +1,30 @@
 // Roles and permissions: the single source of truth for who can do what.
 //
-// Decision: the client asked for three roles (admin, editor, viewer). We added
-// a fourth, "field", because most SRCA staff are field staff in the Solomon
-// Islands. They need to record results without being able to publish or see
-// donor data, which none of the original three roles allowed.
+// Three roles: Admin, Manager and Staff. Most SRCA staff work in the field in
+// the Solomon Islands and record results for one pillar without being able to
+// publish or see donor data. (Codes stay 'editor' and 'field' in the database;
+// only the labels changed. The read-only board "viewer" role was removed.)
 //
 // Decision: permissions live in code rather than in a database table. Roles
 // change rarely, code is reviewed through pull requests, and a typo in a table
 // row could silently grant access. The database stores only each user's role.
 //
 // Team decisions recorded here (Nov 30):
-//  - Editors may approve their own work (the team is too small to require two
+//  - Managers may approve their own work (the team is too small to require two
 //    people); self-approvals are flagged in the audit log instead.
-//  - Viewers (board) see totals only, never individual donors or inquiries.
-//  - Only admins review university applications and release milestone funds.
-//  - Field staff see everything within their own pillar, nothing outside it.
+//  - Staff see everything within their own pillar, nothing outside it.
+//  - University partners use the normal inquiry form (type "University").
 
 const ROLES = {
   admin: { label: 'Admin', description: 'Controls access, money, exports and deletion.' },
-  editor: { label: 'Editor', description: 'Runs the CRM, reviews field entries, publishes.' },
-  field: { label: 'Field staff', description: 'Records results and stories for one pillar; cannot publish.' },
-  viewer: { label: 'Viewer', description: 'Board members: read-only totals.' },
+  editor: { label: 'Manager', description: 'Runs the CRM, reviews field entries, publishes.' },
+  field: { label: 'Staff', description: 'Records results and stories for one pillar; cannot publish.' },
 };
 
 // Each permission lists the roles that hold it.
 const PERMISSIONS = {
   // Dashboard
-  'dashboard.totals': ['admin', 'editor', 'field', 'viewer'], // headline results everyone may see
+  'dashboard.totals': ['admin', 'editor', 'field'], // headline results everyone may see
   'dashboard.workQueue': ['admin', 'editor', 'field'], // counts of work waiting
 
   // Lite CRM (inquiries, donors, partners)
@@ -44,13 +42,6 @@ const PERMISSIONS = {
   'content.draft': ['admin', 'editor', 'field'], // field staff may draft stories
   'content.publish': ['admin', 'editor'],
   'media.manage': ['admin', 'editor'], // consent records, withdraw photos/stories
-
-  // AI-assisted donor updates
-  'newsletter.draft': ['admin', 'editor'],
-
-  // University project board
-  'university.review': ['admin'],
-  'university.releaseFunds': ['admin'],
 
   // Administration
   'users.manage': ['admin'],

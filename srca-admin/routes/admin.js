@@ -16,7 +16,7 @@ const router = express.Router();
 
 // ── Dashboard ───────────────────────────────────────────────────────────────
 // Everyone signed in sees the headline totals. Staff who do the work also see
-// what is waiting for them; viewers (board) see totals only.
+// what is waiting for them.
 
 router.get('/', requirePermission('dashboard.totals'), async (req, res, next) => {
   try {
@@ -64,7 +64,7 @@ router.post('/entries/:clientId/review', requirePermission('entries.review'), as
   }
 });
 
-// Jump to an entry by its number (used by donor-update citations).
+// Jump to an entry by its number.
 router.get('/entries/by-id/:id(\\d+)', requirePermission('entries.view'), async (req, res, next) => {
   try {
     const all = await entries.listForAdmin(req.user);

@@ -17,7 +17,6 @@ const demoUsers = [
   { email: 'admin@srca.test', name: 'Ana Admin', role: 'admin', pillarId: null },
   { email: 'editor@srca.test', name: 'Eli Editor', role: 'editor', pillarId: null },
   { email: 'field@srca.test', name: 'Fiona Field', role: 'field', pillarId: 3 },
-  { email: 'viewer@srca.test', name: 'Victor Viewer', role: 'viewer', pillarId: null },
 ];
 
 // Sample SRCA businesses (invented for the demo). Replace with real ones.
