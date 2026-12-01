@@ -3,7 +3,7 @@
 // editors and admins publish a version. Older versions stay for history and
 // can be restored as a new draft. Also: public results from approved entries.
 
-const { query } = require('./db');
+const { query, transaction } = require('./db');
 
 const TYPES = { page: 'Page', pillar: 'Pillar page', business: 'Business profile', story: 'Story' };
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -19,9 +19,9 @@ async function listItems({ type, onlyStories } = {}) {
      FROM content_items i
      LEFT JOIN pillars p ON p.pillar_id = i.pillar_id
      LEFT JOIN businesses b ON b.business_id = i.business_id
-     LEFT JOIN LATERAL (SELECT * FROM content_versions v WHERE v.item_id = i.item_id ORDER BY v.created_at DESC, v.version_id DESC LIMIT 1) latest ON TRUE
+     LEFT JOIN LATERAL (SELECT version_id, title, created_at, created_by, published_at FROM content_versions v WHERE v.item_id = i.item_id ORDER BY v.created_at DESC, v.version_id DESC LIMIT 1) latest ON TRUE
      LEFT JOIN staff_users lu ON lu.user_id = latest.created_by
-     LEFT JOIN LATERAL (SELECT * FROM content_versions v WHERE v.item_id = i.item_id AND v.published_at IS NOT NULL ORDER BY v.published_at DESC LIMIT 1) live ON TRUE
+     LEFT JOIN LATERAL (SELECT version_id, title, created_at, created_by, published_at FROM content_versions v WHERE v.item_id = i.item_id AND v.published_at IS NOT NULL ORDER BY v.published_at DESC, v.version_id DESC LIMIT 1) live ON TRUE
      WHERE ($1::text IS NULL OR i.item_type = $1) AND (NOT $2 OR i.item_type = 'story')
      ORDER BY CASE i.item_type WHEN 'page' THEN 1 WHEN 'pillar' THEN 2 WHEN 'business' THEN 3 ELSE 4 END, COALESCE(latest.created_at, i.created_at) DESC`,
     [type || null, Boolean(onlyStories)],
@@ -43,12 +43,12 @@ async function getItem(id) {
   const row = item.rows[0];
   if (!row) return null;
   const versions = await query(
-    `SELECT v.*, c.full_name AS created_by_name, pb.full_name AS published_by_name FROM content_versions v
+    `SELECT v.version_id, v.title, v.summary, v.body, v.story_photo_type, v.created_at, v.published_at, c.full_name AS created_by_name, pb.full_name AS published_by_name FROM content_versions v
      JOIN staff_users c ON c.user_id = v.created_by LEFT JOIN staff_users pb ON pb.user_id = v.published_by
      WHERE v.item_id = $1 ORDER BY v.created_at DESC, v.version_id DESC`,
     [id],
   );
-  const live = versions.rows.filter(v => v.published_at).sort((a, b) => b.published_at - a.published_at)[0] || null;
+  const live = versions.rows.filter(v => v.published_at).sort((a, b) => b.published_at - a.published_at || b.version_id - a.version_id)[0] || null;
   return { ...row, versions: versions.rows, latest: versions.rows[0] || null, live };
 }
 
@@ -67,20 +67,30 @@ function itemProblems(input, isStory) {
 }
 
 async function createItem(input, user) {
-  const created = await query(
-    `INSERT INTO content_items (item_type, slug, pillar_id, business_id, consent_person, consent_guardian, consent_given_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING item_id`,
-    [input.type, input.slug, input.pillarId || null, input.businessId || null, input.consentPerson || null, input.isChild ? input.consentGuardian : null, input.consentDate || null],
-  );
-  const id = created.rows[0].item_id;
-  await saveDraft(id, input, user);
-  return id;
+  return transaction(async client => {
+    const created = await client.query(
+      `INSERT INTO content_items (item_type, slug, pillar_id, business_id, consent_person, consent_guardian, consent_given_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING item_id`,
+      [input.type, input.slug, input.pillarId || null, input.businessId || null, input.consentPerson || null, input.isChild ? input.consentGuardian : null, input.consentDate || null],
+    );
+    const id = created.rows[0].item_id;
+    await saveDraft(id, input, user, client.query.bind(client));
+    return id;
+  });
 }
 
-async function saveDraft(itemId, input, user) {
-  const result = await query(
-    `INSERT INTO content_versions (item_id, title, summary, body, created_by) VALUES ($1, $2, $3, $4, $5) RETURNING version_id`,
-    [itemId, text(input.title, 160), text(input.summary, 400) || null, text(input.body, 50000), user.id],
+async function saveDraft(itemId, input, user, run = query) {
+  const photo = input.photo;
+  const result = await run(
+    `INSERT INTO content_versions (item_id, title, summary, body, created_by, story_photo, story_photo_type)
+     SELECT $1, $2, $3, $4, $5, COALESCE($6, previous.story_photo), COALESCE($7, previous.story_photo_type)
+     FROM (SELECT 1) AS seed
+     LEFT JOIN LATERAL (
+       SELECT story_photo, story_photo_type FROM content_versions WHERE item_id = $1
+       ORDER BY created_at DESC, version_id DESC LIMIT 1
+     ) AS previous ON $8::boolean RETURNING version_id`,
+    [itemId, text(input.title, 160), text(input.summary, 400) || null, text(input.body, 50000), user.id,
+      photo?.data || null, photo?.type || null, !input.restoring],
   );
   return result.rows[0].version_id;
 }
@@ -103,7 +113,11 @@ async function unpublish(itemId) {
 async function restore(itemId, versionId, user) {
   const old = await query('SELECT * FROM content_versions WHERE item_id = $1 AND version_id = $2', [itemId, versionId]);
   if (!old.rows[0]) return null;
-  return saveDraft(itemId, old.rows[0], user);
+  const version = old.rows[0];
+  return saveDraft(itemId, {
+    ...version, restoring: true,
+    photo: version.story_photo ? { data: version.story_photo, type: version.story_photo_type } : null,
+  }, user);
 }
 
 async function updateConsent(itemId, input) {
@@ -128,11 +142,47 @@ async function published(slug) {
      FROM content_items i JOIN content_versions v ON v.item_id = i.item_id AND v.published_at IS NOT NULL
      WHERE i.slug = $1 AND i.withdrawn_at IS NULL
        AND (i.item_type <> 'story' OR (i.consent_person IS NOT NULL AND i.consent_given_at IS NOT NULL))
-     ORDER BY v.published_at DESC LIMIT 1`,
+     ORDER BY v.published_at DESC, v.version_id DESC LIMIT 1`,
     [slug],
   );
   const row = result.rows[0];
   return row ? { type: row.item_type, slug: row.slug, title: row.title, summary: row.summary, body: row.body, publishedAt: row.published_at } : null;
+}
+
+const liveStories = `
+  FROM content_items i
+  JOIN LATERAL (
+    SELECT * FROM content_versions WHERE item_id = i.item_id AND published_at IS NOT NULL
+    ORDER BY published_at DESC, version_id DESC LIMIT 1
+  ) v ON TRUE
+  WHERE i.item_type = 'story' AND i.withdrawn_at IS NULL
+    AND i.consent_person IS NOT NULL AND i.consent_given_at IS NOT NULL`;
+
+async function listNewsStories() {
+  const result = await query(
+    `SELECT i.slug, v.title, v.summary, left(v.body, 180) AS excerpt,
+            v.version_id AS "versionId", v.story_photo_type IS NOT NULL AS "hasPhoto"
+     ${liveStories} ORDER BY v.published_at DESC, v.version_id DESC`,
+  );
+  return result.rows;
+}
+
+async function getNewsStory(slug) {
+  const result = await query(
+    `SELECT i.slug, v.title, v.summary, v.body, v.version_id AS "versionId",
+            v.story_photo_type IS NOT NULL AS "hasPhoto" ${liveStories} AND i.slug = $1`,
+    [slug],
+  );
+  return result.rows[0];
+}
+
+async function getNewsPhoto(slug, versionId) {
+  const result = await query(
+    `SELECT v.story_photo AS data, v.story_photo_type AS type
+     ${liveStories} AND i.slug = $1 AND v.version_id::text = $2 AND v.story_photo IS NOT NULL`,
+    [slug, versionId],
+  );
+  return result.rows[0];
 }
 
 /**
@@ -176,4 +226,4 @@ async function publicResults() {
   };
 }
 
-module.exports = { TYPES, SLUG, listItems, getItem, itemProblems, createItem, saveDraft, publish, unpublish, restore, updateConsent, setWithdrawn, published, publicResults };
+module.exports = { TYPES, SLUG, listItems, getItem, itemProblems, createItem, saveDraft, publish, unpublish, restore, updateConsent, setWithdrawn, published, publicResults, listNewsStories, getNewsStory, getNewsPhoto };

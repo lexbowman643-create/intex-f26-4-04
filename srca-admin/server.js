@@ -63,8 +63,11 @@ app.use(
   }),
 );
 
+const storyContent = require('./lib/content');
+const news = db.configured ? storyContent : undefined;
+
 // The imported public handler reserves staff/API paths and needs no session.
-app.use((req, res, next) => Promise.resolve(publicWebsite(req, res, next)).catch(next));
+app.use((req, res, next) => Promise.resolve(publicWebsite(req, res, next, news)).catch(next));
 
 // Small, cacheable stylesheet: the whole admin site's CSS is a few KB, in
 // keeping with the client's low-bandwidth goal.
@@ -127,6 +130,11 @@ app.use(
 );
 
 app.use(loadUser);
+const readStoryForm = require('./lib/story-upload');
+app.post(['/admin/content/new', '/admin/content/:id(\\d+)'], (req, res, next) => {
+  if (!req.user) return next();
+  readStoryForm(req, res, next);
+});
 app.use(csrf);
 app.use((req, res, next) => {
   res.locals.screens = SCREENS;
@@ -191,7 +199,7 @@ app.use((err, req, res, next) => {
 
 const port = Number(process.env.PORT || 3001);
 (async () => {
-  ({ publicWebsite } = await import('../srca-website/server.mjs'));
+  ({ publicWebsite, isReservedNewsSlug: app.locals.isReservedNewsSlug } = await import('../srca-website/server.mjs'));
   if (db.configured) {
     // Do not hold liveness/public pages hostage to database availability.
     void db.isConnected().then(connected => console.log(connected

@@ -26,7 +26,7 @@ const escape = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;
 const link = (href, label, alternate = false) => `<a class="button${alternate ? ' button--outline' : ''}" href="${href}">${label}<span aria-hidden="true">↗</span></a>`;
 const intro = (label, title, copy = '') => `<section class="intro wrap"><p class="eyebrow">${label}</p><h1>${title}</h1>${copy ? `<p class="lead">${copy}</p>` : ''}</section>`;
 const programCards = () => programs.map((program, index) => `<article class="program ${program.tone}"><span class="program-icon" aria-hidden="true">${['✦', '≈', '↗'][index]}</span><h3>${escape(program.name)}</h3><p>${escape(program.description)}</p></article>`).join('');
-const storyCards = entries => entries.map(article => `<article class="story"><a href="/post/${article.slug}"><div class="story-art ${article.tone}"><img src="${article.image}" alt="${escape(article.imageAlt)}" loading="lazy"></div><div class="story-copy"><p class="eyebrow">${article.category}</p><h3>${article.title}</h3><p>${article.summary}</p><span class="story-link">Read story <span aria-hidden="true">↗</span></span></div></a></article>`).join('');
+const storyCards = entries => entries.map(article => `<article class="story"><a href="/post/${article.slug}"><div class="story-art ${article.tone}"><img src="${article.image}" alt="${escape(article.imageAlt)}" loading="lazy"></div><div class="story-copy"><p class="eyebrow">${escape(article.category)}</p><h3>${escape(article.title)}</h3><p>${escape(article.summary)}</p><span class="story-link">Read story <span aria-hidden="true">↗</span></span></div></a></article>`).join('');
 
 function layout(title, path, body) {
   const nav = navigation.map(([href, label]) => {
@@ -83,7 +83,20 @@ for (const article of articles) {
   pages.set(`/post/${article.slug}`, [article.title, () => `${intro(article.category, article.title, article.summary)}<article class="wrap reading article"><div class="story-art ${article.tone}"><img src="${article.image}" alt="${escape(article.imageAlt)}"></div>${article.paragraphs.map(p => `<p>${escape(p)}</p>`).join('')}<a href="/blog">← All news</a></article><section class="wrap section"><h2>Related updates</h2><div class="grid two">${storyCards(articles.filter(entry => entry !== article))}</div></section>`]);
 }
 
-export async function publicWebsite(request, response, next) {
+export const isReservedNewsSlug = slug => pages.has(`/post/${slug}`);
+
+function newsCard(story) {
+  return {
+    ...story,
+    summary: story.summary || story.excerpt || '',
+    category: 'SRCA story',
+    tone: 'sea',
+    image: story.hasPhoto ? `/post/${story.slug}/photo/${story.versionId}` : '/coast.png',
+    imageAlt: '',
+  };
+}
+
+export async function publicWebsite(request, response, next, news) {
   const path = new URL(request.url, 'http://localhost').pathname.replace(/\/$/, '') || '/';
   if (next && /^\/(admin|admin-assets|app|api|auth|login|logout|account|dev-login|health)(\/|$)/.test(path)) return next();
   const send = (status, type, body) => {
@@ -100,6 +113,36 @@ export async function publicWebsite(request, response, next) {
       return send(200, asset[1], await readFile(new URL(`./public/${asset[0]}`, import.meta.url)));
     } catch (error) {
       return send(error.code === 'ENOENT' ? 404 : 500, 'text/plain; charset=utf-8', 'Asset unavailable.');
+    }
+  }
+  if (news) {
+    const post = /^\/post\/([a-z0-9]+(?:-[a-z0-9]+)*)(?:\/photo\/(\d+))?$/.exec(path);
+    try {
+      if (path === '/blog') {
+        const stories = (await news.listNewsStories()).filter(story => !pages.has(`/post/${story.slug}`));
+        response.setHeader('Cache-Control', 'no-store');
+        const body = `${intro('News', 'Stories and program notes.')}<section class="wrap section" aria-label="Latest news"><div class="grid three">${storyCards([...stories.map(newsCard), ...articles])}</div></section>`;
+        return send(200, 'text/html; charset=utf-8', layout('News', path, body));
+      }
+      if (post && !pages.has(`/post/${post[1]}`)) {
+        response.setHeader('Cache-Control', 'no-store');
+        if (post[2]) {
+          const photo = await news.getNewsPhoto(post[1], post[2]);
+          if (photo) return send(200, photo.type, photo.data);
+        } else {
+          const story = await news.getNewsStory(post[1]);
+          if (story) {
+            const card = newsCard(story);
+            const paragraphs = story.body.split(/\r?\n\s*\r?\n/).map(paragraph => `<p>${escape(paragraph)}</p>`).join('');
+            const body = `${intro('SRCA story', escape(story.title), story.summary ? escape(story.summary) : '')}<article class="wrap reading article"><div class="story-art sea"><img src="${card.image}" alt=""></div>${paragraphs}<a href="/blog">← All news</a></article>`;
+            return send(200, 'text/html; charset=utf-8', layout(story.title, path, body));
+          }
+        }
+      }
+    } catch (err) {
+      if (path !== '/blog') throw err;
+      console.error('[news]', err.code || err.message);
+      response.setHeader('Cache-Control', 'no-store');
     }
   }
   const page = pages.get(path);

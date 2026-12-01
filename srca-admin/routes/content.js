@@ -78,7 +78,10 @@ router.post('/new', async (req, res, next) => {
   try {
     const input = readForm(req.body);
     const errors = allowedType(req.user, input.type) ? content.itemProblems(input, input.type === 'story') : ['Field staff can create stories only.'];
+    if (input.type === 'story' && req.app.locals.isReservedNewsSlug(input.slug)) errors.push('That web address is already used by a News article. Choose another.');
+    if (input.type === 'story' && req.storyPhotoError) errors.push(req.storyPhotoError);
     if (!errors.length) {
+      if (input.type === 'story') input.photo = req.storyPhoto;
       try {
         const id = await content.createItem(input, req.user);
         await audit.record(req, 'content.create', { type: 'content', id }, { itemType: input.type, slug: input.slug });
@@ -110,10 +113,16 @@ router.post('/:id(\\d+)', loadItem, async (req, res, next) => {
       flash(req, 'error', 'A title and text are required.');
       return res.redirect(`/admin/content/${req.item.item_id}`);
     }
+    if (req.item.item_type === 'story' && req.storyPhotoError) {
+      flash(req, 'error', req.storyPhotoError);
+      return res.redirect(`/admin/content/${req.item.item_id}`);
+    }
+    if (req.item.item_type === 'story') input.photo = req.storyPhoto;
     const versionId = await content.saveDraft(req.item.item_id, input, req.user);
     await audit.record(req, 'content.draft', { type: 'content', id: req.item.item_id }, { versionId });
     // Editors can save and publish in one step.
-    if (req.body.publishNow === '1' && can(req.user, 'content.publish')) {
+    if (req.body.publishNow === '1' && can(req.user, 'content.publish') &&
+        (req.item.item_type !== 'story' || (req.item.consent_person && req.item.consent_given_at && !req.item.withdrawn_at))) {
       await content.publish(req.item.item_id, versionId, req.user);
       await audit.record(req, 'content.publish', { type: 'content', id: req.item.item_id }, { versionId });
       flash(req, 'success', 'Saved and published.');
@@ -128,8 +137,8 @@ router.post('/:id(\\d+)', loadItem, async (req, res, next) => {
 
 router.post('/:id(\\d+)/versions/:versionId(\\d+)/publish', requirePermission('content.publish'), loadItem, async (req, res, next) => {
   try {
-    if (req.item.item_type === 'story' && (!req.item.consent_person || !req.item.consent_given_at)) {
-      flash(req, 'error', 'Record who gave consent, and when, before publishing a story.');
+    if (req.item.item_type === 'story' && (!req.item.consent_person || !req.item.consent_given_at || req.item.withdrawn_at)) {
+      flash(req, 'error', 'Record active consent before publishing a story.');
       return res.redirect(`/admin/content/${req.item.item_id}`);
     }
     const ok = await content.publish(req.item.item_id, Number(req.params.versionId), req.user);

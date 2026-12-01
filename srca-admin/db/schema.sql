@@ -306,6 +306,9 @@ CREATE TABLE IF NOT EXISTS content_versions (
   published_by INT REFERENCES staff_users (user_id),
   published_at TIMESTAMPTZ                                   -- NULL = draft
 );
+ALTER TABLE content_versions ADD COLUMN IF NOT EXISTS story_photo BYTEA;
+ALTER TABLE content_versions ADD COLUMN IF NOT EXISTS story_photo_type TEXT;
+
 CREATE INDEX IF NOT EXISTS content_versions_item ON content_versions (item_id, created_at DESC);
 
 -- ── Donor updates drafted from approved field entries ───────────────────────

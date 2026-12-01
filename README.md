@@ -57,6 +57,11 @@ export PGSSLMODE=verify-full PGSSLROOTCERT="$PWD/certs/global-bundle.pem"
 psql -W -v ON_ERROR_STOP=1 --single-transaction -f srca-admin/db/owner-defaults.sql -f srca-admin/db/schema.sql
 ```
 
+The News publishing feature adds two columns to `content_versions` for versioned
+story photos. Apply the schema update before deploying that feature. Existing
+published stories with active consent appear in News, with a default photo if
+they have no upload.
+
 ### Initialize the existing RDS database
 
 The existing AWS setup is complete: all three roles and all ten tables exist.
