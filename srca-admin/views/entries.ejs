@@ -21,7 +21,8 @@
     <tr id="entry-<%= e.clientId %>">
       <td><strong><%= e.businessName %></strong> <span class="small muted">#<%= e.id %></span><br><span class="small muted"><%= new Date(e.periodMonth + '-01T12:00:00').toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) %></span>
         <% if (e.note) { %><br><span class="small"><%= e.note %></span><% } %></td>
-      <td><%= e.employees %></td>
+      <td><%= e.employees %>
+        <% if (e.workers && e.workers.length) { %><ul class="plain small muted"><% e.workers.forEach(w => { %><li><%= w.name %> · <%= Number(w.hours).toLocaleString('en-US') %> h</li><% }) %></ul><% } else if (e.employees != null) { %><br><span class="small muted">total typed in</span><% } %></td>
       <td><%= Number(e.hoursWorked).toLocaleString('en-US') %></td>
       <td><%= money(e.monthlyRevenue) %></td>
       <td>

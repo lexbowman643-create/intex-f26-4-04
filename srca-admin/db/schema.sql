@@ -323,6 +323,20 @@ CREATE INDEX IF NOT EXISTS content_versions_item ON content_versions (item_id, c
 -- delete the old tables and their data on databases that still have them.
 DROP TABLE IF EXISTS milestones, application_scores, rubric_criteria, university_applications, university_problems, donor_updates;
 
+-- ── Who worked at the business, and their hours (Dec 1) ──────────────────────
+-- A business report lists each employee (they are SRCA staff accounts with the
+-- Staff role) and the hours they worked that month. The report's employees and
+-- hours_worked columns are then the count and the sum of these rows, so the
+-- dashboard and public results are drawn from named people. Reports made before
+-- this keep the totals that were typed in.
+CREATE TABLE IF NOT EXISTS entry_workers (
+  entry_id INT NOT NULL REFERENCES field_entries (entry_id) ON DELETE CASCADE,
+  user_id  INT NOT NULL REFERENCES staff_users (user_id),
+  hours    NUMERIC(6, 2) NOT NULL CHECK (hours >= 0 AND hours <= 744),   -- 744 = hours in a 31-day month
+  PRIMARY KEY (entry_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS entry_workers_user ON entry_workers (user_id);
+
 ALTER TABLE entry_photos ADD COLUMN IF NOT EXISTS withdrawn_by INT REFERENCES staff_users (user_id);
 
 -- ── Facebook sign-in for staff ──────────────────────────────────────────────

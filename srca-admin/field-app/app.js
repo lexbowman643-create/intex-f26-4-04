@@ -162,6 +162,7 @@
         <div><dt>Visit date</dt><dd>${esc(d.entryDate)}</dd></div>
         <div><dt>Location</dt><dd>${d.latitude == null ? 'Not recorded' : `${Number(d.latitude).toFixed(4)}, ${Number(d.longitude).toFixed(4)}`}</dd></div>
       </dl>
+      ${d.workers && d.workers.length ? `<h2>Who worked</h2><ul class="worker-summary">${d.workers.map(w => `<li><span>${esc(w.name)}</span><span>${esc(w.hours)} h</span></li>`).join('')}</ul>` : ''}
       ${d.note ? `<p>${esc(d.note)}</p>` : ''}
       ${photos.length ? `<h2>Photos</h2><ul class="photo-strip">${photos.map(p => `<li>${p.thumb ? `<img src="${URL.createObjectURL(p.thumb)}" alt="Photo${p.peopleShown ? ' of ' + esc(p.consents.map(c => c.personName).join(', ')) : ''}" width="96" height="96">` : ''}
         <span class="small muted">${p.complete ? 'Sent' : `${Math.round(((p.uploaded || 0) / p.size) * 100)}% sent`}</span></li>`).join('')}</ul>` : ''}
@@ -224,10 +225,10 @@
       if (!entry) return renderMissing();
       const photos = await S.photosOf(clientId);
       if (seq !== renderSeq) return;
-      draft = { entry, data: { ...entry.data }, photos: photos.map(p => ({ ...p })) };
+      draft = { entry, data: { ...entry.data, workers: (entry.data.workers || []).map(w => ({ ...w })) }, photos: photos.map(p => ({ ...p })) };
     } else {
       if (seq !== renderSeq) return;
-      draft = { entry: null, data: { entryDate: today(), periodMonth: thisMonth() }, photos: [] };
+      draft = { entry: null, data: { entryDate: today(), periodMonth: thisMonth(), workers: [] }, photos: [] };
       locate();
     }
     const d = draft.data;
@@ -243,10 +244,10 @@
           <select name="businessId" required><option value="">Choose a business</option>${options}</select></label>
         <label>Month these numbers cover
           <input type="month" name="periodMonth" value="${esc(d.periodMonth)}" max="${thisMonth()}" required></label>
-        <label>Employees <span class="hint">People working at the business this month</span>
-          <input type="number" name="employees" inputmode="numeric" min="0" step="1" value="${esc(d.employees)}" required></label>
-        <label>Hours worked <span class="hint">Total for all employees this month</span>
-          <input type="number" name="hoursWorked" inputmode="decimal" min="0" step="0.5" value="${esc(d.hoursWorked)}" required></label>
+        <fieldset class="workers">
+          <legend>Employees and their hours <span class="hint">Tick each person who worked at this business this month</span></legend>
+          <div id="worker-list"></div>
+        </fieldset>
         <label>Revenue this month (SI$)
           <input type="number" name="monthlyRevenue" inputmode="decimal" min="0" step="0.01" value="${esc(d.monthlyRevenue)}" required></label>
         <label>Visit date
@@ -266,8 +267,46 @@
         <button class="big-button" type="submit">Save on this phone</button>
         <p class="muted small">Saving works without signal. It sends automatically later.</p>
       </form>`;
+    renderWorkers();
     renderPhotos();
     showGps();
+  }
+
+  // ── Employees: SRCA staff accounts, each with their own hours ─────────────
+
+  function staffForBusiness() {
+    const business = reference.businesses.find(b => Number(b.id) === Number(draft.data.businessId));
+    if (!business) return null;
+    const people = (reference.staff || []).filter(s => Number(s.pillarId) === Number(business.pillarId));
+    // Keep anyone already on this report even if they've since left the list.
+    for (const w of draft.data.workers) if (!people.some(p => Number(p.id) === Number(w.userId))) people.push({ id: w.userId, name: w.name });
+    return people;
+  }
+
+  function renderWorkers() {
+    const box = document.getElementById('worker-list');
+    if (!box) return;
+    const people = staffForBusiness();
+    if (!people) return (box.innerHTML = '<p class="muted small">Choose a business first.</p>');
+    if (!people.length) return (box.innerHTML = '<p class="muted small">No Staff accounts in this business’s pillar yet. An admin adds them in Staff accounts; then sync once.</p>');
+    box.innerHTML = people
+      .map(p => {
+        const w = draft.data.workers.find(x => Number(x.userId) === Number(p.id));
+        return `<div class="worker" data-worker="${esc(p.id)}" data-name="${esc(p.name)}">
+          <label class="worker-name"><input type="checkbox" data-worker-on ${w ? 'checked' : ''}> ${esc(p.name)}</label>
+          <label class="worker-hours">Hours <input type="number" data-worker-hours inputmode="decimal" min="0" max="744" step="0.5" value="${w && w.hours != null ? esc(w.hours) : ''}" ${w ? '' : 'disabled'} aria-label="Hours for ${esc(p.name)}"></label>
+        </div>`;
+      })
+      .join('') + '<p class="muted small" id="worker-total" aria-live="polite"></p>';
+    showWorkerTotal();
+  }
+
+  function showWorkerTotal() {
+    const total = document.getElementById('worker-total');
+    if (!total) return;
+    const list = draft.data.workers;
+    const hours = list.reduce((sum, w) => sum + (Number.isFinite(w.hours) ? w.hours : 0), 0);
+    total.textContent = list.length ? `${list.length} ${list.length === 1 ? 'person' : 'people'} · ${Math.round(hours * 100) / 100} hours in total` : 'Nobody ticked yet.';
   }
 
   // GPS works without mobile data, but the first fix can take a while.
@@ -379,11 +418,20 @@
       businessId: f.get('businessId') ? Number(f.get('businessId')) : null,
       periodMonth: f.get('periodMonth'),
       entryDate: f.get('entryDate'),
-      employees: num('employees'),
-      hoursWorked: num('hoursWorked'),
       monthlyRevenue: num('monthlyRevenue'),
       note: String(f.get('note') || '').trim(),
     });
+    if (document.getElementById('worker-list')) {
+      draft.data.workers = [...form.querySelectorAll('[data-worker]')]
+        .filter(row => row.querySelector('[data-worker-on]').checked)
+        .map(row => {
+          const value = row.querySelector('[data-worker-hours]').value;
+          return { userId: Number(row.dataset.worker), name: row.dataset.name, hours: value === '' ? null : Number(value) };
+        });
+    }
+    // Employees and hours are worked out from the people listed.
+    draft.data.employees = draft.data.workers.length;
+    draft.data.hoursWorked = Math.round(draft.data.workers.reduce((sum, w) => sum + (Number.isFinite(w.hours) ? w.hours : 0), 0) * 100) / 100;
   }
 
   /** The same rules the server checks (lib/entries.js), in plain words. */
@@ -392,8 +440,10 @@
     const list = [];
     if (!d.businessId) list.push('Choose a business.');
     if (!d.periodMonth) list.push('Choose the month these numbers cover.');
-    if (!Number.isInteger(d.employees) || d.employees < 0) list.push('Employees must be a whole number, 0 or more.');
-    if (!Number.isFinite(d.hoursWorked) || d.hoursWorked < 0) list.push('Enter the hours worked (0 or more).');
+    if (!d.workers.length) list.push('Tick at least one employee and enter their hours.');
+    d.workers.forEach(w => {
+      if (!Number.isFinite(w.hours) || w.hours < 0 || w.hours > 744) list.push(`${w.name}: enter their hours this month (0 to 744).`);
+    });
     if (!Number.isFinite(d.monthlyRevenue) || d.monthlyRevenue < 0) list.push('Enter this month’s revenue in SI$ (0 or more).');
     if (!d.entryDate) list.push('Enter the visit date.');
     draft.photos.forEach((p, i) => {
@@ -450,6 +500,15 @@
 
   view.addEventListener('change', event => {
     const t = event.target;
+    if (t.matches('select[name="businessId"]') || t.matches('[data-worker-on]')) {
+      readForm();
+      renderWorkers();
+      if (t.matches('[data-worker-on]') && t.checked) {
+        const hours = view.querySelector(`[data-worker="${t.closest('[data-worker]').dataset.worker}"] [data-worker-hours]`);
+        if (hours) hours.focus();
+      }
+      return;
+    }
     if (t.matches('[data-add-photo]')) {
       readForm();
       addPhotos([...t.files]);
@@ -472,6 +531,11 @@
 
   view.addEventListener('input', event => {
     const t = event.target;
+    if (t.matches('[data-worker-hours]')) {
+      readForm();
+      showWorkerTotal();
+      return;
+    }
     if (t.matches('[data-field="personName"], [data-field="guardianName"]')) personOf(t)[t.dataset.field] = t.value;
   });
 

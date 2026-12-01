@@ -8,7 +8,7 @@
 
 importScripts('/app/sync.js');
 
-const VERSION = 'srca-field-v2';
+const VERSION = 'srca-field-v3';
 const FILES = ['/app/', '/app/app.css', '/app/sync.js', '/app/app.js', '/app/manifest.webmanifest', '/app/icon-192.png', '/app/icon-512.png'];
 
 self.addEventListener('install', event => {

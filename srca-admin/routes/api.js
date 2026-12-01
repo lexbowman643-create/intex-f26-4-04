@@ -34,7 +34,8 @@ router.get('/session', (req, res) => {
 /** Lists the phone keeps for offline use (the business dropdown). */
 router.get('/reference', async (req, res, next) => {
   try {
-    res.json({ businesses: await entries.listBusinesses(req.user), asOf: new Date().toISOString() });
+    const [businesses, staff] = await Promise.all([entries.listBusinesses(req.user), entries.listWorkers(req.user)]);
+    res.json({ businesses, staff, asOf: new Date().toISOString() });
   } catch (err) {
     next(err);
   }

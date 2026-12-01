@@ -26,6 +26,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ENTRY_TYPES = ['business_metrics']; // visit, people_served and story come next
 const MAX_PHOTOS = 6;
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024; // phones shrink photos to ~100–200 KB first
+const MAX_MONTH_HOURS = 744; // 31 days × 24 hours
 
 // ── Reference data the phone caches for offline use ─────────────────────────
 
@@ -38,6 +39,25 @@ async function listBusinesses(user) {
   );
   if (result) return result.rows;
   return memory.businesses.filter(b => b.isActive && (pillar === null || b.pillarId === pillar)).map(({ isActive, ...b }) => b);
+}
+
+/**
+ * Staff who can be listed as employees on a business report: active accounts
+ * with the Staff role. Field staff see their own pillar; others see everyone.
+ * The phone keeps this list for offline use and shows the business's pillar.
+ */
+async function listWorkers(user) {
+  const pillar = pillarScope(user);
+  const result = await query(
+    `SELECT user_id AS id, full_name AS name, pillar_id AS "pillarId" FROM staff_users
+     WHERE is_active AND role_code = 'field' AND ($1::int IS NULL OR pillar_id = $1) ORDER BY full_name`,
+    [pillar],
+  );
+  if (result) return result.rows;
+  return memory.state.users
+    .filter(u => u.isActive && u.role === 'field' && (pillar === null || u.pillarId === pillar))
+    .map(u => ({ id: u.id, name: u.name, pillarId: u.pillarId }))
+    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 // ── Validation ──────────────────────────────────────────────────────────────
@@ -83,12 +103,34 @@ async function validate(input, user) {
   if (!entry.entryDate) errors.push('Enter the date.');
   if (!entry.periodMonth) errors.push('Choose the month these numbers cover.');
 
-  // Metrics
-  entry.employees = wholeNumber(input.employees, 0, 10000);
-  entry.hoursWorked = decimal(input.hoursWorked, 0, 1000000);
+  // Employees and hours. Current phones send a list of named staff with each
+  // person's hours; employees and hours worked are then the count and the sum.
+  // Reports queued on a phone that still has the older app send typed totals,
+  // which are accepted so nothing recorded offline is lost.
+  if (Array.isArray(input.workers)) {
+    const allowed = business ? (await listWorkers(user)).filter(w => Number(w.pillarId) === Number(business.pillarId)) : [];
+    const seen = new Set();
+    entry.workers = [];
+    for (const w of input.workers.slice(0, 200)) {
+      const person = allowed.find(a => Number(a.id) === Number(w.userId));
+      const hours = decimal(w.hours, 0, MAX_MONTH_HOURS);
+      if (!person) { if (business) errors.push('One of the employees isn’t an active Staff account in this business’s pillar.'); continue; }
+      if (seen.has(person.id)) continue;
+      seen.add(person.id);
+      if (hours === null) errors.push(`${person.name}: enter hours between 0 and ${MAX_MONTH_HOURS}.`);
+      entry.workers.push({ userId: Number(person.id), name: person.name, hours });
+    }
+    if (!entry.workers.length) errors.push('Add at least one employee and their hours.');
+    entry.employees = entry.workers.length;
+    entry.hoursWorked = Math.round(entry.workers.reduce((sum, w) => sum + (w.hours || 0), 0) * 100) / 100;
+  } else {
+    entry.workers = null; // older app: typed totals, no names
+    entry.employees = wholeNumber(input.employees, 0, 10000);
+    entry.hoursWorked = decimal(input.hoursWorked, 0, 1000000);
+    if (entry.employees === null) errors.push('Employees must be a whole number.');
+    if (entry.hoursWorked === null) errors.push('Hours worked must be a number.');
+  }
   entry.monthlyRevenue = decimal(input.monthlyRevenue, 0, 100000000);
-  if (entry.employees === null) errors.push('Employees must be a whole number.');
-  if (entry.hoursWorked === null) errors.push('Hours worked must be a number.');
   if (entry.monthlyRevenue === null) errors.push('Monthly revenue must be a number (SBD).');
 
   // GPS: captured automatically. A phone that couldn't get a fix still saves
@@ -145,7 +187,7 @@ const ENTRY_COLUMNS = `
   e.note, e.recorded_by, u.full_name AS recorded_by_name, e.recorded_at, e.synced_at, e.updated_at,
   e.version, e.last_change_id, e.review_status, e.review_note, e.reviewed_by, e.reviewed_at, r.full_name AS reviewed_by_name`;
 
-function fromRow(row, photos = []) {
+function fromRow(row, photos = [], workers = []) {
   return {
     id: row.entry_id,
     clientId: row.client_id,
@@ -175,7 +217,23 @@ function fromRow(row, photos = []) {
     reviewedAt: row.reviewed_at,
     reviewedByName: row.reviewed_by_name,
     photos,
+    workers,
   };
+}
+
+async function workersFor(db, entryIds) {
+  const map = new Map();
+  if (!entryIds.length) return map;
+  const result = await db.query(
+    `SELECT w.entry_id, w.user_id, u.full_name, w.hours FROM entry_workers w JOIN staff_users u ON u.user_id = w.user_id
+     WHERE w.entry_id = ANY($1) ORDER BY u.full_name`,
+    [entryIds],
+  );
+  for (const row of (result && result.rows) || []) {
+    if (!map.has(row.entry_id)) map.set(row.entry_id, []);
+    map.get(row.entry_id).push({ userId: row.user_id, name: row.full_name, hours: Number(row.hours) });
+  }
+  return map;
 }
 
 async function photosFor(db, entryIds) {
@@ -206,14 +264,19 @@ async function selectEntries(db, where, params) {
     params,
   );
   if (!result) return null;
-  const photos = await photosFor(db, result.rows.map(r => r.entry_id));
-  return result.rows.map(row => fromRow(row, photos.get(row.entry_id) || []));
+  const ids = result.rows.map(r => r.entry_id);
+  const [photos, workers] = await Promise.all([photosFor(db, ids), workersFor(db, ids)]);
+  return result.rows.map(row => fromRow(row, photos.get(row.entry_id) || [], workers.get(row.entry_id) || []));
 }
 
 function memoryView(entry) {
   const user = memory.state.users.find(u => u.id === entry.recordedBy);
   const reviewer = memory.state.users.find(u => u.id === entry.reviewedBy);
-  return { ...entry, recordedByName: user ? user.name : null, reviewedByName: reviewer ? reviewer.name : null, photos: entry.photos.map(p => ({ ...p })) };
+  const workers = (entry.workers || []).map(w => {
+    const person = memory.state.users.find(u => u.id === w.userId);
+    return { userId: w.userId, name: person ? person.name : w.name, hours: w.hours };
+  });
+  return { ...entry, recordedByName: user ? user.name : null, reviewedByName: reviewer ? reviewer.name : null, photos: entry.photos.map(p => ({ ...p })), workers };
 }
 
 async function findByClientId(clientId) {
@@ -327,7 +390,7 @@ function saveMemory(user, entry, changeId, baseVersion, input) {
     return { result: 'saved', action, entry: memoryView(created) };
   }
   // update: an edit sends it back for review
-  Object.assign(existing, entry, { photos: withUploads(entry.photos, existing.photos), updatedAt: now, version: existing.version + 1, lastChangeId: changeId, reviewStatus: 'pending', reviewNote: null });
+  Object.assign(existing, entry, { workers: entry.workers || existing.workers || null, photos: withUploads(entry.photos, existing.photos), updatedAt: now, version: existing.version + 1, lastChangeId: changeId, reviewStatus: 'pending', reviewNote: null });
   resolveConflictsMemory(entry.clientId, user, 'device');
   return { result: 'saved', action, entry: memoryView(existing) };
 }
@@ -381,6 +444,14 @@ async function saveSql(client, user, entry, changeId, baseVersion, input) {
       `UPDATE entry_conflicts SET resolved_at = NOW(), resolved_by = $2, resolution = 'device' WHERE entry_id = $1 AND resolved_at IS NULL`,
       [entryId, user.id],
     );
+  }
+
+  // Employees: replace the list with what the phone sent (older apps send none).
+  if (entry.workers) {
+    await client.query('DELETE FROM entry_workers WHERE entry_id = $1', [entryId]);
+    for (const w of entry.workers) {
+      await client.query('INSERT INTO entry_workers (entry_id, user_id, hours) VALUES ($1, $2, $3)', [entryId, w.userId, w.hours]);
+    }
   }
 
   // Photos and consents: replace this entry's list with what the phone sent,
@@ -486,4 +557,16 @@ async function resolveConflict(user, clientId, keep) {
 module.exports = {
   review,
   listConflicts,
-  resolveConflict, listBusinesses, saveFromDevice, keepServerVersion, listMine, listForAdmin, findByClientId, findPhoto, markPhotoComplete, MAX_PHOTO_BYTES, UUID };
+  resolveConflict,
+  listBusinesses,
+  listWorkers,
+  saveFromDevice,
+  keepServerVersion,
+  listMine,
+  listForAdmin,
+  findByClientId,
+  findPhoto,
+  markPhotoComplete,
+  MAX_PHOTO_BYTES,
+  UUID,
+};

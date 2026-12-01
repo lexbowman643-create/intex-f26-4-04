@@ -82,3 +82,14 @@ legend { font-weight: 600; padding: 0 .3rem; }
 
 .signed-in { margin-top: 2rem; font-size: .9rem; }
 .toast { position: fixed; left: 1rem; right: 1rem; bottom: 4.6rem; z-index: 4; background: var(--ink); color: var(--paper); padding: .8rem 1rem; border-radius: 10px; box-shadow: 0 4px 16px #0003; }
+
+/* Employees and their hours */
+.workers { display: grid; gap: .4rem; }
+.worker { display: grid; grid-template-columns: minmax(0, 1fr) 7.5rem; gap: .6rem; align-items: center; border-top: 1px solid var(--line); padding-top: .4rem; }
+.worker:first-child { border-top: 0; padding-top: 0; }
+.worker-name { display: flex; gap: .5rem; align-items: center; min-height: 2.75rem; font-weight: 600; }
+.worker-hours { display: grid; gap: .1rem; font-size: .85rem; color: var(--muted); }
+.worker-hours input:disabled { opacity: .45; }
+.worker-summary { list-style: none; padding: 0; margin: 0 0 1rem; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+.worker-summary li { display: flex; justify-content: space-between; gap: 1rem; padding: .55rem .8rem; border-top: 1px solid var(--line); }
+.worker-summary li:first-child { border-top: 0; }
