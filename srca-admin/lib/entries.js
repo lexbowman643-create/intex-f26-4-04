@@ -103,11 +103,15 @@ async function validate(input, user) {
   if (!entry.entryDate) errors.push('Enter the date.');
   if (!entry.periodMonth) errors.push('Choose the month these numbers cover.');
 
-  // Employees and hours. Current phones send a list of named staff with each
-  // person's hours; employees and hours worked are then the count and the sum.
-  // Reports queued on a phone that still has the older app send typed totals,
-  // which are accepted so nothing recorded offline is lost.
-  if (Array.isArray(input.workers)) {
+  // Employees and hours. Current phones send hoursFrom 'clock': the server
+  // fills in each person's hours from their clock-ins (lib/timeclock.js), so
+  // Staff never type hours. Reports still queued on phones with an older app
+  // version send a list of named people with hours, or typed totals; both are
+  // accepted so nothing recorded offline is lost.
+  if (input.hoursFrom === 'clock') {
+    Object.assign(entry, { hoursFrom: 'clock', workers: null, employees: 0, hoursWorked: 0 }); // filled in when saved
+  } else if (Array.isArray(input.workers)) {
+    entry.hoursFrom = 'people';
     const allowed = business ? (await listWorkers(user)).filter(w => Number(w.pillarId) === Number(business.pillarId)) : [];
     const seen = new Set();
     entry.workers = [];
@@ -124,6 +128,7 @@ async function validate(input, user) {
     entry.employees = entry.workers.length;
     entry.hoursWorked = Math.round(entry.workers.reduce((sum, w) => sum + (w.hours || 0), 0) * 100) / 100;
   } else {
+    entry.hoursFrom = 'typed';
     entry.workers = null; // older app: typed totals, no names
     entry.employees = wholeNumber(input.employees, 0, 10000);
     entry.hoursWorked = decimal(input.hoursWorked, 0, 1000000);
@@ -183,7 +188,7 @@ async function validate(input, user) {
 const ENTRY_COLUMNS = `
   e.entry_id, e.client_id, e.entry_type, e.pillar_id, e.business_id, b.business_name,
   to_char(e.entry_date, 'YYYY-MM-DD') AS entry_date, to_char(e.period_month, 'YYYY-MM') AS period_month,
-  e.latitude, e.longitude, e.gps_accuracy_m, e.employees, e.hours_worked, e.monthly_revenue_sbd,
+  e.latitude, e.longitude, e.gps_accuracy_m, e.employees, e.hours_worked, e.hours_from, e.monthly_revenue_sbd,
   e.note, e.recorded_by, u.full_name AS recorded_by_name, e.recorded_at, e.synced_at, e.updated_at,
   e.version, e.last_change_id, e.review_status, e.review_note, e.reviewed_by, e.reviewed_at, r.full_name AS reviewed_by_name`;
 
@@ -202,6 +207,7 @@ function fromRow(row, photos = [], workers = []) {
     gpsAccuracy: row.gps_accuracy_m,
     employees: row.employees,
     hoursWorked: row.hours_worked == null ? null : Number(row.hours_worked),
+    hoursFrom: row.hours_from,
     monthlyRevenue: row.monthly_revenue_sbd == null ? null : Number(row.monthly_revenue_sbd),
     note: row.note,
     recordedBy: row.recorded_by,
@@ -387,11 +393,13 @@ function saveMemory(user, entry, changeId, baseVersion, input) {
   if (action === 'insert') {
     const created = { id: state.nextEntryId++, ...entry, photos: withUploads(entry.photos), recordedBy: user.id, syncedAt: now, updatedAt: now, version: 1, lastChangeId: changeId, reviewStatus: 'pending', reviewNote: null };
     state.entries.push(created);
+    if (created.hoursFrom === 'clock') require('./timeclock').refreshMemory(created.businessId, created.periodMonth, created.clientId);
     return { result: 'saved', action, entry: memoryView(created) };
   }
   // update: an edit sends it back for review
   Object.assign(existing, entry, { workers: entry.workers || existing.workers || null, photos: withUploads(entry.photos, existing.photos), updatedAt: now, version: existing.version + 1, lastChangeId: changeId, reviewStatus: 'pending', reviewNote: null });
   resolveConflictsMemory(entry.clientId, user, 'device');
+  if (existing.hoursFrom === 'clock') require('./timeclock').refreshMemory(existing.businessId, existing.periodMonth, existing.clientId);
   return { result: 'saved', action, entry: memoryView(existing) };
 }
 
@@ -420,14 +428,14 @@ async function saveSql(client, user, entry, changeId, baseVersion, input) {
   const values = [
     entry.entryType, entry.pillarId, entry.businessId, entry.entryDate, `${entry.periodMonth}-01`,
     entry.latitude, entry.longitude, entry.gpsAccuracy, entry.employees, entry.hoursWorked,
-    entry.monthlyRevenue, entry.note, changeId,
+    entry.monthlyRevenue, entry.note, changeId, entry.hoursFrom,
   ];
   let entryId;
   if (action === 'insert') {
     const inserted = await client.query(
       `INSERT INTO field_entries (entry_type, pillar_id, business_id, entry_date, period_month, latitude, longitude,
-         gps_accuracy_m, employees, hours_worked, monthly_revenue_sbd, note, last_change_id, client_id, recorded_by, recorded_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING entry_id`,
+         gps_accuracy_m, employees, hours_worked, monthly_revenue_sbd, note, last_change_id, hours_from, client_id, recorded_by, recorded_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING entry_id`,
       [...values, entry.clientId, user.id, entry.recordedAt],
     );
     entryId = inserted.rows[0].entry_id;
@@ -436,8 +444,8 @@ async function saveSql(client, user, entry, changeId, baseVersion, input) {
     await client.query(
       `UPDATE field_entries SET entry_type=$1, pillar_id=$2, business_id=$3, entry_date=$4, period_month=$5, latitude=$6,
          longitude=$7, gps_accuracy_m=$8, employees=$9, hours_worked=$10, monthly_revenue_sbd=$11, note=$12,
-         last_change_id=$13, version = version + 1, review_status = 'pending', review_note = NULL, updated_at = NOW()
-       WHERE entry_id = $14`,
+         last_change_id=$13, hours_from=$14, version = version + 1, review_status = 'pending', review_note = NULL, updated_at = NOW()
+       WHERE entry_id = $15`,
       [...values, entryId],
     );
     await client.query(
@@ -446,8 +454,10 @@ async function saveSql(client, user, entry, changeId, baseVersion, input) {
     );
   }
 
-  // Employees: replace the list with what the phone sent (older apps send none).
-  if (entry.workers) {
+  // Employees: from clock-ins, or the list an older app sent (or none).
+  if (entry.hoursFrom === 'clock') {
+    await require('./timeclock').refreshReports(client, entry.businessId, entry.periodMonth, entryId);
+  } else if (entry.workers) {
     await client.query('DELETE FROM entry_workers WHERE entry_id = $1', [entryId]);
     for (const w of entry.workers) {
       await client.query('INSERT INTO entry_workers (entry_id, user_id, hours) VALUES ($1, $2, $3)', [entryId, w.userId, w.hours]);

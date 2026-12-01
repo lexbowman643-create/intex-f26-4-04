@@ -7,6 +7,7 @@ const SCREENS = [
 
   { group: 'Everyday work', path: '/admin/inquiries', title: 'Inquiries & contacts', permission: 'crm.view' },
   { group: 'Everyday work', path: '/admin/entries', title: 'Field entries', permission: 'entries.view' },
+  { group: 'Everyday work', path: '/admin/time', title: 'Time clock', permission: 'time.manage' },
   { group: 'Everyday work', path: '/admin/content', title: 'Site content', permission: 'content.draft' },
   { group: 'Everyday work', path: '/admin/media', title: 'Photos & consent', permission: 'media.manage' },
 

@@ -7,6 +7,7 @@ One Node server for Solomon Rise & Care Association staff:
   - **Dashboard:** headline results and work waiting.
   - **Inquiries & contacts:** lite CRM, fed by the public inquiry form.
   - **Field entries:** approve or reject, and resolve sync conflicts.
+  - **Time clock:** every shift Staff clocked in the field app, hours by person, and corrections (Managers and Admins; each change needs a reason and is audited).
   - **Site content:** drafts, publishing and version history.
   - **Photos & consent:** consent records and withdrawal.
   - **Admin tools:** staff accounts, exports, audit log and settings.
@@ -71,6 +72,8 @@ Defined in `lib/permissions.js`, the single source of truth. The menu and the se
 | Record field entries | ✓ | ✓ | ✓ |
 | View field entries | ✓ | ✓ | ✓ (own pillar) |
 | Approve field entries (self-approval allowed, logged) | ✓ | ✓ | |
+| Clock in and out (field app) | | | ✓ (own pillar's businesses) |
+| Correct, add or delete shifts (Time clock) | ✓ | ✓ | |
 | Draft content | ✓ | ✓ | ✓ (stories) |
 | Publish content, manage photo consent | ✓ | ✓ | |
 | Export CSV, manage staff, audit log, settings, hard delete | ✓ | | |
@@ -271,3 +274,11 @@ Tested against PostgreSQL 16 with these roles: the admin and role tests, plus th
 - New staff get a temporary password from an admin until SRCA's email domain can send invitation links.
 - No recovery codes yet: a lost phone means an admin resets MFA.
 - Business-day counting ignores Solomon Islands and US public holidays.
+
+## Time clock
+
+- **Field app → Clock in:** Staff pick the business and tap *Clock in*, then *Clock out* when they finish. Works without signal (saved on the phone, sent later). Staff can't change a shift once it's recorded.
+- **Business reports** no longer ask for employees or hours. The server fills them in from finished shifts at that business in the report's month (Solomon Islands time): each person and their total hours (`entry_workers`), with the count and sum on the report. When a shift arrives, or a manager corrects, adds or deletes one, every report for that business and month is recalculated.
+- **Admin → Time clock** (Managers, Admins): filter by month, business and person; hours by person; shifts over 12 hours are flagged; correct a shift, add a missed one or delete one. Each change asks for a reason, which goes in the audit log with the before and after times. Phones pick up corrections on their next sync.
+- Tables: `time_shifts`, plus `field_entries.hours_from` (`clock`, `people` or `typed` for older reports). Rerun `schema.sql` after pulling.
+

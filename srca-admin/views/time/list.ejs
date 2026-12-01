@@ -1,0 +1,44 @@
+<%- include('../partials/head') %>
+<% const t = d => new Date(d).toLocaleString('en-US', { timeZone: 'Pacific/Guadalcanal', hour: 'numeric', minute: '2-digit' });
+   const day = d => new Date(d).toLocaleDateString('en-US', { timeZone: 'Pacific/Guadalcanal', weekday: 'short', month: 'short', day: 'numeric' });
+   const h = n => Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 }); %>
+<div class="heading-row"><h1>Time clock</h1><a class="button" href="/admin/time/new">Add a missed shift</a></div>
+<% if (flash) { %><p class="alert alert--<%= flash.type %>" role="<%= flash.type === 'error' ? 'alert' : 'status' %>"><%= flash.message %></p><% } %>
+<p class="muted">Staff clock in and out in the field app. Business reports take each person’s hours from these shifts, so a correction here updates the reports for that business and month. Times are Solomon Islands time.</p>
+<form method="get" class="toolbar">
+  <label>Month <input type="month" name="month" value="<%= filters.month %>"></label>
+  <label>Business <select name="business"><option value="">All</option><% businesses.forEach(b => { %><option value="<%= b.id %>" <%= filters.businessId === Number(b.id) ? 'selected' : '' %>><%= b.name %></option><% }) %></select></label>
+  <label>Person <select name="person"><option value="">Everyone</option><% staff.forEach(s => { %><option value="<%= s.id %>" <%= filters.userId === Number(s.id) ? 'selected' : '' %>><%= s.name %></option><% }) %></select></label>
+  <button class="button button--quiet" type="submit">Show</button>
+</form>
+
+<% if (!shifts.length) { %>
+  <p class="note">No shifts for <%= new Date(filters.month + '-01T12:00:00').toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) %> yet. They appear when a phone syncs.</p>
+<% } else { %>
+<h2 class="h3">Hours by person</h2>
+<div class="table-wrap"><table>
+  <thead><tr><th scope="col">Person</th><th scope="col">Business</th><th scope="col">Shifts</th><th scope="col">Hours</th></tr></thead>
+  <tbody><% totals.forEach(x => { %><tr><td><%= x.userName %></td><td><%= x.businessName %></td><td><%= x.shifts %><% if (x.open) { %> <span class="small muted">(<%= x.open %> still clocked in)</span><% } %></td><td><strong><%= h(x.hours) %></strong></td></tr><% }) %></tbody>
+</table></div>
+
+<h2 class="h3">Shifts</h2>
+<div class="table-wrap"><table>
+  <thead><tr><th scope="col">Person</th><th scope="col">Business</th><th scope="col">Day</th><th scope="col">In</th><th scope="col">Out</th><th scope="col">Hours</th><th scope="col"></th></tr></thead>
+  <tbody>
+  <% shifts.forEach(s => { %>
+    <tr>
+      <td><%= s.userName %></td>
+      <td><%= s.businessName %></td>
+      <td><%= day(s.clockIn) %></td>
+      <td><%= t(s.clockIn) %></td>
+      <td><%= s.clockOut ? t(s.clockOut) : '' %><% if (!s.clockOut) { %><span class="small muted">Still clocked in</span><% } %></td>
+      <td><%= s.clockOut ? h(s.hours) : '—' %>
+        <% if (s.hours > longShift) { %><br><span class="small alert--error">Over <%= longShift %> h: check</span><% } %>
+        <% if (s.editedAt) { %><br><span class="small muted"><%= s.source === 'manager' ? 'Added' : 'Corrected' %> by <%= s.editedByName %></span><% } %></td>
+      <td><a href="/admin/time/<%= s.id %>">Correct</a></td>
+    </tr>
+  <% }) %>
+  </tbody>
+</table></div>
+<% } %>
+<%- include('../partials/foot') %>

@@ -3,12 +3,12 @@
 // 2. Sends saved entries in the background when Android regains signal
 //    (Background Sync), even if the app is closed.
 //
-// To ship an update, change VERSION: phones fetch the new files the next time
-// they have signal, and the old cache is removed.
+// Updates show up on the next open with signal (network first). Change
+// VERSION when files are added or removed so the old cache is cleared.
 
 importScripts('/app/sync.js');
 
-const VERSION = 'srca-field-v3';
+const VERSION = 'srca-field-v5';
 const FILES = ['/app/', '/app/app.css', '/app/sync.js', '/app/app.js', '/app/manifest.webmanifest', '/app/icon-192.png', '/app/icon-512.png'];
 
 self.addEventListener('install', event => {
@@ -23,27 +23,30 @@ self.addEventListener('activate', event => {
   );
 });
 
-// App files: answer from the phone's copy immediately (fast, no data used),
-// and refresh that copy in the background when online. API calls and
-// everything outside /app/ go straight to the network.
+// App files: when there's signal, use the server's latest copy (so an update
+// shows up on the very next open) and save it on the phone. If the network
+// fails or takes longer than a few seconds, use the phone's copy, so the app
+// still opens instantly with no signal. API calls and everything outside /app/
+// go straight to the network.
+const NETWORK_WAIT_MS = 4000;
+
 self.addEventListener('fetch', event => {
   const url = new URL(event.request.url);
   if (event.request.method !== 'GET' || url.origin !== location.origin || !url.pathname.startsWith('/app/')) return;
   const key = event.request.mode === 'navigate' ? '/app/' : url.pathname;
   event.respondWith(
     caches.open(VERSION).then(async cache => {
-      const cached = await cache.match(key);
-      const network = fetch(event.request)
+      const network = fetch(event.request, { cache: 'no-cache' })
         .then(response => {
           if (response.ok && response.type === 'basic' && !response.redirected) cache.put(key, response.clone());
-          return response;
+          return response.ok ? response : null;
         })
         .catch(() => null);
-      if (cached) {
-        event.waitUntil(network);
-        return cached;
-      }
-      return (await network) || new Response('Offline', { status: 503 });
+      const timeout = new Promise(resolve => setTimeout(() => resolve(null), NETWORK_WAIT_MS));
+      const fresh = await Promise.race([network, timeout]);
+      if (fresh) return fresh;
+      event.waitUntil(network); // slow network: still save the new copy for next time
+      return (await cache.match(key)) || (await network) || new Response('Offline', { status: 503 });
     }),
   );
 });

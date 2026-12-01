@@ -6,6 +6,7 @@
 const express = require('express');
 const entries = require('../lib/entries');
 const photos = require('../lib/photos');
+const timeclock = require('../lib/timeclock');
 const audit = require('../lib/audit');
 const { can } = require('../lib/permissions');
 const { ROLES } = require('../lib/permissions');
@@ -26,7 +27,7 @@ router.use((req, res, next) => {
 router.get('/session', (req, res) => {
   const u = req.user;
   res.json({
-    user: { id: u.id, name: u.name, role: u.role, roleLabel: ROLES[u.role].label, pillarId: u.pillarId, pillarName: u.pillarName },
+    user: { id: u.id, name: u.name, role: u.role, roleLabel: ROLES[u.role].label, pillarId: u.pillarId, pillarName: u.pillarName, canClock: can(u, 'time.clock') },
     csrfToken: req.session.csrfToken,
   });
 });
@@ -79,6 +80,34 @@ router.post('/entries/:clientId/keep-server', async (req, res, next) => {
     if (!entry) return res.status(404).json({ error: 'not-found' });
     await audit.record(req, 'entry.conflictResolved', { type: 'field_entry', id: entry.clientId }, { kept: 'server' });
     res.json({ entry });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ── Time clock ──────────────────────────────────────────────────────────────
+
+/** This person's recent shifts (including any a manager corrected). */
+router.get('/shifts', async (req, res, next) => {
+  try {
+    if (!can(req.user, 'time.clock')) return res.json({ shifts: [] });
+    res.json({ shifts: await timeclock.listMine(req.user) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/** Clock-ins and clock-outs saved on the phone. Phones can't edit past shifts. */
+router.post('/shifts/sync', express.json({ limit: '100kb' }), async (req, res, next) => {
+  try {
+    if (!can(req.user, 'time.clock')) return res.status(403).json({ error: 'role' });
+    const batch = Array.isArray(req.body.shifts) ? req.body.shifts.slice(0, 50) : [];
+    const results = await timeclock.syncFromDevice(req.user, batch, await entries.listBusinesses(req.user));
+    for (const r of results) {
+      if (r.action === 'insert') await audit.record(req, 'time.clockIn', { type: 'time_shift', id: r.clientId }, { business: r.shift.businessName, at: r.shift.clockIn });
+      if (r.action === 'clockOut' || (r.action === 'insert' && r.shift.clockOut)) await audit.record(req, 'time.clockOut', { type: 'time_shift', id: r.clientId }, { business: r.shift.businessName, hours: r.shift.hours });
+    }
+    res.json({ results: results.map(({ action, ...rest }) => rest) });
   } catch (err) {
     next(err);
   }

@@ -38,6 +38,10 @@ const PERMISSIONS = {
   'entries.view': ['admin', 'editor', 'field'], // field staff: own pillar only (see pillarScope)
   'entries.review': ['admin', 'editor'], // approve / reject / resolve sync conflicts
 
+  // Time clock: Staff clock in and out; Managers and Admins correct shifts
+  'time.clock': ['field'],
+  'time.manage': ['admin', 'editor'],
+
   // Site content (pages, pillar pages, business profiles, stories)
   'content.draft': ['admin', 'editor', 'field'], // field staff may draft stories
   'content.publish': ['admin', 'editor'],

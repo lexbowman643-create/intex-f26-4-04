@@ -25,12 +25,16 @@
     dbPromise =
       dbPromise ||
       new Promise((resolve, reject) => {
-        const request = indexedDB.open(DB_NAME, 1);
+        // Version 2 added the time clock's shifts. Phones upgrading from
+        // version 1 keep their entries and photos.
+        const request = indexedDB.open(DB_NAME, 2);
         request.onupgradeneeded = () => {
           const db = request.result;
-          db.createObjectStore('entries', { keyPath: 'clientId' });
-          db.createObjectStore('photos', { keyPath: 'photoId' }).createIndex('byEntry', 'clientId');
-          db.createObjectStore('meta', { keyPath: 'key' });
+          const has = name => db.objectStoreNames.contains(name);
+          if (!has('entries')) db.createObjectStore('entries', { keyPath: 'clientId' });
+          if (!has('photos')) db.createObjectStore('photos', { keyPath: 'photoId' }).createIndex('byEntry', 'clientId');
+          if (!has('meta')) db.createObjectStore('meta', { keyPath: 'key' });
+          if (!has('shifts')) db.createObjectStore('shifts', { keyPath: 'clientId' });
         };
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error);
@@ -130,7 +134,7 @@
   }
 
   // The fields the phone sends; the server adds version, status and names.
-  const FIELDS = ['entryType', 'businessId', 'entryDate', 'periodMonth', 'workers', 'employees', 'hoursWorked', 'monthlyRevenue', 'note', 'latitude', 'longitude', 'gpsAccuracy', 'recordedAt'];
+  const FIELDS = ['entryType', 'businessId', 'entryDate', 'periodMonth', 'hoursFrom', 'workers', 'employees', 'hoursWorked', 'monthlyRevenue', 'note', 'latitude', 'longitude', 'gpsAccuracy', 'recordedAt'];
   const pick = source => Object.fromEntries(FIELDS.map(f => [f, source[f] == null ? null : source[f]]));
 
   // ── The sync run ──────────────────────────────────────────────────────────
@@ -153,6 +157,11 @@
       await setMeta('signedOut', false);
       await setMeta('reference', await api('/api/app/reference'));
 
+      // Shifts first: a report's hours are worked out from them on the server.
+      if (session.user.canClock) {
+        await sendShifts(session.user);
+        await pullShifts(session.user);
+      }
       await sendEntries(session.user, status);
       await sendPhotos(session.user, status);
       await pullStatuses(session.user);
@@ -281,6 +290,66 @@
     }
   }
 
+  // ── Time clock ────────────────────────────────────────────────────────────
+  // A shift on the phone: { clientId, ownerId, businessId, clockIn, clockOut,
+  // state: 'queued' | 'sent' | 'invalid', errors, server: { editedByName } }.
+  // Phones only clock in and out; managers correct shifts on the admin site,
+  // and their version always replaces the phone's.
+
+  async function saveShift(shift) {
+    await put('shifts', shift);
+    announce('changed');
+  }
+
+  async function sendShifts(user) {
+    const queued = (await getAll('shifts')).filter(s => s.state === 'queued' && s.ownerId === user.id);
+    for (let i = 0; i < queued.length; i += BATCH) {
+      const batch = queued.slice(i, i + BATCH);
+      const { results } = await api('/api/app/shifts/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ shifts: batch.map(s => ({ clientId: s.clientId, businessId: s.businessId, clockIn: s.clockIn, clockOut: s.clockOut })) }),
+      });
+      for (const r of results) {
+        const local = await get('shifts', r.clientId);
+        if (!local) continue;
+        const sentOut = (batch.find(b => b.clientId === r.clientId) || {}).clockOut || null;
+        if (r.result === 'saved') {
+          // If they clocked out while this was sending, keep that clock-out queued.
+          const clockedOutMeanwhile = local.clockOut && local.clockOut !== sentOut && !r.shift.clockOut;
+          Object.assign(local, fromServerShift(r.shift, user), clockedOutMeanwhile ? { clockOut: local.clockOut, state: 'queued' } : {});
+        } else {
+          Object.assign(local, { state: 'invalid', errors: r.errors || ['The server refused this shift.'] });
+        }
+        await put('shifts', local);
+      }
+    }
+  }
+
+  function fromServerShift(s, user) {
+    return {
+      clientId: s.clientId, ownerId: user.id, businessId: s.businessId, businessName: s.businessName,
+      clockIn: new Date(s.clockIn).toISOString(), clockOut: s.clockOut ? new Date(s.clockOut).toISOString() : null,
+      state: 'sent', errors: null, server: { editedByName: s.editedAt ? s.editedByName : null, source: s.source },
+    };
+  }
+
+  /** Bring down corrections and shifts a manager added; drop ones a manager deleted. */
+  async function pullShifts(user) {
+    const { shifts } = await api('/api/app/shifts');
+    const onServer = new Set(shifts.map(s => s.clientId));
+    for (const s of shifts) {
+      const local = await get('shifts', s.clientId);
+      if (!local || local.state === 'sent') await put('shifts', fromServerShift(s, user));
+    }
+    const since = Date.now() - 60 * 86400000;
+    for (const local of await getAll('shifts')) {
+      if (local.ownerId === user.id && local.state === 'sent' && !onServer.has(local.clientId) && new Date(local.clockIn).getTime() > since) {
+        await tx(['shifts'], 'readwrite', t => req(t.objectStore('shifts').delete(local.clientId)));
+      }
+    }
+  }
+
   /** Counts for the home screen. */
   async function summary(userId) {
     const entries = (await getAll('entries')).filter(e => userId == null || e.ownerId === userId);
@@ -290,6 +359,7 @@
       queued: entries.filter(e => e.state === 'queued').length,
       conflicts: entries.filter(e => e.state === 'conflict').length,
       invalid: entries.filter(e => e.state === 'invalid').length,
+      shiftsWaiting: (await getAll('shifts')).filter(s => (userId == null || s.ownerId === userId) && s.state === 'queued').length,
       photosWaiting: photos.filter(p => mine.has(p.clientId) && !p.complete).length,
       total: entries.length,
     };
@@ -327,7 +397,9 @@
 
   /** On sign-out: remove this person's (already sent) entries from a shared phone. */
   async function forgetUser(userId) {
-    await tx(['entries', 'photos', 'meta'], 'readwrite', async t => {
+    await tx(['entries', 'photos', 'meta', 'shifts'], 'readwrite', async t => {
+      const shifts = await req(t.objectStore('shifts').getAll());
+      for (const s of shifts.filter(x => x.ownerId === userId && x.state === 'sent')) t.objectStore('shifts').delete(s.clientId);
       const entries = await req(t.objectStore('entries').getAll());
       for (const e of entries.filter(x => x.ownerId === userId && x.state !== 'queued')) {
         t.objectStore('entries').delete(e.clientId);
@@ -345,5 +417,5 @@
     return csrfToken;
   }
 
-  scope.SrcaSync = { run, saveEntry, get, getAll, photosOf, getMeta, setMeta, summary, uuid, keepServerVersion, keepMyVersion, put, forgetUser, freshToken };
+  scope.SrcaSync = { run, saveEntry, saveShift, get, getAll, photosOf, getMeta, setMeta, summary, uuid, keepServerVersion, keepMyVersion, put, forgetUser, freshToken };
 })(self);

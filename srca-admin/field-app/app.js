@@ -74,6 +74,8 @@
   async function route() {
     renderSeq++;
     const [, page, id] = location.hash.replace(/^#/, '').split('/');
+    const clockTab = document.querySelector('.tabs a[data-tab="clock"]');
+    if (clockTab) clockTab.hidden = !(user && user.canClock);
     document.querySelectorAll('.tabs a').forEach(a => a.removeAttribute('aria-current'));
     const tab = document.querySelector(`.tabs a[data-tab="${page || 'home'}"]`);
     if (tab) tab.setAttribute('aria-current', 'page');
@@ -82,6 +84,7 @@
     if (page === 'entries') return renderList();
     if (page === 'entry') return renderDetail(id);
     if (page === 'conflict') return renderConflict(id);
+    if (page === 'clock') return renderClock();
     return renderHome();
   }
 
@@ -98,15 +101,17 @@
     const signedOut = await S.getMeta('signedOut');
     const problem = await S.getMeta('lastProblem');
     const recent = (await S.getAll('entries')).filter(e => e.ownerId === user.id).sort((a, b) => (b.createdAt > a.createdAt ? 1 : -1)).slice(0, 3);
-    const waiting = sum.queued + sum.photosWaiting;
+    const waiting = sum.queued + sum.photosWaiting + sum.shiftsWaiting;
+    const openShift = user.canClock ? (await myShifts()).find(s => !s.clockOut) : null;
 
     if (seq !== renderSeq) return;
     view.innerHTML = `
       <h1>Hello, ${esc(user.name.split(' ')[0])}</h1>
+      ${user.canClock ? `<a class="clock-status ${openShift ? 'clock-status--on' : ''}" href="#/clock">${openShift ? `Clocked in at ${esc(shiftBusiness(openShift))} since ${esc(clockTime(openShift.clockIn))}` : 'Not clocked in · Clock in'}</a>` : ''}
       <a class="big-button" href="#/new">＋ New business report</a>
       <section class="card sync-card" aria-labelledby="sync-h">
         <h2 id="sync-h">Sending</h2>
-        ${waiting ? `<p><strong>${sum.queued} ${sum.queued === 1 ? 'entry' : 'entries'}</strong> and <strong>${sum.photosWaiting} ${sum.photosWaiting === 1 ? 'photo' : 'photos'}</strong> waiting to send.</p>` : '<p>Everything is sent.</p>'}
+        ${waiting ? `<p><strong>${sum.queued} ${sum.queued === 1 ? 'entry' : 'entries'}</strong>, <strong>${sum.photosWaiting} ${sum.photosWaiting === 1 ? 'photo' : 'photos'}</strong>${sum.shiftsWaiting ? ` and <strong>${sum.shiftsWaiting} clock ${sum.shiftsWaiting === 1 ? 'time' : 'times'}</strong>` : ''} waiting to send.</p>` : '<p>Everything is sent.</p>'}
         ${sum.conflicts ? `<p class="warn-text">${sum.conflicts} ${sum.conflicts === 1 ? 'entry needs' : 'entries need'} your choice. <a href="#/entries">See entries</a></p>` : ''}
         ${sum.invalid ? `<p class="warn-text">${sum.invalid} ${sum.invalid === 1 ? 'entry needs' : 'entries need'} fixing. <a href="#/entries">See entries</a></p>` : ''}
         ${problem && waiting ? `<p class="warn-text">${esc(problem)}</p>` : ''}
@@ -122,7 +127,7 @@
     const [label, tone] = stateLabel(entry);
     return `<li><a href="#/entry/${entry.clientId}">
       <span class="entry-title">${esc(businessName(entry))}</span>
-      <span class="muted">${esc(monthName(entry.data.periodMonth))} · ${esc(entry.data.employees)} employees · ${esc(money(entry.data.monthlyRevenue))}</span>
+      <span class="muted">${esc(monthName(entry.data.periodMonth))} · ${entry.data.employees == null ? 'hours from clock-ins' : `${esc(entry.data.employees)} employees`} · ${esc(money(entry.data.monthlyRevenue))}</span>
       <span class="chip chip--${tone}">${esc(label)}</span></a></li>`;
   }
 
@@ -162,6 +167,7 @@
         <div><dt>Visit date</dt><dd>${esc(d.entryDate)}</dd></div>
         <div><dt>Location</dt><dd>${d.latitude == null ? 'Not recorded' : `${Number(d.latitude).toFixed(4)}, ${Number(d.longitude).toFixed(4)}`}</dd></div>
       </dl>
+      ${d.hoursFrom === 'clock' && entry.state === 'queued' ? '<p class="muted small">Employees and hours are filled in from clock-ins when this report is sent.</p>' : ''}
       ${d.workers && d.workers.length ? `<h2>Who worked</h2><ul class="worker-summary">${d.workers.map(w => `<li><span>${esc(w.name)}</span><span>${esc(w.hours)} h</span></li>`).join('')}</ul>` : ''}
       ${d.note ? `<p>${esc(d.note)}</p>` : ''}
       ${photos.length ? `<h2>Photos</h2><ul class="photo-strip">${photos.map(p => `<li>${p.thumb ? `<img src="${URL.createObjectURL(p.thumb)}" alt="Photo${p.peopleShown ? ' of ' + esc(p.consents.map(c => c.personName).join(', ')) : ''}" width="96" height="96">` : ''}
@@ -175,6 +181,114 @@
     if (seq !== renderSeq) return;
     view.innerHTML = '<h1>Not found</h1><p>That entry isn’t on this phone. <a href="#/entries">My entries</a></p>';
   }
+
+  // ── Time clock ────────────────────────────────────────────────────────────
+  // Staff clock in when they start work at a business and clock out when they
+  // finish. Works with no signal: the times are saved on the phone and sent
+  // later. Past shifts can't be changed here; a manager corrects mistakes.
+
+  const clockTime = iso => new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  const clockDay = iso => new Date(iso).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  const hoursText = ms => {
+    const minutes = Math.max(0, Math.round(ms / 60000));
+    return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')} min`;
+  };
+  const shiftHours = s => (s.clockOut ? (new Date(s.clockOut) - new Date(s.clockIn)) / 3600000 : 0);
+  const shiftBusiness = s => {
+    const b = reference && reference.businesses.find(x => Number(x.id) === Number(s.businessId));
+    return (b && b.name) || s.businessName || 'Business';
+  };
+
+  async function myShifts() {
+    return (await S.getAll('shifts')).filter(s => s.ownerId === user.id).sort((a, b) => (a.clockIn < b.clockIn ? 1 : -1));
+  }
+
+  function shiftState(s) {
+    if (s.state === 'invalid') return ['Not accepted: ask a manager', 'warn'];
+    if (s.state === 'queued') return ['Waiting to send', 'wait'];
+    if (s.server && s.server.editedByName) return [`${s.server.source === 'manager' ? 'Added' : 'Corrected'} by ${s.server.editedByName}`, 'sent'];
+    return ['Sent', 'ok'];
+  }
+
+  async function renderClock() {
+    const seq = renderSeq;
+    reference = (await S.getMeta('reference')) || reference;
+    if (!user.canClock) {
+      if (seq !== renderSeq) return;
+      view.innerHTML = '<h1>Time clock</h1><p>Only Staff accounts clock in. Managers and Admins see everyone’s shifts on the admin site’s Time clock screen.</p>';
+      return;
+    }
+    const shifts = await myShifts();
+    const open = shifts.find(s => !s.clockOut);
+    const last = await S.getMeta('lastClockBusiness');
+    const now = new Date();
+    const weekStart = new Date(now);
+    weekStart.setHours(0, 0, 0, 0);
+    weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7)); // Monday
+    const sum = list => list.reduce((total, s) => total + shiftHours(s), 0);
+    const week = sum(shifts.filter(s => new Date(s.clockIn) >= weekStart));
+    const month = sum(shifts.filter(s => new Date(s.clockIn).toLocaleDateString('en-CA').slice(0, 7) === thisMonth()));
+    const businesses = (reference && reference.businesses) || [];
+    if (seq !== renderSeq) return;
+    view.innerHTML = `
+      <h1>Time clock</h1>
+      ${open ? `
+        <section class="card clock-card clock-card--on" aria-live="polite">
+          <p class="clock-label">You’re clocked in at</p>
+          <p class="clock-business">${esc(shiftBusiness(open))}</p>
+          <p>Since ${esc(clockTime(open.clockIn))} · <strong data-elapsed="${esc(open.clockIn)}">${esc(hoursText(now - new Date(open.clockIn)))}</strong></p>
+          <button class="big-button" type="button" data-clock-out="${esc(open.clientId)}">Clock out</button>
+        </section>` : businesses.length ? `
+        <section class="card clock-card">
+          <label>Where are you working?
+            <select id="clock-business">${businesses.map(b => `<option value="${b.id}" ${Number(last) === Number(b.id) ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
+          <button class="big-button" type="button" data-clock-in>Clock in</button>
+        </section>` : '<p class="alert">This phone doesn’t have the list of businesses yet. Connect once to download it.</p>'}
+      <dl class="facts">
+        <div><dt>This week</dt><dd>${esc(hoursText(week * 3600000))}</dd></div>
+        <div><dt>This month</dt><dd>${esc(hoursText(month * 3600000))}</dd></div>
+      </dl>
+      <p class="muted small">Works without signal: times are saved on this phone and sent later. You can’t change a shift once it’s recorded. If you forgot to clock in or out, ask a manager to fix it.</p>
+      ${shifts.length ? `<h2>Recent shifts</h2><ul class="shift-list">${shifts.slice(0, 20).map(s => {
+        const [label, tone] = shiftState(s);
+        return `<li>
+          <span class="shift-main"><strong>${esc(clockDay(s.clockIn))}</strong> · ${esc(shiftBusiness(s))}</span>
+          <span class="muted">${esc(clockTime(s.clockIn))} – ${s.clockOut ? esc(clockTime(s.clockOut)) : 'now'}${s.clockOut ? ` · ${esc(hoursText(shiftHours(s) * 3600000))}` : ''}</span>
+          <span class="chip chip--${tone}">${esc(label)}</span>
+          ${s.state === 'invalid' ? `<span class="warn-text small">${esc((s.errors || []).join(' '))}</span>` : ''}
+        </li>`;
+      }).join('')}</ul>` : ''}`;
+  }
+
+  async function clockIn() {
+    const select = document.getElementById('clock-business');
+    if (!select || !select.value) return;
+    if ((await myShifts()).some(s => !s.clockOut)) return route(); // already clocked in (e.g. in another tab)
+    const shift = { clientId: S.uuid(), ownerId: user.id, businessId: Number(select.value), clockIn: new Date().toISOString(), clockOut: null, state: 'queued', errors: null };
+    await S.saveShift(shift);
+    await S.setMeta('lastClockBusiness', shift.businessId);
+    toast(`Clocked in at ${clockTime(shift.clockIn)}.`);
+    route();
+    requestSync();
+  }
+
+  async function clockOut(clientId) {
+    const shift = await S.get('shifts', clientId);
+    if (!shift || shift.clockOut) return route();
+    const out = new Date();
+    shift.clockOut = out.toISOString();
+    shift.state = 'queued';
+    await S.saveShift(shift);
+    toast(`Clocked out. ${hoursText(out - new Date(shift.clockIn))} recorded.`);
+    route();
+    requestSync();
+  }
+
+  // Keep the "clocked in for…" time current while the clock screen is open.
+  setInterval(() => {
+    const el = document.querySelector('[data-elapsed]');
+    if (el) el.textContent = hoursText(Date.now() - new Date(el.dataset.elapsed));
+  }, 30000);
 
   // ── Conflict: choose a version ────────────────────────────────────────────
 
@@ -225,10 +339,10 @@
       if (!entry) return renderMissing();
       const photos = await S.photosOf(clientId);
       if (seq !== renderSeq) return;
-      draft = { entry, data: { ...entry.data, workers: (entry.data.workers || []).map(w => ({ ...w })) }, photos: photos.map(p => ({ ...p })) };
+      draft = { entry, data: { ...entry.data }, photos: photos.map(p => ({ ...p })) };
     } else {
       if (seq !== renderSeq) return;
-      draft = { entry: null, data: { entryDate: today(), periodMonth: thisMonth(), workers: [] }, photos: [] };
+      draft = { entry: null, data: { entryDate: today(), periodMonth: thisMonth(), hoursFrom: 'clock' }, photos: [] };
       locate();
     }
     const d = draft.data;
@@ -244,10 +358,10 @@
           <select name="businessId" required><option value="">Choose a business</option>${options}</select></label>
         <label>Month these numbers cover
           <input type="month" name="periodMonth" value="${esc(d.periodMonth)}" max="${thisMonth()}" required></label>
-        <fieldset class="workers">
-          <legend>Employees and their hours <span class="hint">Tick each person who worked at this business this month</span></legend>
-          <div id="worker-list"></div>
-        </fieldset>
+        <div class="card info">
+          <strong>Employees and hours</strong>
+          <p class="small">Filled in automatically from everyone’s clock-ins at this business for the month. If someone forgot to clock in or out, a manager corrects it on the Time clock screen and this report updates.</p>
+        </div>
         <label>Revenue this month (SI$)
           <input type="number" name="monthlyRevenue" inputmode="decimal" min="0" step="0.01" value="${esc(d.monthlyRevenue)}" required></label>
         <label>Visit date
@@ -267,46 +381,8 @@
         <button class="big-button" type="submit">Save on this phone</button>
         <p class="muted small">Saving works without signal. It sends automatically later.</p>
       </form>`;
-    renderWorkers();
     renderPhotos();
     showGps();
-  }
-
-  // ── Employees: SRCA staff accounts, each with their own hours ─────────────
-
-  function staffForBusiness() {
-    const business = reference.businesses.find(b => Number(b.id) === Number(draft.data.businessId));
-    if (!business) return null;
-    const people = (reference.staff || []).filter(s => Number(s.pillarId) === Number(business.pillarId));
-    // Keep anyone already on this report even if they've since left the list.
-    for (const w of draft.data.workers) if (!people.some(p => Number(p.id) === Number(w.userId))) people.push({ id: w.userId, name: w.name });
-    return people;
-  }
-
-  function renderWorkers() {
-    const box = document.getElementById('worker-list');
-    if (!box) return;
-    const people = staffForBusiness();
-    if (!people) return (box.innerHTML = '<p class="muted small">Choose a business first.</p>');
-    if (!people.length) return (box.innerHTML = '<p class="muted small">No Staff accounts in this business’s pillar yet. An admin adds them in Staff accounts; then sync once.</p>');
-    box.innerHTML = people
-      .map(p => {
-        const w = draft.data.workers.find(x => Number(x.userId) === Number(p.id));
-        return `<div class="worker" data-worker="${esc(p.id)}" data-name="${esc(p.name)}">
-          <label class="worker-name"><input type="checkbox" data-worker-on ${w ? 'checked' : ''}> ${esc(p.name)}</label>
-          <label class="worker-hours">Hours <input type="number" data-worker-hours inputmode="decimal" min="0" max="744" step="0.5" value="${w && w.hours != null ? esc(w.hours) : ''}" ${w ? '' : 'disabled'} aria-label="Hours for ${esc(p.name)}"></label>
-        </div>`;
-      })
-      .join('') + '<p class="muted small" id="worker-total" aria-live="polite"></p>';
-    showWorkerTotal();
-  }
-
-  function showWorkerTotal() {
-    const total = document.getElementById('worker-total');
-    if (!total) return;
-    const list = draft.data.workers;
-    const hours = list.reduce((sum, w) => sum + (Number.isFinite(w.hours) ? w.hours : 0), 0);
-    total.textContent = list.length ? `${list.length} ${list.length === 1 ? 'person' : 'people'} · ${Math.round(hours * 100) / 100} hours in total` : 'Nobody ticked yet.';
   }
 
   // GPS works without mobile data, but the first fix can take a while.
@@ -421,17 +497,7 @@
       monthlyRevenue: num('monthlyRevenue'),
       note: String(f.get('note') || '').trim(),
     });
-    if (document.getElementById('worker-list')) {
-      draft.data.workers = [...form.querySelectorAll('[data-worker]')]
-        .filter(row => row.querySelector('[data-worker-on]').checked)
-        .map(row => {
-          const value = row.querySelector('[data-worker-hours]').value;
-          return { userId: Number(row.dataset.worker), name: row.dataset.name, hours: value === '' ? null : Number(value) };
-        });
-    }
-    // Employees and hours are worked out from the people listed.
-    draft.data.employees = draft.data.workers.length;
-    draft.data.hoursWorked = Math.round(draft.data.workers.reduce((sum, w) => sum + (Number.isFinite(w.hours) ? w.hours : 0), 0) * 100) / 100;
+    draft.data.hoursFrom = 'clock'; // the server fills in employees and hours from clock-ins
   }
 
   /** The same rules the server checks (lib/entries.js), in plain words. */
@@ -440,10 +506,6 @@
     const list = [];
     if (!d.businessId) list.push('Choose a business.');
     if (!d.periodMonth) list.push('Choose the month these numbers cover.');
-    if (!d.workers.length) list.push('Tick at least one employee and enter their hours.');
-    d.workers.forEach(w => {
-      if (!Number.isFinite(w.hours) || w.hours < 0 || w.hours > 744) list.push(`${w.name}: enter their hours this month (0 to 744).`);
-    });
     if (!Number.isFinite(d.monthlyRevenue) || d.monthlyRevenue < 0) list.push('Enter this month’s revenue in SI$ (0 or more).');
     if (!d.entryDate) list.push('Enter the visit date.');
     draft.photos.forEach((p, i) => {
@@ -500,15 +562,6 @@
 
   view.addEventListener('change', event => {
     const t = event.target;
-    if (t.matches('select[name="businessId"]') || t.matches('[data-worker-on]')) {
-      readForm();
-      renderWorkers();
-      if (t.matches('[data-worker-on]') && t.checked) {
-        const hours = view.querySelector(`[data-worker="${t.closest('[data-worker]').dataset.worker}"] [data-worker-hours]`);
-        if (hours) hours.focus();
-      }
-      return;
-    }
     if (t.matches('[data-add-photo]')) {
       readForm();
       addPhotos([...t.files]);
@@ -531,11 +584,6 @@
 
   view.addEventListener('input', event => {
     const t = event.target;
-    if (t.matches('[data-worker-hours]')) {
-      readForm();
-      showWorkerTotal();
-      return;
-    }
     if (t.matches('[data-field="personName"], [data-field="guardianName"]')) personOf(t)[t.dataset.field] = t.value;
   });
 
@@ -547,7 +595,13 @@
   view.addEventListener('click', async event => {
     const t = event.target.closest('button');
     if (!t) return;
-    if (t.matches('[data-sync]')) {
+    if (t.matches('[data-clock-in]')) {
+      t.disabled = true;
+      await clockIn();
+    } else if (t.matches('[data-clock-out]')) {
+      t.disabled = true;
+      await clockOut(t.dataset.clockOut);
+    } else if (t.matches('[data-sync]')) {
       t.disabled = true;
       t.textContent = 'Syncing…';
       const result = await S.run();
@@ -633,7 +687,7 @@
   setInterval(async () => {
     if (!navigator.onLine || !user) return;
     const sum = await S.summary(user.id);
-    if (sum.queued || sum.photosWaiting) S.run();
+    if (sum.queued || sum.photosWaiting || sum.shiftsWaiting) S.run();
   }, 30000);
 
   // ── Start ─────────────────────────────────────────────────────────────────

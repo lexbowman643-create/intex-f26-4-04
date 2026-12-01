@@ -1,0 +1,31 @@
+<%- include('../partials/head') %>
+<p><a href="/admin/time">← Time clock</a></p>
+<section class="card narrow">
+  <h1><%= title %></h1>
+  <% if (flash) { %><p class="alert alert--<%= flash.type %>" role="<%= flash.type === 'error' ? 'alert' : 'status' %>"><%= flash.message %></p><% } %>
+  <% if (errors.length) { %><div class="alert alert--error" role="alert"><ul><% errors.forEach(e => { %><li><%= e %></li><% }) %></ul></div><% } %>
+  <form method="post" action="/admin/time/<%= shift ? shift.id : 'new' %>" class="form">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <% if (shift) { %>
+      <p><strong><%= shift.userName %></strong><% if (shift.editedAt) { %><br><span class="small muted">Last changed by <%= shift.editedByName %></span><% } %></p>
+    <% } else { %>
+      <label>Who worked <select name="userId" required><option value="">Choose a person</option><% staff.forEach(s => { %><option value="<%= s.id %>" <%= String(values.userId) === String(s.id) ? 'selected' : '' %>><%= s.name %></option><% }) %></select></label>
+    <% } %>
+    <label>Business <select name="businessId" required><option value="">Choose a business</option><% businesses.forEach(b => { %><option value="<%= b.id %>" <%= String(values.businessId) === String(b.id) ? 'selected' : '' %>><%= b.name %></option><% }) %></select></label>
+    <label>Clock in <span class="hint">Solomon Islands time</span><input type="datetime-local" name="clockIn" value="<%= values.clockIn %>" required></label>
+    <label>Clock out <span class="hint">Leave empty if they are still working. At most <%= maxHours %> hours after clock-in.</span><input type="datetime-local" name="clockOut" value="<%= values.clockOut %>"></label>
+    <label>Reason <span class="hint">Kept in the audit log, e.g. “forgot to clock out”</span><input name="reason" maxlength="300" value="<%= values.reason %>" required></label>
+    <button class="button" type="submit"><%= shift ? 'Save correction' : 'Add shift' %></button>
+  </form>
+</section>
+<% if (shift) { %>
+<section class="card narrow">
+  <h2 class="h3">Delete this shift</h2>
+  <form method="post" action="/admin/time/<%= shift.id %>/delete" class="form" data-confirm="Delete this shift? The business’s reports for that month will be recalculated.">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <label>Reason <input name="reason" maxlength="300" required placeholder="e.g. clocked in by mistake"></label>
+    <button class="button danger-button" type="submit">Delete shift</button>
+  </form>
+</section>
+<% } %>
+<%- include('../partials/foot') %>

@@ -337,6 +337,36 @@ CREATE TABLE IF NOT EXISTS entry_workers (
 );
 CREATE INDEX IF NOT EXISTS entry_workers_user ON entry_workers (user_id);
 
+-- ── Time clock (Dec 1) ──────────────────────────────────────────────────────
+-- Staff clock in and out at a business from the field app. Business reports
+-- (hours_from = 'clock') take each person's hours for the month from here.
+-- Phones can only add a shift and clock out of it; Managers and Admins correct
+-- shifts on the Time clock screen (edited_by / edited_at, plus the audit log).
+CREATE TABLE IF NOT EXISTS time_shifts (
+  shift_id    SERIAL PRIMARY KEY,
+  client_id   UUID NOT NULL UNIQUE,                 -- made by the phone; a resent shift is stored once
+  user_id     INT NOT NULL REFERENCES staff_users (user_id),
+  business_id INT NOT NULL REFERENCES businesses (business_id),
+  clock_in    TIMESTAMPTZ NOT NULL,
+  clock_out   TIMESTAMPTZ,                          -- NULL while they are still working
+  source      VARCHAR(10) NOT NULL DEFAULT 'app' CHECK (source IN ('app', 'manager')),
+  edited_by   INT REFERENCES staff_users (user_id),
+  edited_at   TIMESTAMPTZ,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CHECK (clock_out IS NULL OR clock_out > clock_in)
+);
+CREATE INDEX IF NOT EXISTS time_shifts_business ON time_shifts (business_id, clock_in);
+CREATE INDEX IF NOT EXISTS time_shifts_user ON time_shifts (user_id, clock_in);
+
+-- Where a report's employees and hours came from: 'clock' (time clock),
+-- 'people' (named people with typed hours) or 'typed' (totals typed in).
+ALTER TABLE field_entries ADD COLUMN IF NOT EXISTS hours_from VARCHAR(10) NOT NULL DEFAULT 'typed';
+DO $$ BEGIN
+  ALTER TABLE field_entries ADD CONSTRAINT field_entries_hours_from CHECK (hours_from IN ('clock', 'people', 'typed'));
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+UPDATE field_entries e SET hours_from = 'people' WHERE hours_from = 'typed' AND EXISTS (SELECT 1 FROM entry_workers w WHERE w.entry_id = e.entry_id);
+
 ALTER TABLE entry_photos ADD COLUMN IF NOT EXISTS withdrawn_by INT REFERENCES staff_users (user_id);
 
 -- ── Facebook sign-in for staff ──────────────────────────────────────────────

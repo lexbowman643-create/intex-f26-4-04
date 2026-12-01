@@ -24,7 +24,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .net--off { background: var(--gold); color: var(--ink); }
 main { padding: 1rem; max-width: 40rem; margin: 0 auto; }
 
-.tabs { position: fixed; bottom: 0; left: 0; right: 0; z-index: 3; display: grid; grid-template-columns: repeat(3, 1fr); background: var(--card); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+.tabs { position: fixed; bottom: 0; left: 0; right: 0; z-index: 3; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--card); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+.tabs a[hidden] { display: none; }
 .tabs a { text-align: center; padding: .85rem .25rem; text-decoration: none; font-size: .95rem; font-weight: 600; }
 .tabs a[aria-current] { box-shadow: inset 0 3px 0 var(--ink); background: var(--sea); }
 
@@ -83,13 +84,20 @@ legend { font-weight: 600; padding: 0 .3rem; }
 .signed-in { margin-top: 2rem; font-size: .9rem; }
 .toast { position: fixed; left: 1rem; right: 1rem; bottom: 4.6rem; z-index: 4; background: var(--ink); color: var(--paper); padding: .8rem 1rem; border-radius: 10px; box-shadow: 0 4px 16px #0003; }
 
-/* Employees and their hours */
-.workers { display: grid; gap: .4rem; }
-.worker { display: grid; grid-template-columns: minmax(0, 1fr) 7.5rem; gap: .6rem; align-items: center; border-top: 1px solid var(--line); padding-top: .4rem; }
-.worker:first-child { border-top: 0; padding-top: 0; }
-.worker-name { display: flex; gap: .5rem; align-items: center; min-height: 2.75rem; font-weight: 600; }
-.worker-hours { display: grid; gap: .1rem; font-size: .85rem; color: var(--muted); }
-.worker-hours input:disabled { opacity: .45; }
+/* Who worked (from clock-ins) */
+.info { background: var(--sea); }
+.info p { margin: .3rem 0 0; }
 .worker-summary { list-style: none; padding: 0; margin: 0 0 1rem; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
 .worker-summary li { display: flex; justify-content: space-between; gap: 1rem; padding: .55rem .8rem; border-top: 1px solid var(--line); }
 .worker-summary li:first-child { border-top: 0; }
+
+/* Time clock */
+.clock-status { display: block; margin: .5rem 0; padding: .7rem .9rem; border-radius: 12px; border: 1px solid var(--line); background: var(--card); font-weight: 700; text-decoration: none; }
+.clock-status--on { background: var(--ok-bg); border-color: #b6d2b0; }
+.clock-card label { display: grid; gap: .3rem; font-weight: 600; }
+.clock-card--on { background: var(--ok-bg); border-color: #b6d2b0; }
+.clock-label { margin: 0; color: var(--muted); }
+.clock-business { margin: .1rem 0 .4rem; font-size: 1.35rem; font-weight: 800; }
+.shift-list { list-style: none; padding: 0; margin: 0 0 1rem; }
+.shift-list li { display: grid; gap: .2rem; padding: .7rem 0; border-top: 1px solid var(--line); }
+.shift-list .chip { justify-self: start; }

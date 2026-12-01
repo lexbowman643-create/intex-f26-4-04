@@ -158,6 +158,7 @@ app.use(facebookRoutes); // before authRoutes, so My account knows the Facebook 
 app.use(authRoutes);
 app.use('/api/app', require('./routes/api'));
 app.use('/admin/users', require('./routes/users'));
+app.use('/admin/time', require('./routes/timeclock'));
 app.use('/admin/inquiries', require('./routes/crm'));
 app.use('/admin/content', require('./routes/content'));
 app.use('/admin/media', require('./routes/media'));
