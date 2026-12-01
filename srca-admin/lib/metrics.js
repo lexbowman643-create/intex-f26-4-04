@@ -4,7 +4,7 @@
 // businesses). Until the team's database exists they return null, and the
 // dashboard shows "—" instead of a number.
 
-const { query, optionalQuery } = require('./db');
+const { query, optionalQuery, configured } = require('./db');
 const { can, pillarScope } = require('./permissions');
 const memory = require('./memory');
 
@@ -53,7 +53,7 @@ async function totals(user) {
     ),
     count(`SELECT COUNT(*) AS n FROM field_entries WHERE review_status = 'approved' AND ($1::int IS NULL OR pillar_id = $1)`, [pillar]),
   ]);
-  if (approvedEntries !== null) return { peopleServed, activeBusinesses, employees, approvedEntries };
+  if (configured) return { peopleServed, activeBusinesses, employees, approvedEntries };
   return memoryTotals(pillar);
 }
 
@@ -84,7 +84,7 @@ async function workQueue(user) {
       (await count(
         `SELECT COUNT(*) AS n FROM field_entries WHERE review_status = 'pending' AND ($1::int IS NULL OR pillar_id = $1)`,
         [pillar],
-      )) ?? memory.state.entries.filter(e => e.reviewStatus === 'pending' && (pillar === null || e.pillarId === pillar)).length,
+      )) ?? (configured ? null : memory.state.entries.filter(e => e.reviewStatus === 'pending' && (pillar === null || e.pillarId === pillar)).length),
     openInquiries: null,
     overdueInquiries: null,
     myInquiries: null,

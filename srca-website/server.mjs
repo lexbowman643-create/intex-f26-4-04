@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
 import { programs, articles, impact } from './content.mjs';
 
 const navigation = [['/', 'Home'], ['/about', 'About'], ['/join', 'Get involved'], ['/blog', 'Updates'], ['/contact', 'Contact']];
@@ -59,8 +60,10 @@ for (const article of articles) {
   pages.set(`/post/${article.slug}`, [article.title, () => `${intro(article.category, article.title, article.summary)}<article class="wrap reading article"><div class="story-art ${article.tone}" aria-hidden="true"></div>${article.paragraphs.map(p => `<p>${escape(p)}</p>`).join('')}<a href="/blog">← All updates</a></article><section class="wrap section"><h2>Related updates</h2><div class="grid two">${storyCards(articles.filter(entry => entry !== article))}</div></section>`]);
 }
 
-const server = createServer(async (request, response) => {
+export async function publicWebsite(request, response, next) {
   const path = new URL(request.url, 'http://localhost').pathname.replace(/\/$/, '') || '/';
+  const reserved = /^\/(admin|admin-assets|app|api|login|logout|account|dev-login|health)(\/|$)/.test(path);
+  if (next && reserved) return next();
   const send = (status, type, body) => {
     response.writeHead(status, { 'Content-Type': type, 'X-Content-Type-Options': 'nosniff' });
     response.end(request.method === 'HEAD' ? undefined : body);
@@ -80,7 +83,10 @@ const server = createServer(async (request, response) => {
   const page = pages.get(path);
   if (page) return send(200, 'text/html; charset=utf-8', layout(page[0], path, page[1]()));
   return send(404, 'text/html; charset=utf-8', layout('Page not found', path, `${intro('404', 'Page not found.')}<div class="wrap section">${link('/', 'Back to home')}</div>`));
-});
+}
 
-const port = Number(process.env.PORT ?? 3000);
-server.listen(port, () => console.log(`SRCA preview: http://localhost:${server.address().port}`));
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const server = createServer(publicWebsite);
+  const port = Number(process.env.PORT ?? 3000);
+  server.listen(port, () => console.log(`SRCA preview: http://localhost:${server.address().port}`));
+}

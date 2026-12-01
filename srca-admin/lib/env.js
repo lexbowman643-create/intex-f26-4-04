@@ -7,7 +7,7 @@ const fs = require('fs');
 const path = require('path');
 
 const file = path.join(__dirname, '..', '.env');
-if (fs.existsSync(file)) {
+if (process.env.NODE_ENV !== 'production' && fs.existsSync(file)) {
   for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
     const match = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/);
     if (!match || line.trim().startsWith('#')) continue;

@@ -18,6 +18,16 @@ const { SCREENS } = require('./lib/screens');
 
 const app = express();
 const production = process.env.NODE_ENV === 'production';
+let publicWebsite;
+
+let secret = process.env.SESSION_SECRET;
+if (production && (!secret || !/^[a-f0-9]{64,}$/i.test(secret) || new Set(secret.toLowerCase()).size < 8)) {
+  throw new Error('SESSION_SECRET must be a randomly generated hex secret of at least 32 bytes (64 hex characters) in production.');
+}
+if (!secret) secret = crypto.randomBytes(32).toString('hex');
+
+// Liveness only: no HTTPS redirect, session, or database access.
+app.get('/health', (req, res) => res.set('Cache-Control', 'no-store').type('text').send('ok'));
 
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
@@ -52,6 +62,9 @@ app.use(
     hsts: production ? { maxAge: 31536000 } : false,
   }),
 );
+
+// The imported public handler reserves staff/API paths and needs no session.
+app.use((req, res, next) => Promise.resolve(publicWebsite(req, res, next)).catch(next));
 
 // Small, cacheable stylesheet: the whole admin site's CSS is a few KB, in
 // keeping with the client's low-bandwidth goal.
@@ -93,12 +106,6 @@ if (db.configured) {
   });
 }
 
-let secret = process.env.SESSION_SECRET;
-if (!secret) {
-  if (production) throw new Error('SESSION_SECRET must be set in production (Beanstalk environment property).');
-  secret = crypto.randomBytes(32).toString('hex'); // dev only: sign-ins reset on restart
-}
-
 app.use(
   session({
     name: 'srca.sid',
@@ -121,8 +128,6 @@ app.use((req, res, next) => {
 
 // ── Routes ──────────────────────────────────────────────────────────────────
 
-app.get('/', (req, res) => res.redirect(req.user ? '/admin' : '/login'));
-app.get('/health', (req, res) => res.type('text').send('ok')); // Beanstalk health check
 app.use(require('./routes/auth'));
 app.use('/api/app', require('./routes/api'));
 app.use('/admin/users', require('./routes/users'));
@@ -150,17 +155,19 @@ app.use((err, req, res, next) => {
 
 const port = Number(process.env.PORT || 3001);
 (async () => {
+  ({ publicWebsite } = await import('../srca-website/server.mjs'));
   if (db.configured) {
-    // Fail fast with a clear message rather than serving errors.
-    if (!(await db.isConnected())) console.error('[db] Database settings are present but the database is not answering. Check host, password and security groups.');
-    else console.log('[db] Connected to PostgreSQL.');
+    // Do not hold liveness/public pages hostage to database availability.
+    void db.isConnected().then(connected => console.log(connected
+      ? '[db] Connected to PostgreSQL.'
+      : '[db] Database unavailable; database-backed routes will report errors.'));
   } else {
     await memory.seed(hashPassword);
     console.log(`[db] No database settings: DEMO MODE. Demo accounts: admin@ / editor@ / field@ / viewer@srca.test, password "${memory.DEMO_PASSWORD}"`);
   }
   const photos = require('./lib/photos');
   console.log(`[photos] Storing photos ${photos.backend === 's3' ? `in S3 bucket ${process.env.PHOTO_BUCKET}` : 'on local disk (uploads/)'}.`);
-  app.listen(port, () => console.log(`SRCA admin: http://localhost:${port}`));
-})();
+  const server = app.listen(port, () => console.log(`SRCA: http://localhost:${server.address().port}`));
+})().catch(err => { console.error(err); process.exit(1); });
 
 module.exports = app;

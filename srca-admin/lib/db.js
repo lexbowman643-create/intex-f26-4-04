@@ -12,11 +12,15 @@
 //    memory (where it would vanish on restart).
 
 const { Pool } = require('pg');
+const fs = require('fs');
 
 // Beanstalk environment properties (backed by Secrets Manager) supply these.
 // RDS_* names are what Beanstalk uses when a database is attached; PG* names
 // are the standard libpq names used for local development.
 const env = process.env;
+const production = env.NODE_ENV === 'production';
+if (production && env.PGSSL === 'off') throw new Error('TLS cannot be disabled in production.');
+if (production && env.NODE_TLS_REJECT_UNAUTHORIZED === '0') throw new Error('TLS verification cannot be disabled in production.');
 const config = {
   host: env.RDS_HOSTNAME || env.PGHOST,
   port: Number(env.RDS_PORT || env.PGPORT || 5432),
@@ -24,16 +28,21 @@ const config = {
   user: env.RDS_USERNAME || env.PGUSER,
   password: env.RDS_PASSWORD || env.PGPASSWORD,
   // RDS requires TLS. Locally you can set PGSSL=off.
-  ssl: (env.PGSSL || 'on') === 'off' ? false : { rejectUnauthorized: false },
+  ssl: env.PGSSL === 'off' ? false : {
+    rejectUnauthorized: true,
+    ...(env.PGSSLROOTCERT ? { ca: fs.readFileSync(env.PGSSLROOTCERT, 'utf8') } : {}),
+  },
   max: 10,
   connectionTimeoutMillis: 3000,
 };
 
 const configured = Boolean(config.host && config.database && config.user);
+if (production && !configured) throw new Error('Production requires database host, database name and application user; demo mode is disabled.');
+if (production && !env.PGSSLROOTCERT) throw new Error('PGSSLROOTCERT must point to the trusted RDS CA bundle in production.');
 const pool = configured ? new Pool(config) : null;
 
 // An idle client error must not crash the process.
-if (pool) pool.on('error', err => warn('pool', err));
+if (pool) pool.on('error', err => warn('pool', err, 'database unavailable; no demo fallback'));
 
 const warned = new Set();
 function warn(label, err, outcome = 'using demo data') {

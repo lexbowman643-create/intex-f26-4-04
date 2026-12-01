@@ -1,0 +1,11 @@
+{
+  "name": "srca-integrated",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "postinstall": "npm ci --prefix srca-admin --omit=dev",
+    "start": "node srca-admin/server.js",
+    "test": "node --test tests/integration.test.mjs"
+  },
+  "engines": { "node": ">=20" }
+}

@@ -104,13 +104,19 @@ Settings come from environment variables, or from a `.env` file in development (
 
 | File / command | Purpose |
 | --- | --- |
-| `db/roles.sql` | Run once as the master user: creates `srca_owner` (owns tables), `srca_app` (the running site), `srca_readonly` (reports), with least-privilege grants |
+| `db/roles.sql` | Run as master connected to `intex`: preserves existing roles/passwords, creates missing `srca_owner`, `srca_app`, `srca_readonly` roles, and applies the same least-privilege grants |
 | `npm run db:setup` | Creates or updates all tables from `db/schema.sql` (run as `srca_owner`; safe to repeat) |
 | `npm run db:admin -- "Full Name" email` | Creates the first real admin and prints a temporary password |
 | `npm run db:demo-users` | Development only: adds the four demo accounts |
 | `db/assumed-tables.sql` | Columns the dashboard and CRM export expect from the CRM tables (not built yet) |
 
 Database roles and grants:
+Use `PGDATABASE=intex` locally or `RDS_DB_NAME=intex` on Beanstalk; no database
+creation is required. Include the repository's `certs/global-bundle.pem` and set
+`PGSSLROOTCERT=/var/app/current/certs/global-bundle.pem` on Beanstalk. See the
+[root README](../README.md#initialize-the-existing-rds-database) for initialization
+commands and CA maintenance. Run roles.sql through psql, then schema.sql as owner.
+
 - `srca_owner`: CONNECT; USAGE + CREATE on schema `public`; owns all tables. Used only for `db:setup`.
 - `srca_app`: CONNECT; USAGE on schema; SELECT/INSERT/UPDATE/DELETE on tables and USAGE/SELECT on sequences, except **UPDATE and DELETE revoked on `audit_log`** (append-only). Cannot create or alter tables.
 - `srca_readonly`: CONNECT; USAGE on schema; SELECT on tables.
