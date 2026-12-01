@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" role="img" aria-label="SRCA rising sun and island mark">
+  <circle cx="48" cy="48" r="45" fill="#183f35"/>
+  <path d="M18 61c10-5 18-5 29 0 10-5 20-5 31 0v13H18z" fill="#79b9b2"/>
+  <path d="M27 59c7-7 13-12 21-17 8 5 15 10 21 17" fill="none" stroke="#f3ebdd" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M48 15v8m-20-1 5 6m35-6-5 6M16 39h9m46 0h9" stroke="#d4a64a" stroke-width="4" stroke-linecap="round"/>
+  <path d="M48 24a17 17 0 0 1 17 17H31a17 17 0 0 1 17-17" fill="#d4a64a"/>
+</svg>

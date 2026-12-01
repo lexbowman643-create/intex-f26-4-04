@@ -32,3 +32,25 @@ for (const form of document.querySelectorAll('[data-preview-form]')) {
     form.querySelector('[role="status"]').textContent = 'Preview complete. Nothing was sent or stored.';
   });
 }
+
+
+const donationForm = document.querySelector('[data-donation-preview]');
+if (donationForm) {
+  const customAmount = donationForm.querySelector('[name="customAmount"]');
+  const amountChoices = donationForm.querySelectorAll('[name="amount"]');
+  customAmount.addEventListener('input', () => {
+    if (customAmount.value) amountChoices.forEach(choice => { choice.checked = false; });
+  });
+  amountChoices.forEach(choice => choice.addEventListener('change', () => { customAmount.value = ''; }));
+  donationForm.addEventListener('submit', event => {
+    event.preventDefault();
+    const amount = customAmount.value || donationForm.querySelector('[name="amount"]:checked')?.value;
+    const status = donationForm.querySelector('[role="status"]');
+    if (!amount || Number(amount) <= 0) {
+      status.textContent = 'Please choose or enter a donation amount.';
+      customAmount.focus();
+      return;
+    }
+    status.textContent = `Thank you for choosing to give $${Number(amount).toFixed(2)}. Online payment is not connected yet, so no donation has been charged.`;
+  });
+}
