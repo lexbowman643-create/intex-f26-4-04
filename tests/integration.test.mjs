@@ -7,6 +7,47 @@ import { mkdtempSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
+test('database setup applies owner grants before schema and stops on grant failure', () => {
+  for (const failDefaults of [false, true]) {
+    const script = `
+      const assert = require('node:assert/strict');
+      const calls = [];
+      const fs = require('node:fs');
+      const defaults = fs.readFileSync('srca-admin/db/owner-defaults.sql', 'utf8');
+      const schema = fs.readFileSync('srca-admin/db/schema.sql', 'utf8');
+      const db = {
+        configured: true,
+        transaction: async work => {
+          calls.push('begin');
+          try {
+            await work({ query: async sql => {
+              if (sql === defaults) {
+                calls.push('defaults');
+                if (${failDefaults}) throw new Error('Run as srca_owner');
+              } else { assert.equal(sql, schema); calls.push('schema'); }
+            }});
+            calls.push('commit');
+          } catch (err) { calls.push('rollback'); throw err; }
+        },
+        pool: {
+          query: async () => { calls.push('list'); return { rows: [] }; },
+          end: async () => {
+            calls.push('end');
+            assert.deepEqual(calls, ${JSON.stringify(failDefaults ? ['begin', 'defaults', 'rollback', 'end'] : ['begin', 'defaults', 'schema', 'commit', 'list', 'end'])});
+            console.log('verified-setup-order');
+          }
+        }
+      };
+      require.cache[require.resolve('./srca-admin/lib/db')] = { exports: db };
+      require('./srca-admin/scripts/db-setup');
+    `;
+    const result = spawnSync(process.execPath, ['-e', script], { env: environment(), encoding: 'utf8' });
+    assert.equal(result.status, failDefaults ? 1 : 0, result.stderr);
+    assert.match(result.stdout, /verified-setup-order/);
+    if (failDefaults) assert.match(result.stderr, /Run as srca_owner/);
+  }
+});
+
 const temp = mkdtempSync(path.join(tmpdir(), 'srca-test-'));
 const ca = path.join(temp, 'ca.pem');
 writeFileSync(ca, rootCertificates[0]);
