@@ -17,6 +17,7 @@
   <h2 class="h3" style="margin-top: 0">Connected services</h2>
   <dl class="facts small">
     <dt>AI</dt><dd><%= status.aiKey ? `Claude API key set (model ${status.aiModel})` : 'Not configured: set ANTHROPIC_API_KEY' %><%= status.aiKey && values.ai_enabled !== 'on' ? ' · switched off here' : '' %></dd>
+    <dt>Donations</dt><dd><%= status.payments %></dd>
     <dt>Email</dt><dd><%= status.mail ? `Sending as ${status.mailFrom} (Amazon SES)` : 'Not configured: set MAIL_FROM. Emails are kept in each contact’s outbox but not delivered.' %></dd>
   </dl>
   <p class="small muted">These are environment properties on the server (Beanstalk → Configuration). Keys are never shown here.</p>

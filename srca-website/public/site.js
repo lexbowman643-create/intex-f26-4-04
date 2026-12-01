@@ -64,24 +64,38 @@ for (const form of document.querySelectorAll('[data-inquiry-form]')) {
   });
 }
 
-const donationForm = document.querySelector('[data-donation-preview]');
+const donationForm = document.querySelector('[data-donation-form]');
 if (donationForm) {
   const customAmount = donationForm.querySelector('[name="customAmount"]');
   const amountChoices = donationForm.querySelectorAll('[name="amount"]');
+  const status = donationForm.querySelector('[role="status"]');
+  if (new URLSearchParams(window.location.search).get('cancelled')) status.textContent = 'Your donation was cancelled. Nothing was charged.';
   customAmount.addEventListener('input', () => {
     if (customAmount.value) amountChoices.forEach(choice => { choice.checked = false; });
   });
   amountChoices.forEach(choice => choice.addEventListener('change', () => { customAmount.value = ''; }));
-  donationForm.addEventListener('submit', event => {
+  // Starts checkout on the server, then goes to the payment page it returns
+  // (Stripe's, or the labelled demo checkout until Stripe is connected).
+  donationForm.addEventListener('submit', async event => {
     event.preventDefault();
     const amount = customAmount.value || donationForm.querySelector('[name="amount"]:checked')?.value;
-    const status = donationForm.querySelector('[role="status"]');
     if (!amount || Number(amount) <= 0) {
       status.textContent = 'Please choose or enter a donation amount.';
       customAmount.focus();
       return;
     }
-    status.textContent = `Thank you for choosing to give $${Number(amount).toFixed(2)}. Online payment is not connected yet, so no donation has been charged.`;
+    const button = donationForm.querySelector('button[type="submit"]');
+    button.disabled = true;
+    status.textContent = 'Opening secure checkout…';
+    try {
+      const response = await fetch(donationForm.action, { method: 'POST', headers: { Accept: 'application/json' }, body: new URLSearchParams(new FormData(donationForm)) });
+      const result = await response.json();
+      if (result.ok) return window.location.assign(result.url);
+      status.textContent = result.errors.join(' ');
+    } catch {
+      status.textContent = 'We couldn’t reach the payment service. Please check your connection and try again.';
+    }
+    button.disabled = false;
   });
 }
 

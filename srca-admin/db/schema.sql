@@ -408,3 +408,34 @@ CREATE TABLE IF NOT EXISTS facebook_deletion_requests (
   requested_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   completed_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()   -- deletion happens immediately
 );
+
+-- ── Online donations (Stripe Checkout, or the demo provider until keys are set) ──
+CREATE TABLE IF NOT EXISTS donations (
+  donation_id              SERIAL PRIMARY KEY,
+  provider                 VARCHAR(10) NOT NULL CHECK (provider IN ('stripe', 'demo')),
+  public_token             VARCHAR(40) NOT NULL UNIQUE,      -- random; used in demo checkout links
+  provider_session_id      VARCHAR(255) UNIQUE,              -- Stripe Checkout Session id
+  provider_payment_id      VARCHAR(255),                     -- Stripe PaymentIntent / invoice id
+  provider_subscription_id VARCHAR(255),                     -- monthly gifts
+  amount_cents             INT NOT NULL CHECK (amount_cents > 0),
+  currency                 CHAR(3) NOT NULL DEFAULT 'usd',
+  frequency                VARCHAR(10) NOT NULL CHECK (frequency IN ('one_time', 'monthly')),
+  designation              VARCHAR(20) NOT NULL CHECK (designation IN ('where_needed', 'education', 'basic_needs', 'job_creation')),
+  donor_name               VARCHAR(120),
+  donor_email              VARCHAR(254),
+  donor_phone              VARCHAR(40),
+  contact_id               INT REFERENCES contacts (contact_id) ON DELETE SET NULL,
+  status                   VARCHAR(10) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'paid', 'failed', 'cancelled', 'refunded')),
+  is_test                  BOOLEAN NOT NULL DEFAULT TRUE,    -- demo or Stripe test mode: not real money
+  renewal_of               INT REFERENCES donations (donation_id),
+  created_at               TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  paid_at                  TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS donations_status ON donations (is_test, status, paid_at);
+
+-- Stripe webhook events already applied (Stripe may send an event more than once).
+CREATE TABLE IF NOT EXISTS donation_events (
+  event_id    VARCHAR(255) PRIMARY KEY,
+  event_type  VARCHAR(80) NOT NULL,
+  received_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);

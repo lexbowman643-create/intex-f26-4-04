@@ -94,19 +94,39 @@
 
   let csrfToken = null;
 
+  // How long to wait for the server before giving up on this run. Without a
+  // limit, one request stuck on weak signal would block every later sync.
+  const TIMEOUT_MS = 30000;
+
   async function api(path, options = {}) {
     const headers = { Accept: 'application/json', ...(options.headers || {}) };
     if (options.method && options.method !== 'GET') headers['X-CSRF-Token'] = csrfToken;
-    const response = await fetch(path, { credentials: 'same-origin', ...options, headers });
-    if (response.status === 401) throw Object.assign(new Error('signed-out'), { signedOut: true });
-    if (response.status === 403) {
-      const body = await response.json().catch(() => ({}));
-      // An expired CSRF token: fetch a fresh one on the next run.
-      if (body.error === 'csrf') csrfToken = null;
-      throw Object.assign(new Error(body.error || 'forbidden'), { forbidden: true });
+    const abort = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = abort && setTimeout(() => abort.abort(), TIMEOUT_MS);
+    let response;
+    try {
+      response = await fetch(path, { credentials: 'same-origin', ...options, headers, signal: abort && abort.signal });
+    } catch {
+      // No signal, or the server took too long.
+      throw Object.assign(new Error('offline'), { offline: true });
+    } finally {
+      if (timer) clearTimeout(timer);
     }
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    return response.json();
+    if (response.status === 401) throw Object.assign(new Error('signed-out'), { signedOut: true });
+    const body = await response.json().catch(() => ({}));
+    if (response.status === 403 && body.error === 'csrf') csrfToken = null; // fetch a fresh one next run
+    if (!response.ok) throw Object.assign(new Error(body.error || `HTTP ${response.status}`), { status: response.status, code: body.error });
+    return body;
+  }
+
+  /** A sentence for the person, saying why nothing was sent. */
+  function explain(err) {
+    if (err.offline) return 'No connection. Your entries are safe on this phone and will send automatically.';
+    if (err.code === 'database-update') return 'The server’s database needs updating (ask an admin). Your entries are safe on this phone.';
+    if (err.code === 'csrf') return 'The connection expired. Tap Sync now again.';
+    if (err.code === 'role') return 'Your account isn’t allowed to send field entries. Ask an admin.';
+    if (err.status === 403) return 'The server refused this (' + (err.code || 'not allowed') + '). Your entries are safe on this phone.';
+    return 'The server had a problem (' + (err.code || 'error ' + err.status) + '). Your entries are safe on this phone; try again later.';
   }
 
   // The fields the phone sends; the server adds version, status and names.
@@ -124,7 +144,7 @@
   }
 
   async function runOnce() {
-    const status = { sent: 0, conflicts: 0, photos: 0, offline: false, signedOut: false };
+    const status = { sent: 0, conflicts: 0, photos: 0, offline: false, signedOut: false, problem: null };
     announce('sync-start');
     try {
       const session = await api('/api/app/session');
@@ -142,11 +162,13 @@
         status.signedOut = true;
         await setMeta('signedOut', true);
       } else {
-        // No signal, server down, or connection dropped part-way. Everything
-        // not yet confirmed is still queued and will go next time.
-        status.offline = true;
+        // Nothing not yet confirmed is lost: it stays queued and goes next time.
+        status.offline = !!err.offline;
+        status.problem = explain(err);
+        if (!err.offline) console.error('SRCA sync failed:', err);
       }
     }
+    await setMeta('lastProblem', status.problem);
     announce('sync-end', status);
     return status;
   }

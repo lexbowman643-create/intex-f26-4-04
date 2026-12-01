@@ -11,6 +11,7 @@ const SCREENS = [
   { group: 'Everyday work', path: '/admin/media', title: 'Photos & consent', permission: 'media.manage' },
   { group: 'Everyday work', path: '/admin/newsletter', title: 'Donor updates', permission: 'newsletter.draft' },
 
+  { group: 'Admin', path: '/admin/donations', title: 'Donations', permission: 'donations.view' },
   { group: 'Admin', path: '/admin/university', title: 'University projects', permission: 'university.review' },
   { group: 'Admin', path: '/admin/users', title: 'Staff accounts', permission: 'users.manage' },
   { group: 'Admin', path: '/admin/exports', title: 'Exports', permission: 'crm.export' },

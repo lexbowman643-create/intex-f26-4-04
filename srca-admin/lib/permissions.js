@@ -33,6 +33,7 @@ const PERMISSIONS = {
   'crm.view': ['admin', 'editor'],
   'crm.edit': ['admin', 'editor'],
   'crm.export': ['admin'], // client requirement: CSV export is admin-only
+  'donations.view': ['admin'], // money and donor payment records: admins only
 
   // Field entries
   'entries.create': ['admin', 'editor', 'field'],

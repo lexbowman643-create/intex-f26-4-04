@@ -95,9 +95,10 @@ test('public pages, assets, reserved routes and standalone preview', async t => 
   assert.equal(articles.length, 3, 'All three existing stories remain linked from News');
   for (const article of articles) assert.equal((await fetch(base + article)).status, 200, article);
   const donation = await (await fetch(base + '/donate')).text();
-  assert.match(donation, /data-donation-preview/);
+  assert.match(donation, /data-donation-form/);
   assert.match(donation, /name="customAmount"/);
-  assert.match(donation, /will not charge you/);
+  assert.match(donation, /name="frequency"/);
+  assert.match(donation, /never sees your card details/);
   assert.equal((await fetch(base + '/missing')).status, 404);
   assert.equal((await fetch(base + '/contact', { method: 'POST' })).status, 405);
   assert.equal((await fetch(base + '/admin', { redirect: 'manual' })).status, 302);

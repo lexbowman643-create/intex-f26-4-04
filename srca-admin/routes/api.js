@@ -125,6 +125,11 @@ router.put('/photos/:photoId', loadPhoto, express.raw({ type: 'application/octet
 // JSON errors for anything that goes wrong in the API.
 router.use((err, req, res, next) => {
   if (err.type === 'entity.too.large') return res.status(413).json({ error: 'too-large' });
+  // Missing table or column: the code was deployed but db/schema.sql wasn't rerun.
+  if (err.code === '42P01' || err.code === '42703') {
+    console.error('Database needs updating:', err.message);
+    return res.status(503).json({ error: 'database-update' });
+  }
   console.error(err);
   res.status(500).json({ error: 'server' });
 });

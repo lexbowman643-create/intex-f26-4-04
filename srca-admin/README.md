@@ -179,6 +179,30 @@ Setup (someone with a Facebook account; about 15 minutes):
 
 Without `FACEBOOK_APP_ID`/`FACEBOOK_APP_SECRET`, the Facebook buttons don't appear.
 
+## Donations
+
+The public Donate page (`/donate`) offers a preset or custom amount, one-time or monthly, and where the gift goes (where needed most, education, basic human needs, job creation). Donors finish on **Stripe Checkout**, Stripe's hosted payment page, so card details never reach SRCA's server.
+
+- **Before Stripe is connected (now):** the Donate button opens a clearly labelled **demo checkout**, with no card fields and nothing charged. Demo gifts are recorded and marked *test*, so the whole flow (Donations screen, CRM link) can be demonstrated.
+- **Admin → Donations** (admins only): totals (this month, all time, monthly donors), the list linked to CRM contacts, status filters, and a CSV export (audited). Test and real gifts are never mixed.
+- Paid gifts are matched to a CRM contact by email; a new donor gets a contact with status *Partner/Donor*.
+- **Webhook** `POST /api/public/stripe/webhook`: checks Stripe's signature (and rejects anything older than 5 minutes), applies each event once even if Stripe resends it, and handles `checkout.session.completed`, `checkout.session.async_payment_succeeded/failed`, `checkout.session.expired`, `invoice.paid` (monthly renewals) and `charge.refunded`.
+- Tables: `donations`, `donation_events` (rerun `schema.sql` after pulling).
+
+**Connecting SRCA's Stripe account (when ready):**
+1. SRCA creates a Stripe account at stripe.com (SRCA should own it, not a student). Stripe asks for the organization's legal and bank details before live payouts, but **test mode works straight away**.
+2. Stripe dashboard → **Developers → API keys**: copy the **Secret key** (`sk_test_…` in test mode).
+3. **Developers → Webhooks → Add endpoint**:
+   - URL: `https://srca.4-04.is404.net/api/public/stripe/webhook`
+   - Events: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired`, `invoice.paid`, `charge.refunded`
+
+   Then copy its **Signing secret** (`whsec_…`).
+4. Beanstalk environment properties: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` (secrets via Secrets Manager) and `PUBLIC_BASE_URL=https://srca.4-04.is404.net`.
+5. Test with Stripe's test card `4242 4242 4242 4242` (any future date, any CVC). Gifts show on Donations as *test*.
+6. **Going live:** turn on live mode in Stripe, create a live webhook endpoint the same way, and swap in the live `sk_live_…` key and its signing secret. Settings and Donations then show "Stripe live".
+
+To switch providers later (e.g. PayPal or a donation platform), only `lib/donations.js` changes: `startCheckout()` and the webhook handler.
+
 ## Photo storage
 
 - **On AWS:** set `PHOTO_BUCKET` (and `AWS_REGION`) as environment properties. Each upload piece is stored as its own small object under `photos/tmp/<id>/`, so it doesn't matter which Beanstalk server receives it. When the last piece arrives, the pieces are joined into `photos/<id>.jpg` and deleted. Credentials come from the instance profile; no keys anywhere. The instance profile needs `s3:GetObject`, `s3:PutObject` and `s3:DeleteObject` on `arn:aws:s3:::BUCKET/photos/*`, plus `s3:ListBucket` on `arn:aws:s3:::BUCKET` limited to the `photos/` prefix.

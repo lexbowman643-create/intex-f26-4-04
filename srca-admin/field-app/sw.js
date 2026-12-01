@@ -8,7 +8,7 @@
 
 importScripts('/app/sync.js');
 
-const VERSION = 'srca-field-v1';
+const VERSION = 'srca-field-v2';
 const FILES = ['/app/', '/app/app.css', '/app/sync.js', '/app/app.js', '/app/manifest.webmanifest', '/app/icon-192.png', '/app/icon-512.png'];
 
 self.addEventListener('install', event => {
@@ -51,6 +51,6 @@ self.addEventListener('fetch', event => {
 self.addEventListener('sync', event => {
   if (event.tag === 'srca-sync') event.waitUntil(self.SrcaSync.run().then(status => {
     // Ask Android to try again later if there was no connection after all.
-    if (status.offline) throw new Error('retry');
+    if (status.offline || status.problem) throw new Error('retry');
   }));
 });

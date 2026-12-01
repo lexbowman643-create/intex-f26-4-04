@@ -96,6 +96,7 @@
     const sum = await S.summary(user.id);
     const lastSync = await S.getMeta('lastSync');
     const signedOut = await S.getMeta('signedOut');
+    const problem = await S.getMeta('lastProblem');
     const recent = (await S.getAll('entries')).filter(e => e.ownerId === user.id).sort((a, b) => (b.createdAt > a.createdAt ? 1 : -1)).slice(0, 3);
     const waiting = sum.queued + sum.photosWaiting;
 
@@ -108,6 +109,7 @@
         ${waiting ? `<p><strong>${sum.queued} ${sum.queued === 1 ? 'entry' : 'entries'}</strong> and <strong>${sum.photosWaiting} ${sum.photosWaiting === 1 ? 'photo' : 'photos'}</strong> waiting to send.</p>` : '<p>Everything is sent.</p>'}
         ${sum.conflicts ? `<p class="warn-text">${sum.conflicts} ${sum.conflicts === 1 ? 'entry needs' : 'entries need'} your choice. <a href="#/entries">See entries</a></p>` : ''}
         ${sum.invalid ? `<p class="warn-text">${sum.invalid} ${sum.invalid === 1 ? 'entry needs' : 'entries need'} fixing. <a href="#/entries">See entries</a></p>` : ''}
+        ${problem && waiting ? `<p class="warn-text">${esc(problem)}</p>` : ''}
         <p class="muted">Last synced ${esc(ago(lastSync))}. Entries send automatically when there is signal.</p>
         ${signedOut ? `<p class="warn-text">Your sign-in has expired. Your entries are safe on this phone.</p><a class="button" href="/login?next=/app/">Sign in to send</a>` : `<button class="button button--quiet" type="button" data-sync>Sync now</button>`}
       </section>
@@ -485,7 +487,7 @@
       t.disabled = true;
       t.textContent = 'Syncing…';
       const result = await S.run();
-      toast(result.offline ? 'No connection. Will try again automatically.' : result.signedOut ? 'Please sign in again.' : 'Synced.');
+      toast(result.signedOut ? 'Please sign in again.' : result.problem || (result.sent ? `Sent ${result.sent} ${result.sent === 1 ? 'entry' : 'entries'}.` : 'Synced.'));
       route();
     } else if (t.matches('[data-add-person]')) {
       readForm();
