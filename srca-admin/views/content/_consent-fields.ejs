@@ -1,0 +1,8 @@
+<fieldset>
+  <legend>Story consent</legend>
+  <p class="small muted">Stories are published only with the person’s consent. If they later withdraw it, the story comes off the public site.</p>
+  <label>Person who agreed to share their story <input name="consentPerson" value="<%= values.consentPerson || '' %>" maxlength="120"></label>
+  <label>Date they gave consent <input type="date" name="consentDate" value="<%= values.consentDate || '' %>"></label>
+  <label class="choice"><input type="checkbox" name="isChild" <%= values.isChild ? 'checked' : '' %>> <span>They are under 18</span></label>
+  <label>Parent or guardian who gave consent (required for a child) <input name="consentGuardian" value="<%= values.consentGuardian || '' %>" maxlength="120"></label>
+</fieldset>

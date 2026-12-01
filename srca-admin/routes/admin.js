@@ -9,7 +9,8 @@ const entries = require('../lib/entries');
 const photos = require('../lib/photos');
 const { pillarScope } = require('../lib/permissions');
 const { requirePermission } = require('../lib/middleware');
-const { SCREENS } = require('../lib/screens');
+const { flash, takeFlash, field } = require('../lib/web');
+const { can } = require('../lib/permissions');
 
 const router = express.Router();
 
@@ -32,10 +33,66 @@ router.get('/', requirePermission('dashboard.totals'), async (req, res, next) =>
 
 const STATUSES = ['pending', 'approved', 'rejected'];
 
-router.get('/entries', requirePermission('entries.view'), async (req, res, next) => {
+router.get('/entries', requirePermission('entries.view'), takeFlash, async (req, res, next) => {
   try {
     const status = STATUSES.includes(req.query.status) ? req.query.status : null;
-    res.render('entries', { title: 'Field entries', entries: await entries.listForAdmin(req.user, { status }), status, statuses: STATUSES });
+    const [list, conflicts] = await Promise.all([entries.listForAdmin(req.user, { status }), entries.listConflicts(req.user)]);
+    res.render('entries', { title: 'Field entries', entries: list, status, statuses: STATUSES, conflictCount: conflicts.length });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Approve / reject. Editors may approve their own entries (team decision);
+// those approvals are flagged in the audit log as self-approved.
+router.post('/entries/:clientId/review', requirePermission('entries.review'), async (req, res, next) => {
+  try {
+    const decision = req.body.decision;
+    const note = field(req.body.note, 1000);
+    if (decision === 'rejected' && !note) {
+      flash(req, 'error', 'Add a short reason when rejecting. The field worker sees it on their phone.');
+      return res.redirect(`/admin/entries#entry-${req.params.clientId}`);
+    }
+    const entry = await entries.review(req.user, req.params.clientId, decision, note);
+    if (!entry) return res.status(404).render('error', { title: 'Not found', message: 'That entry doesn’t exist.' });
+    const selfApproved = decision === 'approved' && entry.recordedBy === req.user.id;
+    await audit.record(req, `entry.${decision === 'approved' ? 'approve' : decision === 'rejected' ? 'reject' : 'reopen'}`, { type: 'field_entry', id: entry.clientId }, { note, selfApproved });
+    flash(req, 'success', `${entry.businessName} (${entry.periodMonth}) ${decision === 'pending' ? 'moved back to pending' : decision}.${selfApproved ? ' Self-approval recorded in the audit log.' : ''}`);
+    res.redirect(`/admin/entries${req.body.returnStatus ? `?status=${encodeURIComponent(req.body.returnStatus)}` : ''}`);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Jump to an entry by its number (used by donor-update citations).
+router.get('/entries/by-id/:id(\\d+)', requirePermission('entries.view'), async (req, res, next) => {
+  try {
+    const all = await entries.listForAdmin(req.user);
+    const entry = all.find(e => Number(e.id) === Number(req.params.id));
+    if (!entry) return res.status(404).render('error', { title: 'Not found', message: 'That entry doesn’t exist or isn’t in your pillar.' });
+    res.redirect(`/admin/entries#entry-${entry.clientId}`);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Sync conflicts: both versions side by side; a reviewer keeps one.
+router.get('/entries/conflicts', requirePermission('entries.review'), takeFlash, async (req, res, next) => {
+  try {
+    res.render('conflicts', { title: 'Sync conflicts', conflicts: await entries.listConflicts(req.user) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/entries/conflicts/:clientId/resolve', requirePermission('entries.review'), async (req, res, next) => {
+  try {
+    const keep = req.body.keep === 'phone' ? 'phone' : 'server';
+    const result = await entries.resolveConflict(req.user, req.params.clientId, keep);
+    if (!result) return res.status(404).render('error', { title: 'Not found', message: 'That conflict is already resolved.' });
+    await audit.record(req, 'entry.conflictResolved', { type: 'field_entry', id: req.params.clientId }, { kept: keep, via: 'admin site' });
+    flash(req, 'success', keep === 'server' ? 'Kept the version already on the server.' : 'Applied the phone’s version. It’s back in the review queue.');
+    res.redirect('/admin/entries/conflicts');
   } catch (err) {
     next(err);
   }
@@ -103,15 +160,5 @@ router.get('/audit', requirePermission('audit.view'), async (req, res, next) => 
     next(err);
   }
 });
-
-// ── Placeholder screens ─────────────────────────────────────────────────────
-// Each one is already protected by its permission, so the access rules can be
-// tested now and the real screen dropped in later.
-
-for (const screen of SCREENS.filter(s => !s.built)) {
-  router.get(screen.path.replace('/admin', ''), requirePermission(screen.permission), (req, res) => {
-    res.render('placeholder', { title: screen.title, screen });
-  });
-}
 
 module.exports = router;

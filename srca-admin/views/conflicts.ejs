@@ -1,0 +1,29 @@
+<%- include('partials/head') %>
+<p><a href="/admin/entries">← Field entries</a></p>
+<h1>Sync conflicts</h1>
+<% if (flash) { %><p class="alert alert--<%= flash.type %>" role="status"><%= flash.message %></p><% } %>
+<p class="muted">Two people changed the same entry before syncing. Nothing was overwritten: pick which version to keep. The person on the phone can also choose from their app.</p>
+<% if (!conflicts.length) { %><p class="note">No open conflicts.</p><% } %>
+<% const ROWS = [['Business', 'businessId', 'businessName'], ['Month covered', 'periodMonth'], ['Visit date', 'entryDate'], ['Employees', 'employees'], ['Hours worked', 'hoursWorked'], ['Revenue (SI$)', 'monthlyRevenue'], ['Note', 'note']]; %>
+<% conflicts.forEach(c => { %>
+<section class="card">
+  <h2 class="h3"><%= c.current.businessName %> <span class="small muted">#<%= c.current.id %></span></h2>
+  <p class="small muted">Phone version from <%= c.incomingByName || 'a field worker' %>, made from version <%= c.baseVersion %>; the server is now at version <%= c.current.version %>.</p>
+  <div class="table-wrap">
+  <table class="diff">
+    <thead><tr><th scope="col"></th><th scope="col">On the server (v<%= c.current.version %>)</th><th scope="col">From the phone</th></tr></thead>
+    <tbody>
+      <% ROWS.forEach(([label, key, display]) => { const server = display ? c.current[display] : c.current[key]; const phone = key === 'businessId' ? (Number(c.incoming.businessId) === Number(c.current.businessId) ? c.current.businessName : `Business #${c.incoming.businessId}`) : c.incoming[key]; const changed = String(server ?? '') !== String(phone ?? ''); %>
+      <tr><th scope="row"><%= label %></th><td class="<%= changed ? 'changed' : '' %>"><%= server ?? '—' %></td><td class="<%= changed ? 'changed' : '' %>"><%= phone ?? '—' %></td></tr>
+      <% }) %>
+    </tbody>
+  </table>
+  </div>
+  <form method="post" action="/admin/entries/conflicts/<%= c.clientId %>/resolve" class="actions-row">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <button class="button" type="submit" name="keep" value="server">Keep the server’s version</button>
+    <button class="button button--quiet" type="submit" name="keep" value="phone">Use the phone’s version</button>
+  </form>
+</section>
+<% }) %>
+<%- include('partials/foot') %>

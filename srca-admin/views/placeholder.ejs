@@ -1,6 +1,0 @@
-<%- include('partials/head') %>
-<h1><%= screen.title %></h1>
-<p class="note">This screen hasn’t been built yet. Access is already enforced: only roles with <code><%= screen.permission %></code> can open it.</p>
-<h2 class="h3">Planned</h2>
-<ul><% screen.planned.forEach(item => { %><li><%= item %></li><% }) %></ul>
-<%- include('partials/foot') %>

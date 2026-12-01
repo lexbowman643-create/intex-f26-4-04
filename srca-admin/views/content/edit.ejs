@@ -1,0 +1,59 @@
+<%- include('../partials/head') %>
+<% const when = d => d ? new Date(d).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) : '—'; const v = item.latest || {}; %>
+<p><a href="/admin/content">← Site content</a></p>
+<div class="heading-row"><h1><%= v.title || item.slug %></h1><span class="badge"><%= types[item.item_type] %></span></div>
+<% if (flash) { %><p class="alert alert--<%= flash.type %>" role="<%= flash.type === 'error' ? 'alert' : 'status' %>"><%= flash.message %></p><% } %>
+<p class="small muted">Web address: <code>/<%= item.slug %></code><%= item.pillar_name ? ` · ${item.pillar_name}` : '' %><%= item.business_name ? ` · ${item.business_name}` : '' %> ·
+  <% if (item.withdrawn_at) { %><span class="badge badge--warn">Consent withdrawn <%= when(item.withdrawn_at) %> by <%= item.withdrawn_by_name %></span>
+  <% } else if (item.live) { %><span class="badge badge--ok">Live: version from <%= when(item.live.created_at) %></span><% } else { %><span class="badge">Not on the public site</span><% } %></p>
+
+<div class="grid-2">
+<form method="post" action="/admin/content/<%= item.item_id %>" class="form card">
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <h2 class="h3" style="margin-top: 0">Edit</h2>
+  <label>Title <input name="title" value="<%= v.title || '' %>" required maxlength="160"></label>
+  <label>Summary <textarea name="summary" rows="2" maxlength="400"><%= v.summary || '' %></textarea></label>
+  <label>Text <textarea name="body" rows="16" required><%= v.body || '' %></textarea></label>
+  <div class="actions-row">
+    <button class="button" type="submit">Save draft</button>
+    <% if (canPublish && !(item.item_type === 'story' && (!item.consent_person || !item.consent_given_at))) { %><button class="button button--quiet" type="submit" name="publishNow" value="1">Save and publish</button><% } %>
+  </div>
+</form>
+
+<aside class="stack">
+  <section class="card" aria-labelledby="hist-h">
+    <h2 id="hist-h" class="h3">Version history</h2>
+    <ul class="timeline">
+      <% item.versions.forEach((ver, n) => { const isLive = item.live && item.live.version_id === ver.version_id; %>
+      <li>
+        <p class="meta"><%= when(ver.created_at) %> · <%= ver.created_by_name %><%= n === 0 ? ' · newest' : '' %></p>
+        <p class="small"><strong><%= ver.title %></strong><% if (isLive) { %> <span class="badge badge--ok">Live</span><% } else if (ver.published_at) { %> <span class="badge">Was published</span><% } else { %> <span class="badge badge--gold">Draft</span><% } %></p>
+        <div class="form-inline">
+          <% if (canPublish && !isLive) { %><form method="post" action="/admin/content/<%= item.item_id %>/versions/<%= ver.version_id %>/publish"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="button button--small" type="submit">Publish this version</button></form><% } %>
+          <% if (n > 0) { %><form method="post" action="/admin/content/<%= item.item_id %>/versions/<%= ver.version_id %>/restore"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="link small" type="submit">Restore as draft</button></form><% } %>
+        </div>
+      </li>
+      <% }) %>
+    </ul>
+    <% if (canPublish && item.live) { %>
+    <form method="post" action="/admin/content/<%= item.item_id %>/unpublish" data-confirm="Take this off the public site?" style="margin-top: 1rem"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="link small danger" type="submit">Take off the public site</button></form>
+    <% } %>
+  </section>
+
+  <% if (item.item_type === 'story') { %>
+  <section class="card" id="consent" aria-labelledby="consent-h">
+    <h2 id="consent-h" class="h3">Consent</h2>
+    <% if (item.consent_person) { %><p class="small"><strong><%= item.consent_person %></strong> agreed on <%= item.consent_given_at ? new Date(item.consent_given_at).toLocaleDateString('en-US', { dateStyle: 'medium' }) : '—' %><%= item.consent_guardian ? ` (child; guardian ${item.consent_guardian})` : '' %>.</p><% } else { %><p class="small alert alert--error">No consent recorded: this story can’t be published.</p><% } %>
+    <% if (canConsent) { %>
+    <form method="post" action="/admin/content/<%= item.item_id %>/consent" class="form">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <%- include('_consent-fields', { values: { consentPerson: item.consent_person, consentDate: item.consent_given_at ? new Date(item.consent_given_at).toISOString().slice(0, 10) : '', isChild: Boolean(item.consent_guardian), consentGuardian: item.consent_guardian } }) %>
+      <button class="button button--small" type="submit">Save consent</button>
+    </form>
+    <p class="small muted" style="margin-top: .8rem">To withdraw consent, use <a href="/admin/media">Photos & consent</a>.</p>
+    <% } %>
+  </section>
+  <% } %>
+</aside>
+</div>
+<%- include('../partials/foot') %>

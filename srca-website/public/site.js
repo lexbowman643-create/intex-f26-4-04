@@ -19,7 +19,10 @@ document.addEventListener('keydown', event => {
   }
 });
 
-const subject = new URLSearchParams(window.location.search).get('subject');
+// Links from "Get involved" use short names; map them to the form's options.
+const SUBJECT_ALIASES = { Volunteering: 'Volunteer or mentor', 'Donation inquiry': 'Donor or funder', Partnership: 'Business or employment partnership' };
+const rawSubject = new URLSearchParams(window.location.search).get('subject');
+const subject = SUBJECT_ALIASES[rawSubject] || rawSubject;
 const subjectSelect = document.querySelector('select[name="subject"]');
 if (subjectSelect && [...subjectSelect.options].some(option => option.value === subject)) {
   subjectSelect.value = subject;
@@ -33,6 +36,33 @@ for (const form of document.querySelectorAll('[data-preview-form]')) {
   });
 }
 
+// The inquiry form saves to SRCA's CRM. Sent in the background so the page
+// doesn't reload; the server sends a confirmation email.
+for (const form of document.querySelectorAll('[data-inquiry-form]')) {
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const status = form.querySelector('[role="status"]');
+    const button = form.querySelector('button[type="submit"]');
+    const data = new URLSearchParams(new FormData(form));
+    data.set('sourcePage', window.location.pathname);
+    button.disabled = true;
+    status.textContent = 'Sending…';
+    try {
+      const response = await fetch(form.action, { method: 'POST', headers: { Accept: 'application/json' }, body: data });
+      const result = await response.json();
+      if (result.ok) {
+        form.reset();
+        status.textContent = 'Thank you! Your message was sent. We’ll reply within five business days.';
+      } else {
+        status.textContent = result.errors.join(' ');
+      }
+    } catch {
+      status.textContent = 'We couldn’t send your message. Please check your connection and try again.';
+    } finally {
+      button.disabled = false;
+    }
+  });
+}
 
 const donationForm = document.querySelector('[data-donation-preview]');
 if (donationForm) {

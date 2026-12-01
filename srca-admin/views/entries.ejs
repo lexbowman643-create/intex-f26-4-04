@@ -1,22 +1,25 @@
 <%- include('partials/head') %>
 <% const money = n => n == null ? '—' : 'SI$' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 }); %>
-<div class="heading-row"><h1>Field entries</h1></div>
-<p class="muted">Entries synced from the field app<% if (user.role === 'field') { %> for <%= user.pillarName %><% } %>. Approve and reject are coming next.</p>
+<div class="heading-row"><h1>Field entries</h1>
+  <% if (can('entries.review') && conflictCount) { %><a class="button" href="/admin/entries/conflicts"><%= conflictCount %> sync <%= conflictCount === 1 ? 'conflict' : 'conflicts' %> to resolve</a><% } %>
+</div>
+<% if (flash) { %><p class="alert alert--<%= flash.type %>" role="<%= flash.type === 'error' ? 'alert' : 'status' %>"><%= flash.message %></p><% } %>
+<p class="muted">Entries synced from the field app<% if (user.role === 'field') { %> for <%= user.pillarName %><% } %>. Only approved entries count toward public results.</p>
 <nav class="filters" aria-label="Filter by status">
   <a href="/admin/entries"<%- !status ? ' aria-current="true"' : '' %>>All</a>
   <% statuses.forEach(s => { %><a href="/admin/entries?status=<%= s %>"<%- status === s ? ' aria-current="true"' : '' %>><%= s[0].toUpperCase() + s.slice(1) %></a><% }) %>
 </nav>
 <% if (!entries.length) { %>
-  <p class="note">No entries yet. They appear here as soon as a phone syncs.</p>
+  <p class="note">No entries<%= status ? ` with status “${status}”` : '' %> yet. They appear here as soon as a phone syncs.</p>
 <% } else { %>
 <p class="small muted"><%= entries.length %> <%= entries.length === 1 ? 'entry' : 'entries' %></p>
 <div class="table-wrap">
 <table>
-  <thead><tr><th scope="col">Business and month</th><th scope="col">Employees</th><th scope="col">Hours</th><th scope="col">Revenue</th><th scope="col">Photos</th><th scope="col">Recorded</th><th scope="col">Status</th></tr></thead>
+  <thead><tr><th scope="col">Business and month</th><th scope="col">Employees</th><th scope="col">Hours</th><th scope="col">Revenue</th><th scope="col">Photos</th><th scope="col">Recorded</th><th scope="col">Review</th></tr></thead>
   <tbody>
   <% entries.forEach(e => { %>
-    <tr>
-      <td><strong><%= e.businessName %></strong><br><span class="small muted"><%= new Date(e.periodMonth + '-01T12:00:00').toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) %></span>
+    <tr id="entry-<%= e.clientId %>">
+      <td><strong><%= e.businessName %></strong> <span class="small muted">#<%= e.id %></span><br><span class="small muted"><%= new Date(e.periodMonth + '-01T12:00:00').toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) %></span>
         <% if (e.note) { %><br><span class="small"><%= e.note %></span><% } %></td>
       <td><%= e.employees %></td>
       <td><%= Number(e.hoursWorked).toLocaleString('en-US') %></td>
@@ -34,7 +37,27 @@
         <% } %>
       </td>
       <td class="small"><%= e.recordedByName %><br><%= e.entryDate %><br><%= e.latitude == null ? 'No location' : `${e.latitude.toFixed(4)}, ${e.longitude.toFixed(4)}` %></td>
-      <td><span class="status status--<%= e.reviewStatus %>"><%= e.reviewStatus %></span><% if (e.version > 1) { %><br><span class="small muted">edited (v<%= e.version %>)</span><% } %></td>
+      <td>
+        <span class="status status--<%= e.reviewStatus %>"><%= e.reviewStatus %></span><% if (e.version > 1) { %> <span class="small muted">v<%= e.version %></span><% } %>
+        <% if (e.reviewedByName && e.reviewStatus !== 'pending') { %><br><span class="small muted">by <%= e.reviewedByName %><%= e.reviewedBy === e.recordedBy ? ' (self)' : '' %></span><% } %>
+        <% if (e.reviewNote) { %><br><span class="small">“<%= e.reviewNote %>”</span><% } %>
+        <% if (can('entries.review')) { %>
+          <form method="post" action="/admin/entries/<%= e.clientId %>/review" class="review-form">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <input type="hidden" name="returnStatus" value="<%= status || '' %>">
+            <% if (e.reviewStatus === 'pending') { %>
+              <label class="sr-only" for="note-<%= e.clientId %>">Note for the field worker</label>
+              <input id="note-<%= e.clientId %>" name="note" placeholder="Note (required to reject)" maxlength="1000">
+              <div class="row">
+                <button class="button button--small" type="submit" name="decision" value="approved">Approve</button>
+                <button class="button button--small button--quiet" type="submit" name="decision" value="rejected">Reject</button>
+              </div>
+            <% } else { %>
+              <button class="link small" type="submit" name="decision" value="pending">Move back to pending</button>
+            <% } %>
+          </form>
+        <% } %>
+      </td>
     </tr>
   <% }) %>
   </tbody>

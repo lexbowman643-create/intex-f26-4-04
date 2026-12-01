@@ -86,6 +86,11 @@ app.use((req, res, next) => {
   next();
 });
 
+// Public form endpoints and read-only data for the public site. Mounted
+// before sessions so visitors never get a session cookie; see the file for
+// how they are protected instead.
+app.use('/api/public', require('./routes/public-api'));
+
 // ── Sessions (the sign-in cookie) ───────────────────────────────────────────
 // The browser holds only a random session ID in a cookie named srca.sid. The
 // cookie is HttpOnly (JavaScript can't read it), Secure in production (HTTPS
@@ -137,6 +142,12 @@ app.use((req, res, next) => {
 app.use(authRoutes);
 app.use('/api/app', require('./routes/api'));
 app.use('/admin/users', require('./routes/users'));
+app.use('/admin/inquiries', require('./routes/crm'));
+app.use('/admin/content', require('./routes/content'));
+app.use('/admin/media', require('./routes/media'));
+app.use('/admin/newsletter', require('./routes/newsletter'));
+app.use('/admin/university', require('./routes/university'));
+app.use('/admin/settings', require('./routes/settings'));
 app.use('/admin', require('./routes/admin'));
 
 app.use((req, res) => res.status(404).render('error', { title: 'Page not found', message: 'That page doesn’t exist.' }));

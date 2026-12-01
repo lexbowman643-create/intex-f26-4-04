@@ -35,7 +35,7 @@
       <ul>
         <% visible.filter(s => s.group === group).forEach(s => { %>
           <% const current = s.path === '/admin' ? path === '/admin' : path.startsWith(s.path); %>
-          <li><a href="<%= s.path %>"<%- current ? ' aria-current="page"' : '' %>><%= s.title %><% if (!s.built) { %> <small>soon</small><% } %></a></li>
+          <li><a href="<%= s.path %>"<%- current ? ' aria-current="page"' : '' %>><%= s.title %></a></li>
         <% }) %>
       </ul>
     <% }) %>

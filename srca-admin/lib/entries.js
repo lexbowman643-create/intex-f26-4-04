@@ -143,7 +143,7 @@ const ENTRY_COLUMNS = `
   to_char(e.entry_date, 'YYYY-MM-DD') AS entry_date, to_char(e.period_month, 'YYYY-MM') AS period_month,
   e.latitude, e.longitude, e.gps_accuracy_m, e.employees, e.hours_worked, e.monthly_revenue_sbd,
   e.note, e.recorded_by, u.full_name AS recorded_by_name, e.recorded_at, e.synced_at, e.updated_at,
-  e.version, e.last_change_id, e.review_status, e.review_note`;
+  e.version, e.last_change_id, e.review_status, e.review_note, e.reviewed_by, e.reviewed_at, r.full_name AS reviewed_by_name`;
 
 function fromRow(row, photos = []) {
   return {
@@ -171,6 +171,9 @@ function fromRow(row, photos = []) {
     lastChangeId: row.last_change_id,
     reviewStatus: row.review_status,
     reviewNote: row.review_note,
+    reviewedBy: row.reviewed_by,
+    reviewedAt: row.reviewed_at,
+    reviewedByName: row.reviewed_by_name,
     photos,
   };
 }
@@ -198,6 +201,7 @@ async function selectEntries(db, where, params) {
     `SELECT ${ENTRY_COLUMNS} FROM field_entries e
      LEFT JOIN businesses b ON b.business_id = e.business_id
      LEFT JOIN staff_users u ON u.user_id = e.recorded_by
+     LEFT JOIN staff_users r ON r.user_id = e.reviewed_by
      ${where} ORDER BY e.synced_at DESC`,
     params,
   );
@@ -208,7 +212,8 @@ async function selectEntries(db, where, params) {
 
 function memoryView(entry) {
   const user = memory.state.users.find(u => u.id === entry.recordedBy);
-  return { ...entry, recordedByName: user ? user.name : null, photos: entry.photos.map(p => ({ ...p })) };
+  const reviewer = memory.state.users.find(u => u.id === entry.reviewedBy);
+  return { ...entry, recordedByName: user ? user.name : null, reviewedByName: reviewer ? reviewer.name : null, photos: entry.photos.map(p => ({ ...p })) };
 }
 
 async function findByClientId(clientId) {
@@ -418,4 +423,67 @@ async function keepServerVersion(user, clientId) {
   return existing;
 }
 
-module.exports = { listBusinesses, saveFromDevice, keepServerVersion, listMine, listForAdmin, findByClientId, findPhoto, markPhotoComplete, MAX_PHOTO_BYTES, UUID };
+// ── Review (approve / reject) ───────────────────────────────────────────────
+
+/**
+ * Approve or reject an entry. Rejections need a note, which the field worker
+ * sees on their phone. Returns the updated entry, or null if not found.
+ * Only approved entries count toward public results.
+ */
+async function review(user, clientId, decision, note) {
+  if (!['approved', 'rejected', 'pending'].includes(decision)) throw new Error('Unknown decision');
+  const cleanNote = String(note || '').trim().slice(0, 1000) || null;
+  const result = await query(
+    `UPDATE field_entries SET review_status = $2, review_note = $3, reviewed_by = $4, reviewed_at = NOW()
+     WHERE client_id = $1 AND ($5::int IS NULL OR pillar_id = $5) RETURNING client_id`,
+    [clientId, decision, cleanNote, user.id, pillarScope(user)],
+  );
+  if (result) return result.rows[0] ? findByClientId(clientId) : null;
+  const entry = memory.state.entries.find(e => e.clientId === clientId && (pillarScope(user) === null || e.pillarId === pillarScope(user)));
+  if (!entry) return null;
+  Object.assign(entry, { reviewStatus: decision, reviewNote: cleanNote, reviewedBy: user.id, reviewedAt: new Date() });
+  return memoryView(entry);
+}
+
+// ── Sync conflicts ──────────────────────────────────────────────────────────
+
+/** Open conflicts with both versions, for the admin conflict screen. */
+async function listConflicts(user) {
+  const pillar = pillarScope(user);
+  const result = await query(
+    `SELECT c.conflict_id, c.incoming, c.base_version, c.server_version, c.created_at, e.client_id, u.full_name AS incoming_by_name
+     FROM entry_conflicts c JOIN field_entries e ON e.entry_id = c.entry_id
+     LEFT JOIN staff_users u ON u.user_id = c.incoming_by
+     WHERE c.resolved_at IS NULL AND ($1::int IS NULL OR e.pillar_id = $1) ORDER BY c.created_at`,
+    [pillar],
+  );
+  const rows = result
+    ? result.rows.map(r => ({ id: r.conflict_id, clientId: r.client_id, incoming: r.incoming, baseVersion: r.base_version, serverVersion: r.server_version, createdAt: r.created_at, incomingByName: r.incoming_by_name }))
+    : memory.state.conflicts.filter(c => !c.resolvedAt).map(c => ({
+        id: c.id, clientId: c.clientId, incoming: c.incoming, baseVersion: c.baseVersion, serverVersion: c.serverVersion, createdAt: c.createdAt,
+        incomingByName: (memory.state.users.find(u => u.id === c.incomingBy) || {}).name || null,
+      }));
+  const out = [];
+  for (const conflict of rows) {
+    const current = await findByClientId(conflict.clientId);
+    if (current && (pillar === null || current.pillarId === pillar)) out.push({ ...conflict, current });
+  }
+  return out;
+}
+
+/** Resolve from the admin site: keep the server copy, or apply the phone's version on top of it. */
+async function resolveConflict(user, clientId, keep) {
+  const current = await findByClientId(clientId);
+  if (!current) return null;
+  if (keep === 'server') return keepServerVersion(user, clientId);
+  const open = (await listConflicts(user)).filter(c => c.clientId === clientId);
+  const latest = open[open.length - 1];
+  if (!latest) return null;
+  const crypto = require('crypto');
+  return saveFromDevice(user, { ...latest.incoming, clientId, baseVersion: current.version, changeId: crypto.randomUUID() });
+}
+
+module.exports = {
+  review,
+  listConflicts,
+  resolveConflict, listBusinesses, saveFromDevice, keepServerVersion, listMine, listForAdmin, findByClientId, findPhoto, markPhotoComplete, MAX_PHOTO_BYTES, UUID };

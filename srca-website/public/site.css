@@ -321,3 +321,6 @@ button, input, textarea, select { font: inherit; }
 .about-approach .about-callout { background: #c9a45f; color: var(--ink); }
 .about-approach .about-callout .eyebrow { color: #244d3e; }
 .about-approach .about-callout .button { color: #fffdf7; background: var(--ink); border-color: var(--ink); }
+
+/* Spam trap for the inquiry form: hidden from people, filled in by bots. */
+.hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }

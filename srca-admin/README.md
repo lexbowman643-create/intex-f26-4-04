@@ -3,7 +3,15 @@
 One Node server for Solomon Rise & Care Association staff:
 
 - **Field app** at `/app/`: an installable mobile web app (PWA) that field staff use to record business results with or without signal. Business metrics is the first entry type.
-- **Admin site** at `/admin`: sign-in with two-step verification (MFA), four roles, staff accounts, field entries list, dashboard, audit log and CSV export. Other screens are placeholders that already enforce their permissions.
+- **Admin site** at `/admin`: sign-in with two-step verification (MFA), four roles, and these screens:
+  - **Dashboard:** headline results and work waiting.
+  - **Inquiries & contacts:** lite CRM, fed by the public inquiry form.
+  - **Field entries:** approve or reject, and resolve sync conflicts.
+  - **Site content:** drafts, publishing and version history.
+  - **Photos & consent:** consent records and withdrawal.
+  - **Donor updates:** AI drafts from approved entries.
+  - **University projects:** rubric scoring and milestone funding.
+  - **Admin tools:** staff accounts, exports, audit log and settings.
 
 Both use the same sign-in, roles and audit log.
 
@@ -108,6 +116,48 @@ on `DEV_LOGIN=off` to disable this separate hosted testing mode.
 - Lockout guards: admins can't remove their own admin access, and the last active admin can't be removed.
 - CSV export guards against spreadsheet formula injection.
 
+## Admin screens
+
+The CRM, content, consent, donor-update, university and settings screens store their data only in PostgreSQL. In demo mode (no database) they show a page explaining how to connect one.
+
+| Screen | Who | What it does |
+| --- | --- | --- |
+| Inquiries & contacts | editor, admin | One contact per email (repeat submitters merged). Inquiries come from the public form. Filters: type, status, pillar, owner, search. Status pipeline New → Contacted → In conversation → Partner/Donor → Closed. Notes, extra people, owner, a flag after 5 business days with no reply, spam view, archive. AI triage suggestion (type, pillar, likely value, spam, owner); staff changes are logged in `triage_overrides` for the accuracy report. Draft reply → edit → send. Admins: CSV export (Exports) and permanent delete (type the email to confirm). |
+| Field entries | editor, admin review; field staff view their pillar | Approve, or reject with a note the field worker sees in the app. Self-approval allowed and flagged in the audit log. Sync conflicts screen: both versions side by side. |
+| Site content | editor, admin publish; field staff draft stories only | Pages, pillar pages, business profiles, stories. Every save is a new version; publish any version; restore old versions as drafts; take off the public site. Stories need recorded consent before publishing. |
+| Photos & consent | editor, admin | Every photo and story with who consented and when; children view; withdraw (off the public site immediately) and restore. |
+| Donor updates | editor, admin | Draft from a period's **approved** entries; every figure cites `[entry N]` (linked to the entry). Approval is blocked if a citation isn't an approved entry. Download as text. |
+| University projects | admin | Post problems; teams apply from the public endpoint; score against the rubric; approve; milestones; record a progress report; release funds (only after the report, audited). |
+| Settings | admin | Businesses and projects (with map locations) that the field app lists; auto-reply text; AI on/off; shows whether AI and email are configured. |
+
+### Public endpoints (for the public website)
+
+Mounted before sessions, so visitors get no cookie. Protected by a same-site Origin check, a honeypot field and a rate limit of 5 posts per 10 minutes per address, per form.
+
+| Endpoint | Purpose |
+| --- | --- |
+| `POST /api/public/inquiries` | The contact form (already wired up in `srca-website`). Works with or without JavaScript. |
+| `POST /api/public/university-applications` | Student team applications (`problemId, teamName, university, contactName, contactEmail, proposal, requestedUsd`) |
+| `GET /api/public/results` | Headline results from **approved** entries only, with an `asOf` date, plus each business's latest numbers and map location |
+| `GET /api/public/content/:slug` | Published text for a page / pillar / business / story (withdrawn or consent-less stories return 404) |
+| `GET /api/public/university-problems` | Open problems |
+| `GET /api/public/photos/:id` | A photo from an approved entry with consent intact (withdrawn → 404) |
+
+### AI (documented for the client)
+
+- **Service:** Anthropic Claude API (Messages endpoint), called from `lib/ai.js`. Model set by `AI_MODEL` (default: a small, low-cost model). The key goes in `ANTHROPIC_API_KEY` (Secrets Manager → Beanstalk environment property).
+- **Data sent:**
+  - *Triage and reply drafts:* only what the inquirer wrote about themselves (type, organization, pillars, giving range, message), never their email or phone.
+  - *Donor updates:* only business names, months and numbers, never field notes, people's names or photos. No beneficiary personal information is ever sent.
+- **A person approves everything:** nothing AI-written is sent automatically. Replies are sent by staff, and donor updates must be approved.
+- **If the service is unavailable** (no key, switched off in Settings, slow over 15 s, or erroring), every feature falls back to keyword rules and templates, labelled "Rules" or "template" in the UI.
+- **Monthly cost:** fill in from Anthropic's current pricing × expected volume, which is a few hundred short requests a month at SRCA's scale.
+- **Accuracy:** run the 30+ sample inquiries through the form. The CRM page shows how many suggestions staff changed (`triage_overrides`).
+
+### Email
+
+Every email (auto-reply, staff notification, reply) is written to `email_outbox` and shown on the contact. To deliver, set `MAIL_FROM` to an SES-verified address on SRCA's domain, with SPF, DKIM and DMARC set up, and give the instance role `ses:SendEmail`. Without it, emails stay in the outbox marked "not sent: email not set up".
+
 ## Photo storage
 
 - **On AWS:** set `PHOTO_BUCKET` (and `AWS_REGION`) as environment properties. Each upload piece is stored as its own small object under `photos/tmp/<id>/`, so it doesn't matter which Beanstalk server receives it. When the last piece arrives, the pieces are joined into `photos/<id>.jpg` and deleted. Credentials come from the instance profile; no keys anywhere. The instance profile needs `s3:GetObject`, `s3:PutObject` and `s3:DeleteObject` on `arn:aws:s3:::BUCKET/photos/*`, plus `s3:ListBucket` on `arn:aws:s3:::BUCKET` limited to the `photos/` prefix.
@@ -130,7 +180,6 @@ Settings come from environment variables, or from a `.env` file in development (
 | `npm run db:setup` | Runs owner-defaults.sql then schema.sql in one transaction as `srca_owner`; safe to repeat |
 | `npm run db:admin -- "Full Name" email` | Creates the first real admin and prints a temporary password |
 | `npm run db:demo-users` | Adds the four demo accounts (refused when `DEV_LOGIN=off`) |
-| `db/assumed-tables.sql` | Columns the dashboard and CRM export expect from the CRM tables (not built yet) |
 
 Database roles and grants:
 Use `PGDATABASE=intex` locally or `RDS_DB_NAME=intex` on Beanstalk; no database
@@ -153,18 +202,26 @@ Tested against PostgreSQL 16 with these roles: the admin and role tests, plus th
 | --- | --- |
 | `server.js` | App setup: security headers, sessions, routes |
 | `lib/permissions.js` | Roles and who can do what |
-| `lib/screens.js` | Menu and placeholder screen list |
+| `lib/screens.js` | Menu (one entry per screen, with its permission) |
 | `lib/middleware.js` | Load user, `requirePermission`, CSRF |
 | `lib/totp.js`, `lib/passwords.js` | MFA codes and password hashing |
 | `lib/users.js`, `lib/audit.js`, `lib/metrics.js` | Data access (SQL with demo fallback) |
 | `routes/auth.js` | Sign-in, MFA, my account |
 | `routes/users.js` | Staff account management |
-| `routes/admin.js` | Dashboard, field entries, photos, exports, audit log, placeholders |
+| `routes/admin.js` | Dashboard, field entries (review, conflicts), photos, exports, audit log |
+| `routes/crm.js`, `lib/crm.js` | Inquiries & contacts |
+| `routes/content.js`, `lib/content.js` | Site content, versions, public results |
+| `routes/media.js`, `lib/media.js` | Photos & consent |
+| `routes/newsletter.js`, `lib/newsletter.js` | Donor updates |
+| `routes/university.js`, `lib/university.js` | University project board |
+| `routes/settings.js`, `lib/catalog.js`, `lib/settings.js` | Settings |
+| `routes/public-api.js` | Public endpoints used by the website |
+| `lib/ai.js`, `lib/mailer.js` | Claude API with rules fallback; email outbox + SES |
 
 ## Adding a screen
 
 1. Add it to `lib/screens.js` with the permission it needs (add a new permission to `lib/permissions.js` if none fits).
-2. Set `built: true` and add a route guarded by `requirePermission('...')`.
+2. Add a route file guarded by `requirePermission('...')` (and `requireDatabase` if it only works with PostgreSQL), and mount it in `server.js`.
 3. For pillar-limited data, filter SQL with `pillarScope(req.user)`.
 
 ## Known gaps
@@ -173,7 +230,9 @@ Tested against PostgreSQL 16 with these roles: the admin and role tests, plus th
 - An entry recorded on another phone can't be edited if it has photos (edit it on the phone that took them).
 - No "send photos only on Wi-Fi" setting yet.
 - App icons are placeholders until the brand is done.
-- Approve/reject in the admin site is next.
+- The public pages still show hard-coded text and results. They need to read `/api/public/results` and `/api/public/content/:slug` (public-site work).
+- The field app records business metrics only; visit, people-served and story entry types (and choosing a project) are next.
+- Bulk CSV import of existing donors isn't built.
 - MFA secrets are stored as plain text; encrypt them with a key from Secrets Manager before launch.
 - New staff get a temporary password from an admin until SRCA's email domain can send invitation links.
 - No recovery codes yet: a lost phone means an admin resets MFA.

@@ -1,0 +1,62 @@
+<%- include('partials/head') %>
+<% const day = d => d ? new Date(d).toLocaleDateString('en-US', { dateStyle: 'medium' }) : '—'; %>
+<h1>Photos & consent</h1>
+<% if (flash) { %><p class="alert alert--<%= flash.type %>" role="status"><%= flash.message %></p><% } %>
+<p class="muted small">Every photo and story with who gave consent and when. If someone withdraws consent, withdraw the item here: it leaves the public site immediately and stays in the record. Photos of children need a parent or guardian’s consent.</p>
+<nav class="filters" aria-label="Filter">
+  <a href="/admin/media"<%- !view ? ' aria-current="true"' : '' %>>Current</a>
+  <a href="/admin/media?view=children"<%- view === 'children' ? ' aria-current="true"' : '' %>>Children</a>
+  <a href="/admin/media?view=withdrawn"<%- view === 'withdrawn' ? ' aria-current="true"' : '' %>>Withdrawn</a>
+</nav>
+
+<h2 class="h3">Photos (<%= photos.length %>)</h2>
+<% if (!photos.length) { %><p class="note">No photos here. Photos arrive with field entries.</p><% } %>
+<div class="media-grid">
+<% photos.forEach(p => { %>
+  <article class="media-card <%= p.withdrawn_at ? 'withdrawn' : '' %>">
+    <% if (p.upload_complete) { %><img src="/admin/photos/<%= p.photo_id %>" alt="Photo from <%= p.business_name %><%= p.consents.length ? ', showing ' + p.consents.map(c => c.name).join(', ') : '' %>" loading="lazy"><% } else { %><div style="height: 11rem; display: grid; place-items: center; background: var(--sea)"><span class="badge">Still uploading</span></div><% } %>
+    <div class="body">
+      <strong><%= p.business_name %></strong>
+      <span class="muted small"><%= p.period_month %> · by <%= p.recorded_by_name %> · entry <span class="badge"><%= p.review_status %></span></span>
+      <% if (!p.people_shown) { %><span class="small">No people shown.</span>
+      <% } else { p.consents.forEach(c => { %><span class="small">✔ <%= c.name %><%= c.isChild ? ` (child · guardian ${c.guardian})` : '' %> · <%= day(c.at) %></span><% }) } %>
+      <% if (p.withdrawn_at) { %>
+        <span class="badge badge--warn">Withdrawn <%= day(p.withdrawn_at) %><%= p.withdrawn_by_name ? ` by ${p.withdrawn_by_name}` : '' %></span>
+        <form method="post" action="/admin/media/photos/<%= p.photo_id %>/restore"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="view" value="<%= view %>"><button class="link small" type="submit">Restore (consent given again)</button></form>
+      <% } else { %>
+        <form method="post" action="/admin/media/photos/<%= p.photo_id %>/withdraw" class="form-inline" data-confirm="Withdraw this photo from the public site?">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="view" value="<%= view %>">
+          <label class="sr-only" for="r-<%= p.photo_id %>">Reason</label><input id="r-<%= p.photo_id %>" name="reason" placeholder="Reason (optional)" maxlength="300">
+          <button class="button button--small danger-button" type="submit">Withdraw</button>
+        </form>
+      <% } %>
+    </div>
+  </article>
+<% }) %>
+</div>
+
+<h2 class="h3">Stories (<%= stories.length %>)</h2>
+<% if (!stories.length) { %><p class="note">No stories here. Create them under <a href="/admin/content/new?type=story">Site content</a>.</p><% } else { %>
+<div class="table-wrap">
+<table>
+  <thead><tr><th scope="col">Story</th><th scope="col">Consent</th><th scope="col">Public site</th><th scope="col"></th></tr></thead>
+  <tbody>
+  <% stories.forEach(s => { %>
+    <tr>
+      <td><a href="/admin/content/<%= s.item_id %>"><strong><%= s.title || s.slug %></strong></a></td>
+      <td class="small"><%= s.consent_person ? `${s.consent_person}${s.consent_guardian ? ` (child · guardian ${s.consent_guardian})` : ''} · ${day(s.consent_given_at)}` : 'Not recorded' %></td>
+      <td><% if (s.withdrawn_at) { %><span class="badge badge--warn">Withdrawn <%= day(s.withdrawn_at) %></span><% } else if (s.live) { %><span class="badge badge--ok">Published</span><% } else { %><span class="badge">Not published</span><% } %></td>
+      <td>
+        <% if (s.withdrawn_at) { %>
+          <form method="post" action="/admin/media/stories/<%= s.item_id %>/restore"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="view" value="<%= view %>"><button class="link small" type="submit">Restore</button></form>
+        <% } else { %>
+          <form method="post" action="/admin/media/stories/<%= s.item_id %>/withdraw" class="form-inline" data-confirm="Withdraw this story from the public site?"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="view" value="<%= view %>"><input name="reason" placeholder="Reason (optional)" aria-label="Reason" maxlength="300"><button class="button button--small danger-button" type="submit">Withdraw</button></form>
+        <% } %>
+      </td>
+    </tr>
+  <% }) %>
+  </tbody>
+</table>
+</div>
+<% } %>
+<%- include('partials/foot') %>

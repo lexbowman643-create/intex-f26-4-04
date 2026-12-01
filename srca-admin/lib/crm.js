@@ -1,0 +1,331 @@
+// Lite CRM: contacts (one per email address) and the inquiries they send.
+//
+// Flow: the public inquiry form → createInquiry() → contact matched by email
+// (repeat submitters land on one record) → AI triage suggestion → auto-reply
+// to the submitter and a notification to the owner (or admins if unowned).
+// Staff then work the contact through New → Contacted → In conversation →
+// Partner/Donor → Closed, with notes, extra people, an owner, and replies.
+
+const { query, transaction } = require('./db');
+const ai = require('./ai');
+const mailer = require('./mailer');
+const settings = require('./settings');
+const { businessDaysSince, EMAIL } = require('./web');
+
+const TYPES = ['donor', 'funder', 'university', 'business', 'volunteer', 'other'];
+const TYPE_LABELS = { donor: 'Donor', funder: 'Funder', university: 'University', business: 'Business', volunteer: 'Volunteer / mentor', other: 'Other' };
+const STATUSES = ['New', 'Contacted', 'In conversation', 'Partner/Donor', 'Closed'];
+const RESPONSE_DAYS = 5;
+
+// The public form's wording → our inquiry types and pillars.
+const SUBJECT_TYPES = [
+  [/donor|funder|donation|giving|give/i, 'donor'],
+  [/university|student|school project/i, 'university'],
+  [/business|employment|partnership|sponsor/i, 'business'],
+  [/volunteer|mentor/i, 'volunteer'],
+];
+const PILLAR_NAMES = { Education: 1, 'Clean water and shelter': 2, 'Food support': 2, 'Basic human needs': 2, 'Job creation': 3 };
+
+const text = (value, max) => String(value == null ? '' : value).trim().slice(0, max);
+const list = value => (Array.isArray(value) ? value : value == null || value === '' ? [] : [value]);
+
+/** Turn the public form's fields into a clean inquiry, or { errors }. */
+function cleanSubmission(body) {
+  const name = text(body.name, 120) || `${text(body.firstName, 60)} ${text(body.lastName, 60)}`.trim();
+  const subject = text(body.subject || body.inquiryType, 80);
+  const type = TYPES.includes(subject) ? subject : (SUBJECT_TYPES.find(([re]) => re.test(subject)) || [null, 'other'])[1];
+  const interests = list(body.pillars).map(p => text(p, 60)).filter(Boolean);
+  const out = {
+    name,
+    email: text(body.email, 254).toLowerCase(),
+    phone: text(body.phone, 40) || null,
+    organization: text(body.organization, 160) || null,
+    country: text(body.location || body.country, 80) || null,
+    type,
+    supportType: list(body.support).map(s => text(s, 60)).join(', ').slice(0, 60) || null,
+    givingRange: text(body.givingRange, 60) || null,
+    university: text(body.university, 160) || null,
+    interests,
+    pillarIds: [...new Set(interests.map(i => PILLAR_NAMES[i]).filter(Boolean))],
+    message: text(body.message, 5000),
+    newsletter: ['on', 'true', true, '1'].includes(body.newsletter),
+    consent: ['on', 'true', true, '1'].includes(body.consent),
+    sourcePage: text(body.sourcePage, 200) || null,
+  };
+  const errors = [];
+  if (!out.name) errors.push('Enter your name.');
+  if (!EMAIL.test(out.email)) errors.push('Enter a valid email address.');
+  if (out.message.length < 2) errors.push('Enter a message.');
+  if (!out.consent) errors.push('Please agree that SRCA may contact you about this inquiry.');
+  return errors.length ? { errors } : { inquiry: out };
+}
+
+/** Staff who can own contacts, with how many open contacts each has. */
+async function owners() {
+  const result = await query(
+    `SELECT u.user_id AS id, u.full_name AS name, u.role_code AS role,
+            COUNT(c.contact_id) FILTER (WHERE c.status NOT IN ('Partner/Donor', 'Closed') AND c.archived_at IS NULL)::int AS open
+     FROM staff_users u LEFT JOIN contacts c ON c.owner_user_id = u.user_id
+     WHERE u.is_active AND u.role_code IN ('admin', 'editor')
+     GROUP BY u.user_id ORDER BY u.full_name`,
+  );
+  return result ? result.rows : [];
+}
+
+/** Store a public submission. Returns { contactId, inquiryId, repeat }. */
+async function createInquiry(inquiry) {
+  const saved = await transaction(async client => {
+    const existing = await client.query('SELECT contact_id, owner_user_id FROM contacts WHERE email = $1 FOR UPDATE', [inquiry.email]);
+    let contactId;
+    let ownerId = null;
+    if (existing.rows[0]) {
+      contactId = existing.rows[0].contact_id;
+      ownerId = existing.rows[0].owner_user_id;
+      // Fill in details we didn't have; never overwrite what staff edited.
+      await client.query(
+        `UPDATE contacts SET phone = COALESCE(phone, $2), organization = COALESCE(organization, $3), country = COALESCE(country, $4),
+           newsletter_opt_in = newsletter_opt_in OR $5, contact_consent_at = NOW(), updated_at = NOW(),
+           status = CASE WHEN status = 'Closed' THEN 'New' ELSE status END, archived_at = NULL
+         WHERE contact_id = $1`,
+        [contactId, inquiry.phone, inquiry.organization, inquiry.country, inquiry.newsletter],
+      );
+    } else {
+      const created = await client.query(
+        `INSERT INTO contacts (contact_type, full_name, email, phone, organization, country, newsletter_opt_in, contact_consent_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, NOW()) RETURNING contact_id`,
+        [inquiry.type, inquiry.name, inquiry.email, inquiry.phone, inquiry.organization, inquiry.country, inquiry.newsletter],
+      );
+      contactId = created.rows[0].contact_id;
+    }
+    for (const pillarId of inquiry.pillarIds) {
+      await client.query('INSERT INTO contact_pillars (contact_id, pillar_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [contactId, pillarId]);
+    }
+    const row = await client.query(
+      `INSERT INTO inquiries (contact_id, inquiry_type, support_type, giving_range, university_program, interests, message, source_page)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING inquiry_id`,
+      [contactId, inquiry.type, inquiry.supportType, inquiry.givingRange, inquiry.university, inquiry.interests.join(', ') || null, inquiry.message, inquiry.sourcePage],
+    );
+    return { contactId, inquiryId: row.rows[0].inquiry_id, ownerId, repeat: Boolean(existing.rows[0]) };
+  });
+  return saved;
+}
+
+/**
+ * After a submission is saved: AI triage, then auto-reply and notification.
+ * Runs after the visitor already has their "thank you", so a slow AI service
+ * never delays them. Errors are logged, never lost silently.
+ */
+async function afterSubmission(saved, inquiry) {
+  try {
+    const suggestion = await ai.triage({
+      type: inquiry.type, message: inquiry.message, organization: inquiry.organization,
+      interests: inquiry.interests.join(', '), givingRange: inquiry.givingRange, supportType: inquiry.supportType,
+    });
+    // Suggest the least-busy staff member (the current owner, if there is one).
+    const staff = await owners();
+    const suggestedOwner = saved.ownerId || (staff.slice().sort((a, b) => a.open - b.open)[0] || {}).id || null;
+    await query(
+      `UPDATE inquiries SET ai_type = $2, ai_pillar_id = $3, ai_value = $4, ai_spam = $5, ai_owner_user_id = $6,
+         ai_source = $7, ai_reason = $8, is_spam = $5 WHERE inquiry_id = $1`,
+      [saved.inquiryId, suggestion.type, suggestion.pillarId, suggestion.value, suggestion.spam, suggestedOwner, suggestion.source, suggestion.reason],
+    );
+    if (suggestion.spam) return; // no emails for likely spam; staff can un-flag it
+
+    const values = await settings.all();
+    const first = inquiry.name.split(' ')[0];
+    await mailer.send({
+      kind: 'autoreply', to: inquiry.email, inquiryId: saved.inquiryId,
+      subject: values.autoreply_subject, body: values.autoreply_body.replace(/\{name\}/g, first),
+    });
+    // Notify the owner; with no owner yet, notify the admins.
+    const emails = saved.ownerId
+      ? (await query('SELECT email FROM staff_users WHERE user_id = $1 AND is_active', [saved.ownerId])).rows
+      : (await query(`SELECT email FROM staff_users WHERE is_active AND role_code = 'admin'`)).rows;
+    for (const r of emails) {
+      await mailer.send({
+        kind: 'notify', to: r.email, inquiryId: saved.inquiryId,
+        subject: `New ${TYPE_LABELS[inquiry.type].toLowerCase()} inquiry from ${inquiry.name}`,
+        body: `${inquiry.name}${inquiry.organization ? ` (${inquiry.organization})` : ''} sent an inquiry${saved.repeat ? ' (they have written before)' : ''}.\n\n${inquiry.message.slice(0, 500)}\n\nOpen it in the SRCA staff site: /admin/inquiries/${saved.contactId}`,
+      });
+    }
+  } catch (err) {
+    console.error(`[crm] after-submission step failed for inquiry ${saved.inquiryId}: ${err.message}`);
+  }
+}
+
+// ── Lists and records for staff ─────────────────────────────────────────────
+
+/** Contacts with their newest inquiry and whether a reply is overdue. */
+async function listContacts({ type, status, pillar, owner, q, spam, archived } = {}) {
+  const result = await query(
+    `SELECT c.contact_id, c.contact_type, c.full_name, c.email, c.organization, c.status, c.owner_user_id, u.full_name AS owner_name,
+            c.created_at, c.archived_at,
+            (SELECT MAX(i.received_at) FROM inquiries i WHERE i.contact_id = c.contact_id) AS last_inquiry_at,
+            (SELECT MIN(i.received_at) FROM inquiries i WHERE i.contact_id = c.contact_id AND i.first_response_at IS NULL AND NOT i.is_spam) AS oldest_unanswered,
+            (SELECT COUNT(*) FROM inquiries i WHERE i.contact_id = c.contact_id)::int AS inquiry_count,
+            (SELECT BOOL_AND(i.is_spam) FROM inquiries i WHERE i.contact_id = c.contact_id) AS all_spam,
+            ARRAY(SELECT p.pillar_name FROM contact_pillars cp JOIN pillars p ON p.pillar_id = cp.pillar_id WHERE cp.contact_id = c.contact_id ORDER BY p.pillar_id) AS pillars
+     FROM contacts c LEFT JOIN staff_users u ON u.user_id = c.owner_user_id
+     WHERE ($1::text IS NULL OR c.contact_type = $1)
+       AND ($2::text IS NULL OR c.status = $2)
+       AND ($3::int IS NULL OR EXISTS (SELECT 1 FROM contact_pillars cp WHERE cp.contact_id = c.contact_id AND cp.pillar_id = $3))
+       AND ($4::int IS NULL OR ($4 = 0 AND c.owner_user_id IS NULL) OR c.owner_user_id = $4)
+       AND ($5::text IS NULL OR c.full_name ILIKE $5 OR c.email ILIKE $5 OR c.organization ILIKE $5)
+       AND (c.archived_at IS NOT NULL) = $6
+     ORDER BY COALESCE((SELECT MAX(i.received_at) FROM inquiries i WHERE i.contact_id = c.contact_id), c.created_at) DESC
+     LIMIT 500`,
+    [type || null, status || null, pillar ? Number(pillar) : null, owner === '' || owner == null ? null : Number(owner), q ? `%${q}%` : null, Boolean(archived)],
+  );
+  return result.rows
+    .map(r => ({
+      id: r.contact_id, type: r.contact_type, name: r.full_name, email: r.email, organization: r.organization, status: r.status,
+      ownerId: r.owner_user_id, ownerName: r.owner_name, lastInquiryAt: r.last_inquiry_at, inquiryCount: r.inquiry_count,
+      pillars: r.pillars, spam: r.all_spam === true,
+      overdue: Boolean(r.oldest_unanswered) && businessDaysSince(r.oldest_unanswered) >= RESPONSE_DAYS,
+      waitingDays: r.oldest_unanswered ? businessDaysSince(r.oldest_unanswered) : null,
+    }))
+    .filter(c => (spam ? c.spam : !c.spam));
+}
+
+async function getContact(id) {
+  const contact = await query(
+    `SELECT c.*, u.full_name AS owner_name FROM contacts c LEFT JOIN staff_users u ON u.user_id = c.owner_user_id WHERE c.contact_id = $1`,
+    [id],
+  );
+  const row = contact.rows[0];
+  if (!row) return null;
+  const [pillars, people, notes, inquiries, emails] = await Promise.all([
+    query('SELECT pillar_id FROM contact_pillars WHERE contact_id = $1', [id]),
+    query('SELECT * FROM contact_people WHERE contact_id = $1 ORDER BY created_at', [id]),
+    query(`SELECT n.*, u.full_name AS author FROM contact_notes n JOIN staff_users u ON u.user_id = n.author_user_id WHERE n.contact_id = $1 ORDER BY n.created_at DESC`, [id]),
+    query(
+      `SELECT i.*, p.pillar_name AS ai_pillar_name, o.full_name AS ai_owner_name FROM inquiries i
+       LEFT JOIN pillars p ON p.pillar_id = i.ai_pillar_id LEFT JOIN staff_users o ON o.user_id = i.ai_owner_user_id
+       WHERE i.contact_id = $1 ORDER BY i.received_at DESC`,
+      [id],
+    ),
+    query(`SELECT e.*, u.full_name AS sent_by FROM email_outbox e LEFT JOIN staff_users u ON u.user_id = e.created_by
+           WHERE e.inquiry_id IN (SELECT inquiry_id FROM inquiries WHERE contact_id = $1) ORDER BY e.created_at DESC`, [id]),
+  ]);
+  return {
+    id: row.contact_id, type: row.contact_type, name: row.full_name, email: row.email, phone: row.phone, organization: row.organization,
+    country: row.country, status: row.status, ownerId: row.owner_user_id, ownerName: row.owner_name, newsletter: row.newsletter_opt_in,
+    consentAt: row.contact_consent_at, createdAt: row.created_at, archivedAt: row.archived_at,
+    pillarIds: pillars.rows.map(p => p.pillar_id),
+    people: people.rows,
+    notes: notes.rows,
+    inquiries: inquiries.rows.map(i => ({
+      ...i,
+      waitingDays: i.first_response_at || i.is_spam ? null : businessDaysSince(i.received_at),
+    })),
+    emails: emails.rows,
+  };
+}
+
+async function logOverride(inquiryId, fieldName, aiValue, staffValue, userId) {
+  if (aiValue == null || String(aiValue) === String(staffValue)) return false;
+  await query(
+    'INSERT INTO triage_overrides (inquiry_id, field_name, ai_value, staff_value, user_id) VALUES ($1, $2, $3, $4, $5)',
+    [inquiryId, fieldName, String(aiValue), String(staffValue), userId],
+  );
+  return true;
+}
+
+/**
+ * Change a contact's type, status, owner or pillars. Changes that differ
+ * from the AI's suggestion on the newest inquiry are logged as overrides.
+ */
+async function updateContact(id, changes, user) {
+  const current = await getContact(id);
+  if (!current) return null;
+  const latest = current.inquiries[0];
+  const type = TYPES.includes(changes.type) ? changes.type : current.type;
+  const status = STATUSES.includes(changes.status) ? changes.status : current.status;
+  const ownerId = changes.ownerId === '' ? null : changes.ownerId != null ? Number(changes.ownerId) : current.ownerId;
+  await query(
+    `UPDATE contacts SET contact_type = $2, status = $3, owner_user_id = $4, full_name = $5, phone = $6, organization = $7, country = $8, updated_at = NOW()
+     WHERE contact_id = $1`,
+    [id, type, status, ownerId, text(changes.name, 120) || current.name, text(changes.phone, 40) || null, text(changes.organization, 160) || null, text(changes.country, 80) || null],
+  );
+  if (Array.isArray(changes.pillarIds)) {
+    await query('DELETE FROM contact_pillars WHERE contact_id = $1', [id]);
+    for (const pillarId of changes.pillarIds.map(Number).filter(n => [1, 2, 3].includes(n))) {
+      await query('INSERT INTO contact_pillars (contact_id, pillar_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [id, pillarId]);
+    }
+  }
+  const overrides = [];
+  if (latest) {
+    if (type !== current.type && (await logOverride(latest.inquiry_id, 'type', latest.ai_type, type, user.id))) overrides.push('type');
+    if (ownerId !== current.ownerId && ownerId != null && (await logOverride(latest.inquiry_id, 'owner', latest.ai_owner_user_id, ownerId, user.id))) overrides.push('owner');
+    if (Array.isArray(changes.pillarIds) && latest.ai_pillar_id && !changes.pillarIds.map(Number).includes(latest.ai_pillar_id)) {
+      if (await logOverride(latest.inquiry_id, 'pillar', latest.ai_pillar_id, changes.pillarIds.join('+') || 'none', user.id)) overrides.push('pillar');
+    }
+  }
+  return { before: current, overrides };
+}
+
+async function setSpam(inquiryId, spam, user) {
+  const result = await query('UPDATE inquiries SET is_spam = $2 WHERE inquiry_id = $1 RETURNING contact_id, ai_spam', [inquiryId, spam]);
+  const row = result.rows[0];
+  if (!row) return null;
+  await logOverride(inquiryId, 'spam', row.ai_spam, spam, user.id);
+  return row.contact_id;
+}
+
+async function addNote(contactId, body, user) {
+  await query('INSERT INTO contact_notes (contact_id, author_user_id, body) VALUES ($1, $2, $3)', [contactId, user.id, text(body, 5000)]);
+  await query('UPDATE contacts SET updated_at = NOW() WHERE contact_id = $1', [contactId]);
+}
+
+async function addPerson(contactId, person) {
+  await query(
+    'INSERT INTO contact_people (contact_id, full_name, email, phone, role_title) VALUES ($1, $2, $3, $4, $5)',
+    [contactId, text(person.name, 120), text(person.email, 254).toLowerCase() || null, text(person.phone, 40) || null, text(person.role, 120) || null],
+  );
+}
+
+async function removePerson(contactId, personId) {
+  await query('DELETE FROM contact_people WHERE contact_id = $1 AND person_id = $2', [contactId, personId]);
+}
+
+/** Send a reply a staff member wrote (or edited from the AI draft). */
+async function sendReply(contactId, inquiryId, subject, body, user) {
+  const contact = await getContact(contactId);
+  const inquiry = contact && contact.inquiries.find(i => i.inquiry_id === Number(inquiryId));
+  if (!inquiry) return null;
+  const outcome = await mailer.send({ kind: 'reply', to: contact.email, subject: text(subject, 200), body: text(body, 10000), inquiryId: inquiry.inquiry_id, userId: user.id });
+  await query('UPDATE inquiries SET first_response_at = COALESCE(first_response_at, NOW()) WHERE inquiry_id = $1', [inquiry.inquiry_id]);
+  if (contact.status === 'New') await query(`UPDATE contacts SET status = 'Contacted', updated_at = NOW() WHERE contact_id = $1`, [contactId]);
+  if (!contact.ownerId) await query('UPDATE contacts SET owner_user_id = $2 WHERE contact_id = $1', [contactId, user.id]);
+  return outcome;
+}
+
+/** Record that staff replied some other way (phone call, in person). */
+async function markResponded(contactId, inquiryId) {
+  await query('UPDATE inquiries SET first_response_at = COALESCE(first_response_at, NOW()) WHERE inquiry_id = $1 AND contact_id = $2', [inquiryId, contactId]);
+  await query(`UPDATE contacts SET status = CASE WHEN status = 'New' THEN 'Contacted' ELSE status END, updated_at = NOW() WHERE contact_id = $1`, [contactId]);
+}
+
+async function setArchived(contactId, archived) {
+  await query('UPDATE contacts SET archived_at = CASE WHEN $2 THEN NOW() ELSE NULL END WHERE contact_id = $1', [contactId, archived]);
+}
+
+async function hardDelete(contactId) {
+  await query('DELETE FROM contacts WHERE contact_id = $1', [contactId]);
+}
+
+/** How often staff changed the AI's suggestions (for the accuracy report). */
+async function aiAccuracy() {
+  const result = await query(
+    `SELECT (SELECT COUNT(*) FROM inquiries WHERE ai_source IS NOT NULL)::int AS triaged,
+            (SELECT COUNT(DISTINCT inquiry_id) FROM triage_overrides)::int AS changed,
+            (SELECT COUNT(*) FROM inquiries WHERE ai_source = 'claude')::int AS by_claude`,
+  );
+  return result.rows[0];
+}
+
+module.exports = {
+  TYPES, TYPE_LABELS, STATUSES, RESPONSE_DAYS,
+  cleanSubmission, createInquiry, afterSubmission, owners, listContacts, getContact, updateContact, setSpam,
+  addNote, addPerson, removePerson, sendReply, markResponded, setArchived, hardDelete, aiAccuracy,
+};

@@ -152,3 +152,239 @@ DO $$ BEGIN
     REVOKE UPDATE, DELETE ON audit_log FROM srca_app;
   END IF;
 END $$;
+
+-- ═══ Admin screens (CRM, content, consent, donor updates, university board, settings) ═══
+
+-- Settings the admin can change without a developer (email texts, AI on/off).
+CREATE TABLE IF NOT EXISTS app_settings (
+  setting_key   VARCHAR(60) PRIMARY KEY,
+  setting_value TEXT NOT NULL,
+  updated_by    INT REFERENCES staff_users (user_id),
+  updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+INSERT INTO app_settings (setting_key, setting_value) VALUES
+  ('ai_enabled', 'on'),
+  ('autoreply_subject', 'Thank you for contacting SRCA'),
+  ('autoreply_body', E'Hi {name},\n\nThank you for reaching out to Solomon Rise & Care Association. A member of our team will reply within five business days.\n\nWarm regards,\nSRCA')
+  ON CONFLICT (setting_key) DO NOTHING;
+
+ALTER TABLE businesses ADD COLUMN IF NOT EXISTS latitude NUMERIC(9, 6);
+ALTER TABLE businesses ADD COLUMN IF NOT EXISTS longitude NUMERIC(9, 6);
+ALTER TABLE businesses ADD COLUMN IF NOT EXISTS description TEXT;
+
+-- Projects (schools, water systems, shelters) for visit and people-served entries.
+CREATE TABLE IF NOT EXISTS projects (
+  project_id   SERIAL PRIMARY KEY,
+  project_name VARCHAR(120) NOT NULL UNIQUE,
+  pillar_id    INT NOT NULL REFERENCES pillars (pillar_id),
+  province     VARCHAR(60),
+  latitude     NUMERIC(9, 6),
+  longitude    NUMERIC(9, 6),
+  is_active    BOOLEAN NOT NULL DEFAULT TRUE
+);
+
+-- ── Lite CRM ────────────────────────────────────────────────────────────────
+-- One contact per email address; each inquiry form submission is a separate
+-- inquiry row, so repeat submitters are matched to one contact.
+CREATE TABLE IF NOT EXISTS contacts (
+  contact_id         SERIAL PRIMARY KEY,
+  contact_type       VARCHAR(20) NOT NULL CHECK (contact_type IN ('donor', 'funder', 'university', 'business', 'volunteer', 'other')),
+  full_name          VARCHAR(120) NOT NULL,
+  email              VARCHAR(254) NOT NULL UNIQUE,           -- stored lowercase
+  phone              VARCHAR(40),
+  organization       VARCHAR(160),
+  country            VARCHAR(80),
+  status             VARCHAR(20) NOT NULL DEFAULT 'New' CHECK (status IN ('New', 'Contacted', 'In conversation', 'Partner/Donor', 'Closed')),
+  owner_user_id      INT REFERENCES staff_users (user_id),
+  newsletter_opt_in  BOOLEAN NOT NULL DEFAULT FALSE,
+  contact_consent_at TIMESTAMPTZ,                            -- when they agreed to be contacted
+  created_at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  archived_at        TIMESTAMPTZ                             -- archive instead of delete
+);
+CREATE INDEX IF NOT EXISTS contacts_status_owner ON contacts (status, owner_user_id);
+
+CREATE TABLE IF NOT EXISTS contact_pillars (
+  contact_id INT NOT NULL REFERENCES contacts (contact_id) ON DELETE CASCADE,
+  pillar_id  INT NOT NULL REFERENCES pillars (pillar_id),
+  PRIMARY KEY (contact_id, pillar_id)
+);
+
+-- Additional people at the same organization.
+CREATE TABLE IF NOT EXISTS contact_people (
+  person_id  SERIAL PRIMARY KEY,
+  contact_id INT NOT NULL REFERENCES contacts (contact_id) ON DELETE CASCADE,
+  full_name  VARCHAR(120) NOT NULL,
+  email      VARCHAR(254),
+  phone      VARCHAR(40),
+  role_title VARCHAR(120),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS contact_notes (
+  note_id        SERIAL PRIMARY KEY,
+  contact_id     INT NOT NULL REFERENCES contacts (contact_id) ON DELETE CASCADE,
+  author_user_id INT NOT NULL REFERENCES staff_users (user_id),
+  body           TEXT NOT NULL,
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS inquiries (
+  inquiry_id         SERIAL PRIMARY KEY,
+  contact_id         INT NOT NULL REFERENCES contacts (contact_id) ON DELETE CASCADE,
+  inquiry_type       VARCHAR(20) NOT NULL CHECK (inquiry_type IN ('donor', 'funder', 'university', 'business', 'volunteer', 'other')),
+  support_type       VARCHAR(60),
+  giving_range       VARCHAR(60),
+  university_program VARCHAR(160),
+  interests          VARCHAR(300),                           -- pillars as the visitor ticked them
+  message            TEXT NOT NULL,
+  source_page        VARCHAR(200),
+  received_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  first_response_at  TIMESTAMPTZ,                            -- set when staff send a reply
+  is_spam            BOOLEAN NOT NULL DEFAULT FALSE,
+  -- AI triage suggestion (staff can override; overrides are logged below)
+  ai_type            VARCHAR(20),
+  ai_pillar_id       INT REFERENCES pillars (pillar_id),
+  ai_value           VARCHAR(10) CHECK (ai_value IN ('low', 'medium', 'high')),
+  ai_spam            BOOLEAN,
+  ai_owner_user_id   INT REFERENCES staff_users (user_id),
+  ai_source          VARCHAR(10) CHECK (ai_source IN ('claude', 'rules')),
+  ai_reason          TEXT
+);
+CREATE INDEX IF NOT EXISTS inquiries_unanswered ON inquiries (received_at) WHERE first_response_at IS NULL;
+
+-- Every time staff change an AI suggestion: used to measure AI accuracy.
+CREATE TABLE IF NOT EXISTS triage_overrides (
+  override_id SERIAL PRIMARY KEY,
+  inquiry_id  INT NOT NULL REFERENCES inquiries (inquiry_id) ON DELETE CASCADE,
+  field_name  VARCHAR(20) NOT NULL CHECK (field_name IN ('type', 'pillar', 'spam', 'owner')),
+  ai_value    VARCHAR(60),
+  staff_value VARCHAR(60),
+  user_id     INT NOT NULL REFERENCES staff_users (user_id),
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Every email the site sends (or would send), with its delivery status.
+CREATE TABLE IF NOT EXISTS email_outbox (
+  email_id   SERIAL PRIMARY KEY,
+  kind       VARCHAR(20) NOT NULL CHECK (kind IN ('autoreply', 'notify', 'reply', 'other')),
+  to_address VARCHAR(254) NOT NULL,
+  subject    VARCHAR(200) NOT NULL,
+  body       TEXT NOT NULL,
+  inquiry_id INT REFERENCES inquiries (inquiry_id) ON DELETE SET NULL,
+  status     VARCHAR(20) NOT NULL DEFAULT 'queued' CHECK (status IN ('queued', 'sent', 'failed', 'not_configured')),
+  error      TEXT,
+  created_by INT REFERENCES staff_users (user_id),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  sent_at    TIMESTAMPTZ
+);
+
+-- ── Site content (drafts, publishing, version history) ──────────────────────
+CREATE TABLE IF NOT EXISTS content_items (
+  item_id          SERIAL PRIMARY KEY,
+  item_type        VARCHAR(20) NOT NULL CHECK (item_type IN ('page', 'pillar', 'business', 'story')),
+  slug             VARCHAR(80) NOT NULL UNIQUE,
+  pillar_id        INT REFERENCES pillars (pillar_id),
+  business_id      INT REFERENCES businesses (business_id),
+  -- Stories: who agreed to their story being published, and when.
+  consent_person   VARCHAR(120),
+  consent_guardian VARCHAR(120),                             -- required when the person is a child
+  consent_given_at DATE,
+  withdrawn_at     TIMESTAMPTZ,                              -- consent withdrawn: hidden from the public site
+  withdrawn_by     INT REFERENCES staff_users (user_id),
+  created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS content_versions (
+  version_id   SERIAL PRIMARY KEY,
+  item_id      INT NOT NULL REFERENCES content_items (item_id) ON DELETE CASCADE,
+  title        VARCHAR(160) NOT NULL,
+  summary      VARCHAR(400),
+  body         TEXT NOT NULL,
+  created_by   INT NOT NULL REFERENCES staff_users (user_id),
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  published_by INT REFERENCES staff_users (user_id),
+  published_at TIMESTAMPTZ                                   -- NULL = draft
+);
+CREATE INDEX IF NOT EXISTS content_versions_item ON content_versions (item_id, created_at DESC);
+
+-- ── Donor updates drafted from approved field entries ───────────────────────
+CREATE TABLE IF NOT EXISTS donor_updates (
+  update_id    SERIAL PRIMARY KEY,
+  period_start DATE NOT NULL,
+  period_end   DATE NOT NULL,
+  title        VARCHAR(160) NOT NULL,
+  body         TEXT NOT NULL,                                -- figures cite entries as [entry 123]
+  ai_source    VARCHAR(10) CHECK (ai_source IN ('claude', 'rules')),
+  status       VARCHAR(10) NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'approved')),
+  created_by   INT NOT NULL REFERENCES staff_users (user_id),
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  approved_by  INT REFERENCES staff_users (user_id),
+  approved_at  TIMESTAMPTZ,
+  CHECK (period_end >= period_start)
+);
+
+-- ── University project board ────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS university_problems (
+  problem_id  SERIAL PRIMARY KEY,
+  title       VARCHAR(160) NOT NULL,
+  description TEXT NOT NULL,
+  pillar_id   INT REFERENCES pillars (pillar_id),
+  budget_usd  NUMERIC(12, 2) CHECK (budget_usd >= 0),
+  status      VARCHAR(10) NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'closed')),
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS university_applications (
+  application_id SERIAL PRIMARY KEY,
+  problem_id     INT NOT NULL REFERENCES university_problems (problem_id),
+  team_name      VARCHAR(120) NOT NULL,
+  university     VARCHAR(160) NOT NULL,
+  contact_name   VARCHAR(120) NOT NULL,
+  contact_email  VARCHAR(254) NOT NULL,
+  proposal       TEXT NOT NULL,
+  requested_usd  NUMERIC(12, 2) CHECK (requested_usd >= 0),
+  status         VARCHAR(10) NOT NULL DEFAULT 'submitted' CHECK (status IN ('submitted', 'approved', 'rejected')),
+  decided_by     INT REFERENCES staff_users (user_id),
+  decided_at     TIMESTAMPTZ,
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS rubric_criteria (
+  criterion_id   SERIAL PRIMARY KEY,
+  criterion_name VARCHAR(80) NOT NULL UNIQUE,
+  description    VARCHAR(300),
+  max_points     INT NOT NULL CHECK (max_points > 0),
+  sort_order     INT NOT NULL DEFAULT 0
+);
+INSERT INTO rubric_criteria (criterion_name, description, max_points, sort_order) VALUES
+  ('Fit with the problem', 'Does the proposal solve the problem SRCA posted?', 5, 1),
+  ('Feasibility', 'Realistic scope, timeline and budget for the team.', 5, 2),
+  ('Local benefit', 'Lasting value for the community after the team leaves.', 5, 3),
+  ('Team capability', 'Relevant skills and faculty support.', 5, 4)
+  ON CONFLICT (criterion_name) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS application_scores (
+  application_id   INT NOT NULL REFERENCES university_applications (application_id) ON DELETE CASCADE,
+  criterion_id     INT NOT NULL REFERENCES rubric_criteria (criterion_id),
+  reviewer_user_id INT NOT NULL REFERENCES staff_users (user_id),
+  points           INT NOT NULL CHECK (points >= 0),
+  comment          VARCHAR(500),
+  scored_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (application_id, criterion_id, reviewer_user_id)
+);
+
+CREATE TABLE IF NOT EXISTS milestones (
+  milestone_id   SERIAL PRIMARY KEY,
+  application_id INT NOT NULL REFERENCES university_applications (application_id) ON DELETE CASCADE,
+  title          VARCHAR(160) NOT NULL,
+  due_date       DATE,
+  amount_usd     NUMERIC(12, 2) NOT NULL CHECK (amount_usd >= 0),
+  status         VARCHAR(20) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'report_received', 'released')),
+  report_text    TEXT,
+  report_at      TIMESTAMPTZ,
+  released_by    INT REFERENCES staff_users (user_id),
+  released_at    TIMESTAMPTZ
+);
+
+ALTER TABLE entry_photos ADD COLUMN IF NOT EXISTS withdrawn_by INT REFERENCES staff_users (user_id);

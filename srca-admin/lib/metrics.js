@@ -90,12 +90,15 @@ async function workQueue(user) {
     myInquiries: null,
   };
   if (can(user, 'crm.view')) {
-    queue.openInquiries = await count(`SELECT COUNT(*) AS n FROM inquiries WHERE status NOT IN ('Partner/Donor', 'Closed')`);
+    queue.openInquiries = await count(`SELECT COUNT(*) AS n FROM contacts WHERE status NOT IN ('Partner/Donor', 'Closed') AND archived_at IS NULL`);
     queue.myInquiries = await count(
-      `SELECT COUNT(*) AS n FROM inquiries WHERE owner_user_id = $1 AND status NOT IN ('Partner/Donor', 'Closed')`,
+      `SELECT COUNT(*) AS n FROM contacts WHERE owner_user_id = $1 AND status NOT IN ('Partner/Donor', 'Closed') AND archived_at IS NULL`,
       [user.id],
     );
-    const unanswered = await optionalQuery(`SELECT received_at FROM inquiries WHERE first_response_at IS NULL AND status <> 'Closed'`);
+    const unanswered = await optionalQuery(
+      `SELECT i.received_at FROM inquiries i JOIN contacts c ON c.contact_id = i.contact_id
+       WHERE i.first_response_at IS NULL AND NOT i.is_spam AND c.status <> 'Closed' AND c.archived_at IS NULL`,
+    );
     queue.overdueInquiries = unanswered
       ? unanswered.rows.filter(row => businessDaysBetween(row.received_at) >= RESPONSE_DAYS).length
       : null;

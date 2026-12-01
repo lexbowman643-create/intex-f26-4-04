@@ -1,0 +1,144 @@
+<%- include('../partials/head') %>
+<% const when = d => d ? new Date(d).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) : '—'; const editable = can('crm.edit'); %>
+<p><a href="/admin/inquiries">← Inquiries & contacts</a></p>
+<div class="heading-row"><h1><%= contact.name %></h1><span class="badge badge--gold"><%= contact.status %></span></div>
+<% if (flash) { %><p class="alert alert--<%= flash.type %>" role="<%= flash.type === 'error' ? 'alert' : 'status' %>"><%= flash.message %></p><% } %>
+<% if (contact.archivedAt) { %><p class="note">Archived <%= when(contact.archivedAt) %>.</p><% } %>
+
+<div class="grid-2">
+<div class="stack">
+  <section class="card" aria-labelledby="inq-h">
+    <h2 id="inq-h" class="h3">Messages (<%= contact.inquiries.length %>)</h2>
+    <% contact.inquiries.forEach(i => { %>
+      <article id="inquiry-<%= i.inquiry_id %>" class="stack" style="border-top: 1px solid var(--line); padding-top: 1rem">
+        <p class="small muted">Received <%= when(i.received_at) %> · as <%= crm.TYPE_LABELS[i.inquiry_type] %><%= i.source_page ? ` · from ${i.source_page}` : '' %>
+          <% if (i.first_response_at) { %> · <span class="badge badge--ok">Answered <%= when(i.first_response_at) %></span><% } else if (i.is_spam) { %> · <span class="badge badge--warn">Spam</span><% } else { %> · <span class="badge <%= i.waitingDays >= crm.RESPONSE_DAYS ? 'badge--warn' : '' %>">Waiting <%= i.waitingDays %> business <%= i.waitingDays === 1 ? 'day' : 'days' %></span><% } %></p>
+        <div class="message"><%= i.message %></div>
+        <dl class="facts small">
+          <% if (i.interests) { %><dt>Interested in</dt><dd><%= i.interests %></dd><% } %>
+          <% if (i.support_type) { %><dt>Support</dt><dd><%= i.support_type %></dd><% } %>
+          <% if (i.giving_range) { %><dt>Giving range</dt><dd><%= i.giving_range %></dd><% } %>
+          <% if (i.university_program) { %><dt>University</dt><dd><%= i.university_program %></dd><% } %>
+        </dl>
+        <% if (i.ai_source) { %>
+        <div class="ai-box small">
+          <h3>Triage suggestion <span class="badge"><%= i.ai_source === 'claude' ? 'AI · Claude' : 'Rules' %></span></h3>
+          <p>Type: <strong><%= crm.TYPE_LABELS[i.ai_type] || '—' %></strong> · Pillar: <strong><%= i.ai_pillar_name || '—' %></strong> · Likely value: <strong><%= i.ai_value %></strong> · Spam: <strong><%= i.ai_spam ? 'yes' : 'no' %></strong> · Suggested owner: <strong><%= i.ai_owner_name || '—' %></strong></p>
+          <% if (i.ai_reason) { %><p class="muted"><%= i.ai_reason %></p><% } %>
+          <p class="muted">A suggestion only. Change anything on the right; changes are logged to measure accuracy.</p>
+        </div>
+        <% } %>
+        <% if (editable) { %>
+        <div class="form-inline">
+          <form method="post" action="/admin/inquiries/<%= contact.id %>/inquiries/<%= i.inquiry_id %>/draft"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="button button--small button--quiet" type="submit">Draft a reply</button></form>
+          <% if (!i.first_response_at) { %><form method="post" action="/admin/inquiries/<%= contact.id %>/inquiries/<%= i.inquiry_id %>/responded"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="link small" type="submit">Answered another way (phone, in person)</button></form><% } %>
+          <form method="post" action="/admin/inquiries/<%= contact.id %>/inquiries/<%= i.inquiry_id %>/spam"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="spam" value="<%= i.is_spam ? 'false' : 'true' %>"><button class="link small" type="submit"><%= i.is_spam ? 'Not spam' : 'Mark as spam' %></button></form>
+        </div>
+        <% } %>
+      </article>
+    <% }) %>
+  </section>
+
+  <% if (editable && contact.inquiries.length) { const target = draft ? draft.inquiryId : contact.inquiries[0].inquiry_id; %>
+  <section class="card" id="reply" aria-labelledby="reply-h">
+    <h2 id="reply-h" class="h3">Reply by email</h2>
+    <% if (draft) { %><p class="ai-box small"><strong><%= draft.source === 'claude' ? 'Draft written by AI (Claude).' : 'Draft from a template (AI not available).' %></strong> Read and edit it before sending: nothing is sent until you click Send.</p><% } %>
+    <form method="post" action="/admin/inquiries/<%= contact.id %>/inquiries/<%= target %>/reply" class="form">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <input type="hidden" name="fromAi" value="<%= draft && draft.source === 'claude' ? '1' : '0' %>">
+      <label>To <input value="<%= contact.email %>" disabled></label>
+      <label>Subject <input name="subject" value="<%= draft ? draft.subject : 'Re: your message to SRCA' %>" required maxlength="200"></label>
+      <label>Message <textarea name="body" rows="9" required><%= draft ? draft.body : '' %></textarea></label>
+      <button class="button" type="submit">Send</button>
+    </form>
+  </section>
+  <% } %>
+
+  <section class="card" id="notes" aria-labelledby="notes-h">
+    <h2 id="notes-h" class="h3">Notes</h2>
+    <% if (editable) { %>
+    <form method="post" action="/admin/inquiries/<%= contact.id %>/notes" class="form">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <label class="sr-only" for="note-body">New note</label>
+      <textarea id="note-body" name="body" rows="3" placeholder="Call summary, next steps…" required></textarea>
+      <button class="button button--small" type="submit">Add note</button>
+    </form>
+    <% } %>
+    <% if (!contact.notes.length) { %><p class="muted small">No notes yet.</p><% } else { %>
+    <ul class="timeline" style="margin-top: 1rem">
+      <% contact.notes.forEach(n => { %><li><p class="meta"><%= n.author %> · <%= when(n.created_at) %></p><p class="prose"><%= n.body %></p></li><% }) %>
+    </ul>
+    <% } %>
+  </section>
+
+  <section class="card" aria-labelledby="mail-h">
+    <h2 id="mail-h" class="h3">Emails</h2>
+    <% if (!contact.emails.length) { %><p class="muted small">None yet.</p><% } else { %>
+    <ul class="timeline">
+      <% contact.emails.forEach(e => { %><li><p class="meta"><%= { autoreply: 'Auto-reply', notify: 'Staff notification', reply: 'Reply', other: 'Email' }[e.kind] %> to <%= e.to_address %> · <%= when(e.created_at) %><%= e.sent_by ? ` · by ${e.sent_by}` : '' %> · <span class="badge <%= e.status === 'sent' ? 'badge--ok' : e.status === 'failed' ? 'badge--warn' : '' %>"><%= e.status === 'not_configured' ? 'not sent: email not set up' : e.status %></span></p><p class="small"><strong><%= e.subject %></strong></p></li><% }) %>
+    </ul>
+    <% } %>
+  </section>
+</div>
+
+<aside class="stack">
+  <section class="card" aria-labelledby="rec-h">
+    <h2 id="rec-h" class="h3">Record</h2>
+    <% if (editable) { %>
+    <form method="post" action="/admin/inquiries/<%= contact.id %>" class="form">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <label>Status <select name="status"><% crm.STATUSES.forEach(s => { %><option <%= contact.status === s ? 'selected' : '' %>><%= s %></option><% }) %></select></label>
+      <label>Owner <select name="ownerId"><option value="">Unassigned</option><% owners.forEach(o => { %><option value="<%= o.id %>" <%= contact.ownerId === o.id ? 'selected' : '' %>><%= o.name %> (<%= o.open %> open)</option><% }) %></select></label>
+      <label>Type <select name="type"><% crm.TYPES.forEach(t => { %><option value="<%= t %>" <%= contact.type === t ? 'selected' : '' %>><%= crm.TYPE_LABELS[t] %></option><% }) %></select></label>
+      <fieldset><legend>Pillars</legend><% pillars.forEach(p => { %><label class="choice"><input type="checkbox" name="pillarIds" value="<%= p.id %>" <%= contact.pillarIds.includes(Number(p.id)) ? 'checked' : '' %>> <span><%= p.name %></span></label><% }) %></fieldset>
+      <label>Name <input name="name" value="<%= contact.name %>" required></label>
+      <label>Organization <input name="organization" value="<%= contact.organization || '' %>"></label>
+      <label>Phone <input name="phone" value="<%= contact.phone || '' %>"></label>
+      <label>Country / state <input name="country" value="<%= contact.country || '' %>"></label>
+      <button class="button" type="submit">Save</button>
+    </form>
+    <% } %>
+    <dl class="facts small" style="margin-top: 1rem">
+      <dt>Email</dt><dd><a href="mailto:<%= contact.email %>"><%= contact.email %></a></dd>
+      <dt>Newsletter</dt><dd><%= contact.newsletter ? 'Opted in' : 'No' %></dd>
+      <dt>Consent</dt><dd><%= contact.consentAt ? `Agreed to be contacted ${when(contact.consentAt)}` : '—' %></dd>
+      <dt>First contact</dt><dd><%= when(contact.createdAt) %></dd>
+    </dl>
+  </section>
+
+  <section class="card" id="people" aria-labelledby="people-h">
+    <h2 id="people-h" class="h3">Other people</h2>
+    <% if (!contact.people.length) { %><p class="muted small">No one else yet.</p><% } %>
+    <ul class="timeline">
+      <% contact.people.forEach(p => { %><li><strong><%= p.full_name %></strong><%= p.role_title ? `, ${p.role_title}` : '' %><br><span class="small muted"><%= [p.email, p.phone].filter(Boolean).join(' · ') %></span>
+        <% if (editable) { %><form method="post" action="/admin/inquiries/<%= contact.id %>/people/<%= p.person_id %>/delete" data-confirm="Remove <%= p.full_name %> from this record?"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="link small" type="submit">Remove</button></form><% } %></li><% }) %>
+    </ul>
+    <% if (editable) { %>
+    <form method="post" action="/admin/inquiries/<%= contact.id %>/people" class="form" style="margin-top: 1rem">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <label>Name <input name="name" required></label>
+      <label>Role <input name="role"></label>
+      <label>Email <input type="email" name="email"></label>
+      <label>Phone <input name="phone"></label>
+      <button class="button button--small button--quiet" type="submit">Add person</button>
+    </form>
+    <% } %>
+  </section>
+
+  <% if (editable) { %>
+  <section class="card" id="danger" aria-labelledby="danger-h">
+    <h2 id="danger-h" class="h3">Archive</h2>
+    <form method="post" action="/admin/inquiries/<%= contact.id %>/archive"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="archive" value="<%= contact.archivedAt ? 'false' : 'true' %>"><button class="button button--small button--quiet" type="submit"><%= contact.archivedAt ? 'Restore from archive' : 'Archive' %></button></form>
+    <% if (can('records.hardDelete')) { %>
+    <form method="post" action="/admin/inquiries/<%= contact.id %>/delete" class="form" style="margin-top: 1rem" data-confirm="Permanently delete this contact and all their messages? This can't be undone.">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <p class="small muted">Permanent deletion (e.g. a privacy request). Admins only; recorded in the audit log.</p>
+      <label>Type <code><%= contact.email %></code> to confirm <input name="confirm" autocomplete="off"></label>
+      <button class="button button--small danger-button" type="submit">Delete permanently</button>
+    </form>
+    <% } %>
+  </section>
+  <% } %>
+</aside>
+</div>
+<%- include('../partials/foot') %>

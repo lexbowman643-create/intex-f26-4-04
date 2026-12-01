@@ -1,0 +1,43 @@
+<%- include('../partials/head') %>
+<% const ago = d => { if (!d) return '—'; const days = Math.floor((Date.now() - new Date(d)) / 86400000); return days === 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`; }; %>
+<div class="heading-row"><h1>Inquiries & contacts</h1></div>
+<% if (flash) { %><p class="alert alert--<%= flash.type %>" role="status"><%= flash.message %></p><% } %>
+<p class="muted small">Donors, funders, partners and everyone who sent the inquiry form. One record per email address, so repeat messages land together.
+  AI triage: <strong><%= aiLive ? 'on (Claude)' : 'rules only' %></strong><% if (accuracy.triaged) { %> · staff changed the suggestion on <%= accuracy.changed %> of <%= accuracy.triaged %> inquiries<% } %>.</p>
+
+<form method="get" class="toolbar" role="search">
+  <label>Search <input type="search" name="q" value="<%= filters.q %>" placeholder="Name, email, organization"></label>
+  <label>Type <select name="type"><option value="">All</option><% crm.TYPES.forEach(t => { %><option value="<%= t %>" <%= filters.type === t ? 'selected' : '' %>><%= crm.TYPE_LABELS[t] %></option><% }) %></select></label>
+  <label>Status <select name="status"><option value="">All</option><% crm.STATUSES.forEach(s => { %><option <%= filters.status === s ? 'selected' : '' %>><%= s %></option><% }) %></select></label>
+  <label>Pillar <select name="pillar"><option value="">All</option><% pillars.forEach(p => { %><option value="<%= p.id %>" <%= String(filters.pillar) === String(p.id) ? 'selected' : '' %>><%= p.name %></option><% }) %></select></label>
+  <label>Owner <select name="owner"><option value="">Anyone</option><option value="0" <%= filters.owner === '0' ? 'selected' : '' %>>Unassigned</option><% owners.forEach(o => { %><option value="<%= o.id %>" <%= String(filters.owner) === String(o.id) ? 'selected' : '' %>><%= o.name %></option><% }) %></select></label>
+  <label>Show <select name="view"><option value="">Active</option><option value="spam" <%= filters.view === 'spam' ? 'selected' : '' %>>Spam</option><option value="archived" <%= filters.view === 'archived' ? 'selected' : '' %>>Archived</option></select></label>
+  <button class="button button--small" type="submit">Filter</button>
+  <a class="small" href="/admin/inquiries">Clear</a>
+</form>
+
+<% const overdue = contacts.filter(c => c.overdue).length; if (overdue) { %>
+  <p class="alert alert--error" role="note"><strong><%= overdue %></strong> <%= overdue === 1 ? 'contact has' : 'contacts have' %> had no staff reply for <%= crm.RESPONSE_DAYS %> or more business days.</p>
+<% } %>
+
+<% if (!contacts.length) { %><p class="note">No contacts match. New inquiries from the website’s contact form appear here.</p><% } else { %>
+<div class="table-wrap">
+<table>
+  <thead><tr><th scope="col">Contact</th><th scope="col">Type</th><th scope="col">Pillars</th><th scope="col">Status</th><th scope="col">Owner</th><th scope="col">Last inquiry</th></tr></thead>
+  <tbody>
+  <% contacts.forEach(c => { %>
+    <tr class="<%= c.overdue ? 'overdue' : '' %>">
+      <td><a href="/admin/inquiries/<%= c.id %>"><strong><%= c.name %></strong></a><br><span class="small muted"><%= c.email %><%= c.organization ? ` · ${c.organization}` : '' %></span>
+        <% if (c.overdue) { %><br><span class="badge badge--warn">No reply · <%= c.waitingDays %> business days</span><% } %></td>
+      <td><%= crm.TYPE_LABELS[c.type] %></td>
+      <td class="small"><%= c.pillars.join(', ') || '—' %></td>
+      <td><span class="badge"><%= c.status %></span></td>
+      <td><%= c.ownerName || '—' %></td>
+      <td class="small"><%= ago(c.lastInquiryAt) %><%= c.inquiryCount > 1 ? ` · ${c.inquiryCount} messages` : '' %></td>
+    </tr>
+  <% }) %>
+  </tbody>
+</table>
+</div>
+<% } %>
+<%- include('../partials/foot') %>

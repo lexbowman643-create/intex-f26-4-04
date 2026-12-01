@@ -1,0 +1,37 @@
+<%- include('../partials/head') %>
+<% const day = d => new Date(d).toLocaleDateString('en-US', { dateStyle: 'medium' }); const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); %>
+<p><a href="/admin/newsletter">← Donor updates</a></p>
+<div class="heading-row"><h1><%= update.title %></h1><span class="badge <%= update.status === 'approved' ? 'badge--ok' : 'badge--gold' %>"><%= update.status %></span></div>
+<% if (flash) { %><p class="alert alert--<%= flash.type %>" role="<%= flash.type === 'error' ? 'alert' : 'status' %>"><%= flash.message %></p><% } %>
+<p class="small muted"><%= day(update.period_start) %> – <%= day(update.period_end) %> · <%= update.ai_source === 'claude' ? 'drafted by AI (Claude)' : 'drafted from a template' %> for <%= update.created_by_name %><%= update.approved_by_name ? ` · approved by ${update.approved_by_name} ${day(update.approved_at)}` : '' %></p>
+<% if (citations.bad.length) { %><p class="alert alert--error">Citation<%= citations.bad.length > 1 ? 's' : '' %> to entry <%= citations.bad.join(', ') %> don’t match an approved entry.</p><% } %>
+
+<div class="grid-2">
+<section class="card" aria-labelledby="prev-h">
+  <h2 id="prev-h" class="h3" style="margin-top: 0">Preview with sources</h2>
+  <p class="small muted">Each <span class="cite">[entry N]</span> opens the field entry the figure came from. Citations are removed from the downloaded text.</p>
+  <div class="prose"><%- esc(update.body).replace(/\[entry (\d+)\]/g, '<a class="cite" href="/admin/entries/by-id/$1">entry $1</a>') %></div>
+</section>
+<aside class="stack">
+  <% if (update.status === 'draft') { %>
+  <form method="post" action="/admin/newsletter/<%= update.update_id %>" class="form card">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <h2 class="h3" style="margin-top: 0">Edit</h2>
+    <label>Title <input name="title" value="<%= update.title %>" required maxlength="160"></label>
+    <label>Text <span class="hint">Keep a [entry N] after every figure.</span><textarea name="body" rows="14" required><%= update.body %></textarea></label>
+    <button class="button button--quiet" type="submit">Save</button>
+  </form>
+  <form method="post" action="/admin/newsletter/<%= update.update_id %>/approve" class="card" data-confirm="Approve this update? You confirm every figure matches its source entry.">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <p class="small">Approve once you’ve checked each figure against its entry.</p>
+    <button class="button" type="submit">Approve</button>
+  </form>
+  <% } else { %>
+  <div class="card stack">
+    <a class="button" href="/admin/newsletter/<%= update.update_id %>/download">Download text</a>
+    <form method="post" action="/admin/newsletter/<%= update.update_id %>/reopen"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="link small" type="submit">Reopen for editing</button></form>
+  </div>
+  <% } %>
+</aside>
+</div>
+<%- include('../partials/foot') %>
