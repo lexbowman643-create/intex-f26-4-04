@@ -284,4 +284,7 @@ router.post('/account', requireLogin, attemptLimiter, async (req, res, next) => 
 });
 
 router.DEV_LOGIN = DEV_LOGIN;
+// Shared with routes/facebook.js, so Facebook sign-in continues through the
+// same steps (and the same MFA testing mode) as a password sign-in.
+router.helpers = { regenerate, continuePasswordSignIn };
 module.exports = router;

@@ -90,6 +90,9 @@ app.use((req, res, next) => {
 // before sessions so visitors never get a session cookie; see the file for
 // how they are protected instead.
 app.use('/api/public', require('./routes/public-api'));
+// Facebook's servers post data-deletion requests here (no session or CSRF token).
+const facebookRoutes = require('./routes/facebook');
+app.use(facebookRoutes.deletion);
 
 // ── Sessions (the sign-in cookie) ───────────────────────────────────────────
 // The browser holds only a random session ID in a cookie named srca.sid. The
@@ -139,6 +142,11 @@ app.use((req, res, next) => {
   res.locals.mfaTesting = require('./lib/auth-config').mfaTesting;
   next();
 });
+app.use((req, res, next) => {
+  res.locals.facebookEnabled = require('./lib/facebook').configured; // shows "Continue with Facebook"
+  next();
+});
+app.use(facebookRoutes); // before authRoutes, so My account knows the Facebook connection
 app.use(authRoutes);
 app.use('/api/app', require('./routes/api'));
 app.use('/admin/users', require('./routes/users'));

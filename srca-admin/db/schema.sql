@@ -388,3 +388,23 @@ CREATE TABLE IF NOT EXISTS milestones (
 );
 
 ALTER TABLE entry_photos ADD COLUMN IF NOT EXISTS withdrawn_by INT REFERENCES staff_users (user_id);
+
+-- ── Facebook sign-in for staff ──────────────────────────────────────────────
+-- A staff member connects Facebook themselves; it never creates accounts.
+CREATE TABLE IF NOT EXISTS staff_identities (
+  identity_id      SERIAL PRIMARY KEY,
+  user_id          INT NOT NULL REFERENCES staff_users (user_id) ON DELETE CASCADE,
+  provider         VARCHAR(20) NOT NULL CHECK (provider IN ('facebook')),
+  provider_user_id VARCHAR(64) NOT NULL,          -- Facebook's app-scoped user id
+  display_name     VARCHAR(120),
+  connected_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (provider, provider_user_id),            -- one staff account per Facebook account
+  UNIQUE (user_id, provider)                      -- one Facebook account per staff account
+);
+
+-- Deletion requests Facebook sent us (Meta's data-deletion callback).
+CREATE TABLE IF NOT EXISTS facebook_deletion_requests (
+  confirmation_code VARCHAR(32) PRIMARY KEY,
+  requested_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  completed_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()   -- deletion happens immediately
+);

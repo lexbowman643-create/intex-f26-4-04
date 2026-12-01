@@ -145,3 +145,8 @@ tr.overdue td:first-child { box-shadow: inset 4px 0 0 var(--danger); }
 .actions-row { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1rem; }
 .danger-button { background: var(--danger); }
 .danger-button:hover { background: #6a2210; }
+
+.button--facebook { background: #1877f2; color: #fff; display: inline-block; text-align: center; }
+.button--facebook:hover { background: #1464d1; }
+.or-line { display: flex; align-items: center; gap: .75rem; color: var(--muted); font-size: .85rem; margin: 1rem 0; }
+.or-line::before, .or-line::after { content: ''; flex: 1; border-top: 1px solid var(--line); }

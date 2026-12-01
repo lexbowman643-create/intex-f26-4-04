@@ -158,6 +158,27 @@ Mounted before sessions, so visitors get no cookie. Protected by a same-site Ori
 
 Every email (auto-reply, staff notification, reply) is written to `email_outbox` and shown on the contact. To deliver, set `MAIL_FROM` to an SES-verified address on SRCA's domain, with SPF, DKIM and DMARC set up, and give the instance role `ses:SendEmail`. Without it, emails stay in the outbox marked "not sent: email not set up".
 
+## Facebook sign-in (staff)
+
+Staff can sign in with "Continue with Facebook" instead of their password. The 6-digit authenticator code is still required, so MFA stays intact (in `MFA_TEST_MODE` it is skipped exactly as it is for passwords).
+
+- **Connect, never create:** a staff member signs in normally, then clicks **Connect Facebook** on My account. Facebook sign-in only works for connected accounts. One Facebook account maps to one staff account.
+- **Disconnecting:** staff disconnect on My account; admins can disconnect anyone on Staff accounts. Connect, disconnect, Facebook sign-ins and refusals are all in the audit log.
+- **Data:** only `public_profile` (Facebook's app-scoped id and name), which needs no Meta app review. Everything runs server-side, with no Facebook JavaScript SDK on any page, and an `appsecret_proof` on Graph calls. Stored in `staff_identities`.
+- **Data deletion:** `POST /auth/facebook/data-deletion` is Meta's callback. It verifies the signed request with the app secret, deletes the link at once, and returns a status URL (`/auth/facebook/deletion-status?code=…`). The public privacy page (`/privacy-policy#facebook`) explains the deletion steps.
+
+Setup (someone with a Facebook account; about 15 minutes):
+1. developers.facebook.com → **Create app** → use case "Authenticate and request data from users with Facebook Login". Name it e.g. "SRCA Staff".
+2. **Facebook Login → Settings → Valid OAuth Redirect URIs:** `https://srca.4-04.is404.net/auth/facebook/callback` (and `http://localhost:3001/auth/facebook/callback` for local testing).
+3. **App settings → Basic:**
+   - Privacy Policy URL: `https://srca.4-04.is404.net/privacy-policy`
+   - User data deletion: callback URL `https://srca.4-04.is404.net/auth/facebook/data-deletion`
+   - App icon, and a contact email.
+4. Copy the **App ID** and **App Secret** into the Beanstalk environment properties `FACEBOOK_APP_ID` and `FACEBOOK_APP_SECRET` (keep the secret in Secrets Manager). Optionally set `PUBLIC_BASE_URL=https://srca.4-04.is404.net`.
+5. While the app is in **Development** mode, only people added under **App roles** (developers and testers) can use it. That's enough for the team and the demo. Publishing it for all staff means switching it to Live, which Meta allows for `public_profile` without review.
+
+Without `FACEBOOK_APP_ID`/`FACEBOOK_APP_SECRET`, the Facebook buttons don't appear.
+
 ## Photo storage
 
 - **On AWS:** set `PHOTO_BUCKET` (and `AWS_REGION`) as environment properties. Each upload piece is stored as its own small object under `photos/tmp/<id>/`, so it doesn't matter which Beanstalk server receives it. When the last piece arrives, the pieces are joined into `photos/<id>.jpg` and deleted. Credentials come from the instance profile; no keys anywhere. The instance profile needs `s3:GetObject`, `s3:PutObject` and `s3:DeleteObject` on `arn:aws:s3:::BUCKET/photos/*`, plus `s3:ListBucket` on `arn:aws:s3:::BUCKET` limited to the `photos/` prefix.

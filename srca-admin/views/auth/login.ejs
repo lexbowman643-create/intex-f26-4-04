@@ -10,6 +10,11 @@
     <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
     <button class="button" type="submit">Continue</button>
   </form>
+  <% if (typeof facebookEnabled !== 'undefined' && facebookEnabled) { %>
+  <p class="or-line"><span>or</span></p>
+  <a class="button button--facebook" href="/auth/facebook/start?mode=login<%= next ? '&next=' + encodeURIComponent(next) : '' %>">Continue with Facebook</a>
+  <p class="muted small">Only for staff who connected Facebook on their account. You’ll still enter your 6-digit code.</p>
+  <% } %>
   <p class="muted small">Forgot your password or lost your phone? Ask an SRCA admin to reset it.</p>
 </section>
 <% if (devAccounts) { %>
