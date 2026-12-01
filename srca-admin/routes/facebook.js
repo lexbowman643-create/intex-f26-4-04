@@ -16,7 +16,15 @@ const STATE_MINUTES = 10;
 // My account and Staff accounts pages show the Facebook connection.
 router.use('/account', async (req, res, next) => {
   try {
-    res.locals.facebook = { configured: facebook.configured, identity: req.user ? await facebook.forUser(req.user.id) : null };
+    // My account must work even if Facebook isn't set up (or its table hasn't been created yet).
+    let identity = null;
+    if (facebook.configured && req.user) {
+      identity = await facebook.forUser(req.user.id).catch(err => {
+        if (err.code === '42P01') return null; // staff_identities not created yet: run db/schema.sql
+        throw err;
+      });
+    }
+    res.locals.facebook = { configured: facebook.configured, identity };
     res.locals.facebookMessage = req.session.facebookMessage || null;
     delete req.session.facebookMessage;
     next();

@@ -44,6 +44,19 @@ No build step or second Node process is needed.
 - Keep secrets in deployment settings/secret storage, never in the bundle.
   Production ignores the development `.env` file.
 
+### After pulling database changes
+
+Deploys never change the database. When a commit changes `srca-admin/db/schema.sql`
+(new tables or columns), rerun it once on RDS as `srca_owner`. It is safe to rerun:
+everything uses IF NOT EXISTS / ON CONFLICT, and no data is dropped. Until then, pages
+that need the new tables show "This page needs a database update" and name the table.
+
+```bash
+export PGHOST=YOUR-RDS-ENDPOINT PGPORT=5432 PGDATABASE=intex PGUSER=srca_owner
+export PGSSLMODE=verify-full PGSSLROOTCERT="$PWD/certs/global-bundle.pem"
+psql -W -v ON_ERROR_STOP=1 --single-transaction -f srca-admin/db/owner-defaults.sql -f srca-admin/db/schema.sql
+```
+
 ### Initialize the existing RDS database
 
 The existing AWS setup is complete: all three roles and all ten tables exist.
