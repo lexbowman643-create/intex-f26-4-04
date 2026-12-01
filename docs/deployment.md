@@ -1,0 +1,95 @@
+# Production deployments
+
+`.github/workflows/deploy.yml` deploys pushes to `main`. To redeploy manually,
+open GitHub Actions > Deploy INTEX production > Run workflow and choose **main**.
+Other branches are skipped. Only one run in the production concurrency group
+can execute at once; newer pending runs can replace older pending runs, but an
+active deployment is never automatically cancelled. Do not deploy through the
+AWS console while this workflow is active. The workflow also refuses to update
+an environment that is already busy.
+
+The workflow uses Node.js 24, `npm ci`, and `npm test`, then packages the same
+runtime allowlist as the manual deployment using `scripts/package-deployment.ps1`.
+The ZIP has package.json at its root, both apps, lockfiles and the RDS CA bundle.
+No credentials, environment files, node_modules, uploads, tests, docs, SQL or
+initialization scripts are bundled. Root postinstall installs the locked admin
+dependencies on Beanstalk. No database setup is run.
+
+OIDC provides temporary credentials for
+`arn:aws:iam::487902442203:role/intex-github-deploy-policy`; no AWS access keys
+belong in GitHub secrets. Existing production secrets, environment variables,
+RDS, photo bucket and infrastructure are unchanged.
+
+Bundles go to
+`s3://elasticbeanstalk-us-east-1-487902442203/github-deployments/`.
+Versions are labeled `gh-<12-character-commit>-<run-id>-<attempt>` so reruns
+cannot collide. The workflow creates a version in `intex-f26-4-04` and updates
+only `intex-production` in `us-east-1` with that version label. It waits for the
+update, verifies Ready/the exact version/Green (and Ok when enhanced health is
+reported), then requires HTTPS https://srca.4-04.is404.net/health to return
+200 and `ok`. This endpoint is process liveness, not a database connectivity test.
+
+The run summary records the prior and requested versions. On failure, inspect
+the failing step and the final Beanstalk events. A timeout does not cancel an
+AWS-side deployment: inspect its status before retrying. The workflow does not
+automatically roll back or delete old versions/bundles.
+
+## IAM requirements (review; do not grant administrator access)
+
+The deploy role trust policy must allow `sts:AssumeRoleWithWebIdentity` from
+the account's GitHub OIDC provider with:
+
+```text
+token.actions.githubusercontent.com:aud = sts.amazonaws.com
+token.actions.githubusercontent.com:sub = repo:lexbowman643-create/intex-f26-4-04:ref:refs/heads/main
+```
+
+No GitHub environment is attached to the job, so this branch subject applies.
+Restrict who can push main or modify this workflow: those changes can deploy.
+
+Required API access for the commands in this workflow:
+
+| Permission | Scope |
+| --- | --- |
+| `s3:PutObject`, `s3:GetObject` | `arn:aws:s3:::elasticbeanstalk-us-east-1-487902442203/github-deployments/*` |
+| `elasticbeanstalk:CreateApplicationVersion` | `arn:aws:elasticbeanstalk:us-east-1:487902442203:applicationversion/intex-f26-4-04/gh-*` |
+| `elasticbeanstalk:UpdateEnvironment` | `arn:aws:elasticbeanstalk:us-east-1:487902442203:environment/intex-f26-4-04/intex-production` |
+| `elasticbeanstalk:DescribeEnvironments`, `elasticbeanstalk:DescribeEvents` | Use supported resource scoping from the AWS authorization reference; where unsupported, `Resource: "*"` for these read-only actions only |
+
+Beanstalk's existing service/instance roles must be able to read the deployment
+objects. Bucket policies or a customer-managed KMS key may impose additional
+requirements: if applicable, scope KMS encrypt/data-key/decrypt grants to that
+key and S3 service context. Do not add RDS, Secrets Manager, IAM administration,
+infrastructure creation or unrestricted `iam:PassRole` to the deploy role.
+If AWS reports a dependent permission denial, inspect the exact action/resource
+and grant only that required scope after review. This workflow does not change
+IAM policies. Its first run tests the configured trust and permissions; a list
+of requirements alone does not establish that permissions have been granted.
+
+References: [GitHub OIDC action](https://github.com/aws-actions/configure-aws-credentials),
+[AWS Beanstalk authorization](https://docs.aws.amazon.com/service-authorization/latest/reference/list_elasticbeanstalk.html).
+
+## Rollback
+
+1. Ensure no deployment run is active or pending; coordinate with teammates to
+   avoid new main pushes. If a run failed/timed out, wait until AWS reports Ready.
+2. Copy the previous version label from the failed run summary. Confirm its
+   bundle/version still exists. Use an authorized AWS session (never put keys
+   into files or commits).
+3. Deploy that existing version; no schema or configuration rollback is involved:
+
+```bash
+aws elasticbeanstalk update-environment --region us-east-1 \
+  --environment-name intex-production --version-label PREVIOUS_VERSION_LABEL
+aws elasticbeanstalk wait environment-updated --region us-east-1 \
+  --environment-names intex-production
+aws elasticbeanstalk describe-environments --region us-east-1 \
+  --environment-names intex-production \
+  --query 'Environments[].{Version:VersionLabel,Status:Status,Health:Health,HealthStatus:HealthStatus}'
+curl --fail --proto '=https' https://srca.4-04.is404.net/health
+```
+
+Confirm the prior version, Ready/Green/Ok health and HTTP 200/body `ok` before
+declaring recovery. Revert the problematic commit through the team's normal
+review process before resuming deployment, so the next push does not reintroduce
+it. This procedure never resets the database or changes environment variables.

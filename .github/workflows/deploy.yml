@@ -1,0 +1,104 @@
+name: Deploy INTEX production
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: intex-production-deployment
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_REGION: us-east-1
+      AWS_PAGER: ''
+      EB_APPLICATION: intex-f26-4-04
+      EB_ENVIRONMENT: intex-production
+      DEPLOY_BUCKET: elasticbeanstalk-us-east-1-487902442203
+      HEALTH_URL: https://srca.4-04.is404.net/health
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            srca-admin/package-lock.json
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Run all automated tests
+        run: npm test
+      - name: Package and verify runtime bundle
+        shell: pwsh
+        run: ./scripts/package-deployment.ps1
+      - name: Assume deployment role using OIDC
+        uses: aws-actions/configure-aws-credentials@ff717079ee2060e4bcee96c4779b553acc87447c # v4
+        with:
+          role-to-assume: arn:aws:iam::487902442203:role/intex-github-deploy-policy
+          role-session-name: github-intex-${{ github.run_id }}-${{ github.run_attempt }}
+          aws-region: us-east-1
+          allowed-account-ids: '487902442203'
+          role-duration-seconds: 3600
+      - name: Check existing environment and record rollback version
+        run: |
+          set -euo pipefail
+          aws elasticbeanstalk describe-environments --application-name "$EB_APPLICATION" --environment-names "$EB_ENVIRONMENT" > /tmp/eb-before.json
+          jq -e '.Environments | length == 1' /tmp/eb-before.json
+          jq -e '.Environments[0].Status == "Ready"' /tmp/eb-before.json
+          previous=$(jq -r '.Environments[0].VersionLabel' /tmp/eb-before.json)
+          label="gh-${GITHUB_SHA:0:12}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          echo "VERSION_LABEL=$label" >> "$GITHUB_ENV"
+          echo "S3_KEY=github-deployments/$label.zip" >> "$GITHUB_ENV"
+          echo "### Deployment" >> "$GITHUB_STEP_SUMMARY"
+          echo "Previous version (rollback): \`$previous\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "Requested version: \`$label\`" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload and deploy application version
+        run: |
+          set -euo pipefail
+          aws s3 cp dist/intex-deployment.zip "s3://$DEPLOY_BUCKET/$S3_KEY" --only-show-errors
+          aws elasticbeanstalk create-application-version --application-name "$EB_APPLICATION" --version-label "$VERSION_LABEL" --description "GitHub $GITHUB_SHA run $GITHUB_RUN_ID attempt $GITHUB_RUN_ATTEMPT" --source-bundle "S3Bucket=$DEPLOY_BUCKET,S3Key=$S3_KEY"
+          aws elasticbeanstalk update-environment --environment-name "$EB_ENVIRONMENT" --version-label "$VERSION_LABEL"
+      - name: Wait and verify deployed version and environment health
+        run: |
+          set -euo pipefail
+          aws elasticbeanstalk wait environment-updated --environment-names "$EB_ENVIRONMENT"
+          for attempt in $(seq 1 40); do
+            state=$(aws elasticbeanstalk describe-environments --application-name "$EB_APPLICATION" --environment-names "$EB_ENVIRONMENT")
+            echo "$state" | jq '.Environments[] | {Status, VersionLabel, Health, HealthStatus}'
+            if echo "$state" | jq -e --arg version "$VERSION_LABEL" '.Environments | length == 1 and (.[0] | .Status == "Ready" and .VersionLabel == $version and .Health == "Green" and (.HealthStatus == null or .HealthStatus == "Ok"))' > /dev/null; then
+              exit 0
+            fi
+            sleep 15
+          done
+          echo 'Deployment failed to reach the requested version and healthy state.' >&2
+          exit 1
+      - name: Verify public HTTPS health endpoint
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 12); do
+            if code=$(curl --proto '=https' --silent --show-error --connect-timeout 10 --max-time 20 --output /tmp/health-body --write-out '%{http_code}' "$HEALTH_URL") && [ "$code" = '200' ] && [ "$(cat /tmp/health-body)" = 'ok' ]; then
+              echo 'Verified deployed version, environment health and HTTPS /health.' >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo 'HTTPS /health did not return 200 with body ok.' >&2
+          exit 1
+      - name: Report deployment events on failure
+        if: failure()
+        run: |
+          aws elasticbeanstalk describe-events --environment-name "$EB_ENVIRONMENT" --max-records 20 --query 'Events[].{Time:EventDate,Severity:Severity,Message:Message}' || true

@@ -4,6 +4,10 @@ Project repository for Solomon Rise & Care Association.
 
 ## Unified application
 
+Automatic production deployment and rollback: [deployment guide](docs/deployment.md).
+Pushes to main run tests, package the apps, and deploy to the existing Beanstalk
+environment using GitHub OIDC. Manual dispatch is permitted from main only.
+
 From the repository root, run `npm install`, then `npm start` (PowerShell may
 require `npm.cmd`). Open http://localhost:3001: public pages at `/`, staff at
 `/admin`, and the offline field app at `/app/`. `PORT` overrides 3001.
