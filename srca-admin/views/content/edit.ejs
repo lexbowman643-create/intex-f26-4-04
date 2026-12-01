@@ -3,7 +3,7 @@
 <p><a href="/admin/content">← Site content</a></p>
 <div class="heading-row"><h1><%= v.title || item.slug %></h1><span class="badge"><%= types[item.item_type] %></span></div>
 <% if (flash) { %><p class="alert alert--<%= flash.type %>" role="<%= flash.type === 'error' ? 'alert' : 'status' %>"><%= flash.message %></p><% } %>
-<p class="small muted">Web address: <% if (item.item_type === 'story') { %><% if (item.live && !item.withdrawn_at && item.consent_person && item.consent_given_at) { %><a href="/post/<%= item.slug %>">View live story</a><% } else { %><code>/post/<%= item.slug %></code><% } %><% } else { %><code>/<%= item.slug %></code><% } %><%= item.pillar_name ? ` · ${item.pillar_name}` : '' %><%= item.business_name ? ` · ${item.business_name}` : '' %> ·
+<p class="small muted">Web address: <% if (item.item_type === 'story') { %><% if (item.live && item.canShowStory) { %><a href="/post/<%= item.slug %>">View live story</a><% } else { %><code>/post/<%= item.slug %></code><% } %><% } else if (item.section) { %><a href="<%= item.section.photo ? '/about' : '/' %>">View public page</a><% } else { %><code>/<%= item.slug %></code><% } %><%= item.pillar_name ? ` · ${item.pillar_name}` : '' %><%= item.business_name ? ` · ${item.business_name}` : '' %> ·
   <% if (item.withdrawn_at) { %><span class="badge badge--warn">Consent withdrawn <%= when(item.withdrawn_at) %> by <%= item.withdrawn_by_name %></span>
   <% } else if (item.live) { %><span class="badge badge--ok">Live: version from <%= when(item.live.created_at) %></span><% } else { %><span class="badge">Not on the public site</span><% } %></p>
 
@@ -12,16 +12,16 @@
   <input type="hidden" name="_csrf" value="<%= csrfToken %>">
   <h2 class="h3" style="margin-top: 0">Edit</h2>
   <label>Title <input name="title" value="<%= v.title || '' %>" required maxlength="160"></label>
-  <label>Summary <textarea name="summary" rows="2" maxlength="400"><%= v.summary || '' %></textarea></label>
-  <% if (item.item_type === 'story') { %>
-  <label>Story photo <span class="hint">JPEG, PNG, or WebP, up to 2 MB. Use a photo approved for public sharing.</span>
+  <label><%= item.section?.photo ? 'Founder name' : 'Summary' %> <textarea name="summary" rows="2" maxlength="400"><%= v.summary || '' %></textarea></label>
+  <% if (item.item_type === 'story' || item.section?.photo) { %>
+  <label><%= item.section?.photo ? 'Founder photo' : 'Story photo' %> <span class="hint">JPEG, PNG, or WebP, up to 2 MB. Use a photo approved for public sharing.</span>
     <input type="file" name="storyPhoto" accept="image/jpeg,image/png,image/webp">
   </label>
-  <p class="small muted"><%= v.story_photo_type ? "Leave blank to keep the current draft photo." : "Stories without a photo use the default News image." %></p><% } %>
-  <label>Text <textarea name="body" rows="16" required><%= v.body || '' %></textarea></label>
+  <p class="small muted"><%= v.story_photo_type ? "Leave blank to keep the current draft photo." : item.section?.photo || item.originalStory ? "Leave blank to keep the existing site image." : "Stories without a photo use the default News image." %></p><% } %>
+  <label><%= item.section?.photo ? 'Founder bio' : 'Text' %> <textarea name="body" rows="16" required><%= v.body || '' %></textarea></label>
   <div class="actions-row">
     <button class="button" type="submit">Save draft</button>
-    <% if (canPublish && !(item.item_type === 'story' && (!item.consent_person || !item.consent_given_at || item.withdrawn_at))) { %><button class="button button--quiet" type="submit" name="publishNow" value="1">Save and publish</button><% } %>
+    <% if (canPublish && !(item.item_type === 'story' && !item.canShowStory)) { %><button class="button button--quiet" type="submit" name="publishNow" value="1">Save and publish</button><% } %>
   </div>
 </form>
 
@@ -40,7 +40,7 @@
       </li>
       <% }) %>
     </ul>
-    <% if (canPublish && item.live) { %>
+    <% if (canPublish && item.live && !item.section) { %>
     <form method="post" action="/admin/content/<%= item.item_id %>/unpublish" data-confirm="Take this off the public site?" style="margin-top: 1rem"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="link small danger" type="submit">Take off the public site</button></form>
     <% } %>
   </section>
@@ -48,7 +48,7 @@
   <% if (item.item_type === 'story') { %>
   <section class="card" id="consent" aria-labelledby="consent-h">
     <h2 id="consent-h" class="h3">Consent</h2>
-    <% if (item.consent_person) { %><p class="small"><strong><%= item.consent_person %></strong> agreed on <%= item.consent_given_at ? new Date(item.consent_given_at).toLocaleDateString('en-US', { dateStyle: 'medium' }) : '—' %><%= item.consent_guardian ? ` (child; guardian ${item.consent_guardian})` : '' %>.</p><% } else { %><p class="small alert alert--error">No consent recorded: this story can’t be published.</p><% } %>
+    <% if (item.consent_person) { %><p class="small"><strong><%= item.consent_person %></strong> agreed on <%= item.consent_given_at ? new Date(item.consent_given_at).toLocaleDateString('en-US', { dateStyle: 'medium' }) : '—' %><%= item.consent_guardian ? ` (child; guardian ${item.consent_guardian})` : '' %>.</p><% } else if (item.originalStory) { %><p class="small">Imported SRCA program update. Keep personal stories with individual consent in separate story records.</p><% } else { %><p class="small alert alert--error">No consent recorded: this story can’t be published.</p><% } %>
     <% if (canConsent) { %>
     <form method="post" action="/admin/content/<%= item.item_id %>/consent" class="form">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">

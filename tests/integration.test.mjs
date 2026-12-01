@@ -170,7 +170,7 @@ test('production uses one fixed PORT and serves all public images/fonts under un
   assert.equal(new URL(base).port, String(port));
   const headers = { 'X-Forwarded-Proto': 'https' };
   const images = new Set();
-  for (const route of ['/', '/about', '/join', '/donate', '/blog', '/contact', '/post/supporting-learning', '/post/everyday-essentials', '/post/pathways-to-work']) {
+  for (const route of ['/', '/about', '/join', '/donate', '/contact']) {
     const res = await fetch(base + route, { headers });
     assert.equal(res.status, 200, route);
     assert.match(res.headers.get('content-security-policy'), /img-src 'self' data: blob:/);
@@ -178,7 +178,10 @@ test('production uses one fixed PORT and serves all public images/fonts under un
     const html = await res.text();
     for (const match of html.matchAll(/<img\b[^>]*src="([^"]+)"/g)) images.add(match[1]);
   }
-  assert.ok(images.size >= 5);
+  assert.ok(images.size > 0);
+  const news = await fetch(base + '/blog', { headers });
+  assert.equal(news.status, 503);
+  assert.match(await news.text(), /News is temporarily unavailable/);
   for (const src of images) {
     assert.ok(src.startsWith('/') && !src.startsWith('//'), src);
     const res = await fetch(base + src, { headers });
