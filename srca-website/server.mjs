@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
 import { programs, articles, impact } from './content.mjs';
 
 const navigation = [['/', 'Home'], ['/about', 'About'], ['/join', 'Get involved'], ['/donate', 'Donate'], ['/blog', 'News'], ['/contact', 'Contact']];
@@ -11,6 +12,13 @@ const assets = new Map([
   ['/srca-mark.svg', ['srca-mark.svg', 'image/svg+xml; charset=utf-8']],
   ['/srca-emblem.png', ['srca-emblem.png', 'image/png']],
   ['/srca-full-logo.png', ['srca-full-logo.png', 'image/png']],
+  ['/schoolhouse.jpg', ['schoolhouse.jpg', 'image/jpeg']],
+  ['/village-water.jpg', ['village-water.jpg', 'image/jpeg']],
+  ['/agriculture.jpg', ['agriculture.jpg', 'image/jpeg']],
+  ['/asset-credits.txt', ['asset-credits.txt', 'text/plain; charset=utf-8']],
+  ['/fonts/DM-Sans-OFL.txt', ['fonts/DM-Sans-OFL.txt', 'text/plain; charset=utf-8']],
+  ['/fonts/DM-Serif-Display-OFL.txt', ['fonts/DM-Serif-Display-OFL.txt', 'text/plain; charset=utf-8']],
+  ...['dm-sans-400', 'dm-sans-500', 'dm-sans-600', 'dm-sans-700', 'dm-serif-display-400'].map(name => [`/fonts/${name}.ttf`, [`fonts/${name}.ttf`, 'font/ttf']]),
 ]);
 
 const escape = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -28,7 +36,7 @@ function layout(title, path, body) {
   <a class="skip" href="#main">Skip to content</a>
   <header class="header"><div class="wrap header-inner"><a class="brand" href="/"><img class="brand-mark" src="/srca-emblem.png" alt=""><span>Solomon Rise <br>&amp; Care Association</span></a><button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav" hidden>Menu</button><nav id="site-nav" aria-label="Main navigation">${nav}</nav></div></header>
   <main id="main" tabindex="-1">${body}</main>
-  <footer class="footer"><div class="wrap footer-inner"><div><a class="brand" href="/"><img class="brand-mark" src="/srca-emblem.png" alt=""><span>Solomon Rise <br>&amp; Care Association</span></a><p>Solomon Islands</p></div><nav aria-label="Footer"><a href="/donate">Donate</a><a href="/contact">Contact</a><a href="/privacy-policy">Privacy</a><a href="/terms-and-conditions">Terms</a></nav></div></footer>
+  <footer class="footer"><div class="wrap footer-inner"><div><a class="brand" href="/"><img class="brand-mark" src="/srca-emblem.png" alt=""><span>Solomon Rise <br>&amp; Care Association</span></a><p>Solomon Islands</p></div><nav aria-label="Footer"><a href="/donate">Donate</a><a href="/contact">Contact</a><a href="/privacy-policy">Privacy</a><a href="/terms-and-conditions">Terms</a><a href="/asset-credits.txt">Image credits</a></nav></div></footer>
   </body></html>`;
 }
 
@@ -43,9 +51,9 @@ function form(kind) {
 }
 function home() {
   const impactRows = [
-    { image: 'https://commons.wikimedia.org/wiki/Special:FilePath/Solomon_Schoolhouse.jpg?width=1400', alt: 'Students and community members outside a school in the Solomon Islands', label: 'Education', stats: [impact[0]] },
-    { image: 'https://commons.wikimedia.org/wiki/Special:FilePath/Jake_Ward_collects_water_in_a_bucket_from_a_village_tap._(10705623996).jpg?width=1400', alt: 'A community water point in the Solomon Islands', label: 'Basic human needs', stats: [impact[1]] },
-    { image: 'https://commons.wikimedia.org/wiki/Special:FilePath/Teacher_Thelma_Awasi_teaches_the_students_skills_in_agriculture_including_organic_farming_and_keeping_chickens._(10728453234).jpg?width=1400', alt: 'Local students learning practical agriculture skills in the Solomon Islands', label: 'Local opportunity', stats: [impact[5]] },
+    { image: '/schoolhouse.jpg', alt: 'Students and community members outside a school in the Solomon Islands', label: 'Education', stats: [impact[0]] },
+    { image: '/village-water.jpg', alt: 'A community water point in the Solomon Islands', label: 'Basic human needs', stats: [impact[1]] },
+    { image: '/agriculture.jpg', alt: 'Local students learning practical agriculture skills in the Solomon Islands', label: 'Local opportunity', stats: [impact[5]] },
   ];
   const figures = impactRows.map((row, index) => `<article class="impact-row${index % 2 ? ' impact-row--reverse' : ''}"><div class="impact-photo"><img src="${row.image}" alt="${escape(row.alt)}" loading="lazy"></div><div class="impact-copy"><p class="eyebrow">${escape(row.label)}</p><div class="impact-stats">${row.stats.map(stat => `<div class="impact-stat"><strong>${escape(stat.value)}</strong><span>${escape(stat.label)}</span></div>`).join('')}</div></div></article>`).join('');
   return `<section class="hero"><div class="hero-copy"><p class="eyebrow">Solomon Islands</p><h1>Opportunity starts close to home.</h1><p>Supporting education, everyday essentials and pathways to work in the Solomon Islands.</p><div class="actions">${link('/join', 'Get involved')}</div></div></section>
@@ -69,8 +77,9 @@ for (const article of articles) {
   pages.set(`/post/${article.slug}`, [article.title, () => `${intro(article.category, article.title, article.summary)}<article class="wrap reading article"><div class="story-art ${article.tone}"><img src="${article.image}" alt="${escape(article.imageAlt)}"></div>${article.paragraphs.map(p => `<p>${escape(p)}</p>`).join('')}<a href="/blog">← All news</a></article><section class="wrap section"><h2>Related updates</h2><div class="grid two">${storyCards(articles.filter(entry => entry !== article))}</div></section>`]);
 }
 
-const server = createServer(async (request, response) => {
+export async function publicWebsite(request, response, next) {
   const path = new URL(request.url, 'http://localhost').pathname.replace(/\/$/, '') || '/';
+  if (next && /^\/(admin|admin-assets|app|api|login|logout|account|dev-login|health)(\/|$)/.test(path)) return next();
   const send = (status, type, body) => {
     response.writeHead(status, { 'Content-Type': type, 'X-Content-Type-Options': 'nosniff' });
     response.end(request.method === 'HEAD' ? undefined : body);
@@ -90,7 +99,11 @@ const server = createServer(async (request, response) => {
   const page = pages.get(path);
   if (page) return send(200, 'text/html; charset=utf-8', layout(page[0], path, page[1]()));
   return send(404, 'text/html; charset=utf-8', layout('Page not found', path, `${intro('404', 'Page not found.')}<div class="wrap section">${link('/', 'Back to home')}</div>`));
-});
+}
 
-const port = Number(process.env.PORT ?? 3000);
-server.listen(port, () => console.log(`SRCA preview: http://localhost:${server.address().port}`));
+// Importing this renderer must never bind Express's production PORT.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const server = createServer(publicWebsite);
+  const port = Number(process.env.PORT ?? 3000);
+  server.listen(port, () => console.log(`SRCA preview: http://localhost:${server.address().port}`));
+}

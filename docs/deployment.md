@@ -1,5 +1,12 @@
 # Production deployments
 
+Pull requests targeting main run the read-only `Validate pull request / validate`
+check: Node.js 24 tests plus runtime ZIP validation, with no OIDC token or AWS
+access. Configure this check as required in branch protection to prevent merging
+failures; merely adding a workflow does not enforce branch protection. The tests
+cover fixed-port startup, public News/donation routes, local image/font delivery
+under production CSP, MFA enrollment and the field app cache/sync routes.
+
 `.github/workflows/deploy.yml` deploys pushes to `main`. To redeploy manually,
 open GitHub Actions > Deploy INTEX production > Run workflow and choose **main**.
 Other branches are skipped. Only one run in the production concurrency group

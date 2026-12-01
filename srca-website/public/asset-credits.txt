@@ -1,0 +1,25 @@
+Locally hosted copies of the images selected for the SRCA website.
+Downloaded from Wikimedia Commons on 2026-11-30 at requested width 1600.
+Images are unchanged apart from Wikimedia's thumbnail resizing; page layouts
+may visually crop images using CSS. These illustrative images do not establish
+that the pictured activities are SRCA projects.
+
+schoolhouse.jpg: Solomon Schoolhouse, Alex DeCiccio, CC BY-SA 4.0.
+Source: https://commons.wikimedia.org/wiki/File:Solomon_Schoolhouse.jpg
+License: https://creativecommons.org/licenses/by-sa/4.0/
+
+village-water.jpg: Jake Ward collects water in a bucket from a village tap.
+Irene Scott/AusAID, CC BY 2.0.
+Source: https://commons.wikimedia.org/wiki/File:Jake_Ward_collects_water_in_a_bucket_from_a_village_tap._(10705623996).jpg
+License: https://creativecommons.org/licenses/by/2.0/
+
+agriculture.jpg: Teacher Thelma Awasi teaches the students skills in agriculture
+including organic farming and keeping chickens.
+Department of Foreign Affairs and Trade, CC BY 2.0.
+Source: https://commons.wikimedia.org/wiki/File:Teacher_Thelma_Awasi_teaches_the_students_skills_in_agriculture_including_organic_farming_and_keeping_chickens._(10728453234).jpg
+License: https://creativecommons.org/licenses/by/2.0/
+
+DM Sans (400/500/600/700) and DM Serif Display (400) downloaded from Google Fonts:
+https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=DM+Serif+Display&display=swap
+Fonts are unmodified. SIL Open Font License texts and copyright notices are
+included in fonts/DM-Sans-OFL.txt and fonts/DM-Serif-Display-OFL.txt.

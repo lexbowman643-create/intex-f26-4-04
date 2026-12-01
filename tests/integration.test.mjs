@@ -6,6 +6,9 @@ import { rootCertificates } from 'node:tls';
 import { mkdtempSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { createServer } from 'node:net';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
 
 test('database setup applies owner grants before schema and stops on grant failure', () => {
   for (const failDefaults of [false, true]) {
@@ -75,14 +78,26 @@ async function start(t, extra = {}, entry = 'srca-admin/server.js') {
 }
 test('public pages, assets, reserved routes and standalone preview', async t => {
   const base = await start(t);
-  for (const route of ['/', '/about', '/join', '/blog', '/contact', '/privacy-policy', '/terms-and-conditions', '/site.css', '/site.js', '/coast.png', '/app/', '/app/sw.js', '/app/sync.js', '/app/manifest.webmanifest', '/admin-assets/admin.css']) {
+  for (const route of ['/', '/about', '/join', '/donate', '/blog', '/contact', '/privacy-policy', '/terms-and-conditions', '/site.css', '/site.js', '/coast.png', '/corey-lindley.jpg', '/srca-emblem.png', '/srca-full-logo.png', '/srca-mark.svg', '/app/', '/app/sw.js', '/app/sync.js', '/app/manifest.webmanifest', '/admin-assets/admin.css']) {
     const res = await fetch(base + route);
     assert.equal(res.status, 200, route);
     assert.equal(res.headers.get('set-cookie'), null, route);
   }
   const home = await (await fetch(base)).text();
-  const article = home.match(/href="(\/post\/[^\"]+)"/)[1];
-  assert.equal((await fetch(base + article)).status, 200);
+  const sw = await (await fetch(base + '/app/sw.js')).text();
+  const cachedPaths = sw.match(/const FILES = \[([^\]]+)\]/)[1].match(/'([^']+)'/g).map(value => value.slice(1, -1));
+  for (const route of cachedPaths) assert.equal((await fetch(base + route)).status, 200, `Offline cache asset ${route}`);
+  const manifest = await (await fetch(base + '/app/manifest.webmanifest')).json();
+  assert.equal(manifest.scope, '/app/');
+  assert.equal(manifest.start_url, '/app/');
+  const blog = await (await fetch(base + '/blog')).text();
+  const articles = [...new Set([...blog.matchAll(/href="(\/post\/[^\"]+)"/g)].map(match => match[1]))];
+  assert.equal(articles.length, 3, 'All three existing stories remain linked from News');
+  for (const article of articles) assert.equal((await fetch(base + article)).status, 200, article);
+  const donation = await (await fetch(base + '/donate')).text();
+  assert.match(donation, /data-donation-preview/);
+  assert.match(donation, /name="customAmount"/);
+  assert.match(donation, /will not charge you/);
   assert.equal((await fetch(base + '/missing')).status, 404);
   assert.equal((await fetch(base + '/contact', { method: 'POST' })).status, 405);
   assert.equal((await fetch(base + '/admin', { redirect: 'manual' })).status, 302);
@@ -125,7 +140,7 @@ test('staff session, CSRF, admin pages and field entry sync', async t => {
   assert.equal(mine.entries[0].clientId, entry.clientId);
   assert.equal((await request(`/api/app/photos/${randomUUID()}`)).status, 404);
 });
-test('normal password login reaches MFA setup', async t => {
+test('normal password login completes MFA enrollment and reaches admin', async t => {
   const base = await start(t);
   const login = await fetch(base + '/login');
   const cookie = login.headers.get('set-cookie').split(';')[0];
@@ -135,7 +150,51 @@ test('normal password login reaches MFA setup', async t => {
   assert.equal(res.headers.get('location'), '/login/mfa-setup');
   const setup = await fetch(base + '/login/mfa-setup', { headers: { Cookie: res.headers.get('set-cookie').split(';')[0] } });
   assert.equal(setup.status, 200);
-  assert.match(await setup.text(), /data:image\/png;base64/);
+  const setupHtml = await setup.text();
+  assert.match(setupHtml, /data:image\/png;base64/);
+  const secret = setupHtml.match(/<code class="key">([^<]+)<\/code>/)[1].replace(/\s/g, '');
+  const csrf = setupHtml.match(/name="_csrf" value="([^"]+)"/)[1];
+  const { codeAt, STEP_SECONDS } = require('../srca-admin/lib/totp');
+  const verified = await fetch(base + '/login/mfa-setup', { method: 'POST', redirect: 'manual', headers: { Cookie: setup.headers.get('set-cookie').split(';')[0], 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ _csrf: csrf, code: codeAt(secret, Math.floor(Date.now() / 1000 / STEP_SECONDS)) }) });
+  assert.equal(verified.status, 302);
+  assert.equal(verified.headers.get('location'), '/admin');
+  assert.equal((await fetch(base + '/admin', { headers: { Cookie: verified.headers.get('set-cookie').split(';')[0] } })).status, 200);
+});
+test('production uses one fixed PORT and serves all public images/fonts under unchanged CSP', async t => {
+  const probe = createServer();
+  await new Promise(resolve => probe.listen(0, '127.0.0.1', resolve));
+  const port = probe.address().port;
+  await new Promise(resolve => probe.close(resolve));
+  const base = await start(t, { ...production, PORT: String(port) });
+  assert.equal(new URL(base).port, String(port));
+  const headers = { 'X-Forwarded-Proto': 'https' };
+  const images = new Set();
+  for (const route of ['/', '/about', '/join', '/donate', '/blog', '/contact', '/post/supporting-learning', '/post/everyday-essentials', '/post/pathways-to-work']) {
+    const res = await fetch(base + route, { headers });
+    assert.equal(res.status, 200, route);
+    assert.match(res.headers.get('content-security-policy'), /img-src 'self' data: blob:/);
+    assert.match(res.headers.get('content-security-policy'), /style-src 'self'/);
+    const html = await res.text();
+    for (const match of html.matchAll(/<img\b[^>]*src="([^"]+)"/g)) images.add(match[1]);
+  }
+  assert.ok(images.size >= 5);
+  for (const src of images) {
+    assert.ok(src.startsWith('/') && !src.startsWith('//'), src);
+    const res = await fetch(base + src, { headers });
+    assert.equal(res.status, 200, src);
+    assert.match(res.headers.get('content-type'), /^image\//);
+    assert.ok((await res.arrayBuffer()).byteLength > 100);
+  }
+  const css = await (await fetch(base + '/site.css', { headers })).text();
+  assert.doesNotMatch(css, /@import|https?:\/\//);
+  const fonts = [...css.matchAll(/url\((\/fonts\/[^)]+)\)/g)].map(match => match[1]);
+  assert.equal(fonts.length, 5);
+  for (const font of fonts) {
+    const res = await fetch(base + font, { headers });
+    assert.equal(res.status, 200, font);
+    assert.match(res.headers.get('content-type'), /^font\/ttf/);
+  }
+  assert.equal(await (await fetch(base + '/health')).text(), 'ok');
 });
 test('production liveness and public pages survive unavailable database', async t => {
   const base = await start(t, production);
