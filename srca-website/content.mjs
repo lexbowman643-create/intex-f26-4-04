@@ -19,3 +19,8 @@ export const impact = [
   { value: '65', label: 'widows and single mothers receiving food support', period: 'November 2026' },
   { value: '600+', label: 'microloans provided to start small businesses', period: 'November 2026' },
 ];
+
+export const managedSections = [
+  { slug: 'home-hero', title: 'Opportunity starts close to home.', summary: null, body: 'Supporting education, everyday essentials and pathways to work in the Solomon Islands.' },
+  { slug: 'about-founder', title: 'Meet Corey Lindley.', summary: 'Corey Lindley', body: 'Corey brings more than 30 years of experience in direct selling, including senior leadership roles at Nu Skin Enterprises and doTERRA International. Earlier in his career, he worked at Deloitte. He holds a bachelor’s degree in accounting and a master’s degree in business administration.\n\nCorey and his wife helped establish SRCA while serving a mission in the Solomon Islands, building the association around needs they saw in local communities.', photo: true },
+];

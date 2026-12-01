@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
-import { programs, articles, impact } from './content.mjs';
+import { programs, articles, impact, managedSections } from './content.mjs';
 
 const navigation = [['/', 'Home'], ['/about', 'About'], ['/join', 'Get involved'], ['/donate', 'Donate'], ['/blog', 'News'], ['/contact', 'Contact']];
 const assets = new Map([
@@ -53,14 +53,14 @@ function form(kind) {
   const honeypot = `<div class="hp" aria-hidden="true"><label>Leave this field empty <input name="website" tabindex="-1" autocomplete="off"></label></div>`;
   return `<form class="form" data-inquiry-form method="post" action="/api/public/inquiries">${fields}${honeypot}<button class="button" type="submit">Send inquiry <span aria-hidden="true">↗</span></button><p class="form-status" role="status" aria-live="polite"></p></form>`;
 }
-function home() {
+function home(hero = undefined) {
   const impactRows = [
     { image: '/schoolhouse.jpg', alt: 'Students and community members outside a school in the Solomon Islands', label: 'Education', stats: [impact[0]] },
     { image: '/village-water.jpg', alt: 'A community water point in the Solomon Islands', label: 'Basic human needs', stats: [impact[1]] },
     { image: '/agriculture.jpg', alt: 'Local students learning practical agriculture skills in the Solomon Islands', label: 'Local opportunity', stats: [impact[5]] },
   ];
   const figures = impactRows.map((row, index) => `<article class="impact-row${index % 2 ? ' impact-row--reverse' : ''}"><div class="impact-photo"><img src="${row.image}" alt="${escape(row.alt)}" loading="lazy"></div><div class="impact-copy"><p class="eyebrow">${escape(row.label)}</p><div class="impact-stats">${row.stats.map(stat => `<div class="impact-stat"><strong>${escape(stat.value)}</strong><span>${escape(stat.label)}</span></div>`).join('')}</div></div></article>`).join('');
-  return `<section class="hero"><div class="hero-copy"><p class="eyebrow">Solomon Islands</p><h1>Opportunity starts close to home.</h1><p>Supporting education, everyday essentials and pathways to work in the Solomon Islands.</p><div class="actions">${link('/join', 'Get involved')}</div></div></section>
+  return `<section class="hero"><div class="hero-copy"><p class="eyebrow">Solomon Islands</p><h1>${escape((hero || managedSections[0]).title)}</h1><p>${escape((hero || managedSections[0]).body)}</p><div class="actions">${link('/join', 'Get involved')}</div></div></section>
   <section class="impact section"><div class="wrap"><p class="eyebrow">Community impact</p><h2>Real work. Measurable impact.</h2><p class="impact-intro">A closer look at the people and communities behind the numbers.</p><div class="impact-stories">${figures}</div></div></section>
   <section class="map section" aria-label="Impact map"><div class="wrap"><p class="eyebrow">Where our work happens</p><h2>Impact map</h2><p class="map-intro">A closer look at where SRCA supports people across the Solomon Islands — from the capital to rural communities.</p><div class="map-board" data-impact-map><div class="map-board-placeholder" role="status">Loading impact map…</div></div><noscript><p class="map-noscript">The impact map needs JavaScript to display positions. Even so, our reporting covers <strong>600+</strong> microloans and growing businesses across the Solomon Islands.</p></noscript></div></section>
   <section class="wrap section"><div class="split split--feature"><div class="feature-art" aria-hidden="true"></div><div class="split-copy"><p class="eyebrow">Take part</p><h2>Find a way to help</h2><p>Ask about volunteering, partnerships or supporting a program.</p>${link('/join', 'Explore ways to help')}</div></div></section>
@@ -69,7 +69,7 @@ function home() {
 
 const pages = new Map([
   ['/', ['Home', home]],
-  ['/about', ['About', () => `<section class="about-purpose section"><div class="wrap about-story grid two"><div><p class="eyebrow">Our purpose</p><h2>Opportunity with dignity.</h2></div><div><p>Solomon Rise &amp; Care Association (SRCA) is a charitable organization established in 2025 and based in Honiara. Its mission is to uplift families in the Solomon Islands by bridging the gap between need and opportunity, with dignity, faith and self-reliance.</p><p>SRCA was established by Corey Lindley and his wife while they were serving a mission in the Solomon Islands. The association responds to needs identified by local Church leaders and community members.</p></div></div></section><section class="wrap section founder-section"><figure class="founder-portrait"><img src="/corey-lindley.jpg" alt="Portrait of Corey Lindley"><figcaption><strong>Corey Lindley</strong><span>Co-founder</span></figcaption></figure><div class="founder-copy"><p class="eyebrow">The people behind the work</p><h2>Meet Corey Lindley.</h2><p>Corey brings more than 30 years of experience in direct selling, including senior leadership roles at Nu Skin Enterprises and doTERRA International. Earlier in his career, he worked at Deloitte. He holds a bachelor’s degree in accounting and a master’s degree in business administration.</p><p>Corey and his wife helped establish SRCA while serving a mission in the Solomon Islands, building the association around needs they saw in local communities.</p></div></section><section class="about-team-impact section"><div class="wrap"><p class="eyebrow">Local people. Lasting impact.</p><h2>Our team is helping communities move forward.</h2><p class="team-impact-lead">Our local team is at the heart of this work. Together, they help deliver safe water and sanitation, support families facing hardship, and create meaningful local employment.</p><div class="about-stats"><div><strong>450+</strong><span>people served with safe water and sanitation</span></div><div><strong>65</strong><span>widows and single mothers receiving food support</span></div><div><strong>110</strong><span>local employees, all members of the Church</span></div></div></div></section><section class="about-approach section"><div class="wrap about-callout"><p class="eyebrow">Creating pathways to opportunity</p><h2>Build experience. Grow confidence. Create opportunity.</h2><p>SRCA’s approach to job creation starts with practical, paid work. By giving people the chance to gain experience and develop skills, the organization hopes to help them build a stronger foundation before starting a business of their own.</p>${link('/contact', 'Learn about partnering')}</div></section>`]],
+  ['/about', ['About', (founder = managedSections[1]) => `<section class="about-purpose section"><div class="wrap about-story grid two"><div><p class="eyebrow">Our purpose</p><h2>Opportunity with dignity.</h2></div><div><p>Solomon Rise &amp; Care Association (SRCA) is a charitable organization established in 2025 and based in Honiara. Its mission is to uplift families in the Solomon Islands by bridging the gap between need and opportunity, with dignity, faith and self-reliance.</p><p>SRCA was established by Corey Lindley and his wife while they were serving a mission in the Solomon Islands. The association responds to needs identified by local Church leaders and community members.</p></div></div></section><section class="wrap section founder-section"><figure class="founder-portrait"><img src="${founder.hasPhoto ? `/media/founder/${founder.versionId}` : '/corey-lindley.jpg'}" alt="Portrait of ${escape(founder.summary || managedSections[1].summary)}"><figcaption><strong>${escape(founder.summary || managedSections[1].summary)}</strong><span>Co-founder</span></figcaption></figure><div class="founder-copy"><p class="eyebrow">The people behind the work</p><h2>${escape(founder.title)}</h2>${founder.body.split(/\r?\n\s*\r?\n/).map(paragraph => `<p>${escape(paragraph)}</p>`).join('')}</div></section><section class="about-team-impact section"><div class="wrap"><p class="eyebrow">Local people. Lasting impact.</p><h2>Our team is helping communities move forward.</h2><p class="team-impact-lead">Our local team is at the heart of this work. Together, they help deliver safe water and sanitation, support families facing hardship, and create meaningful local employment.</p><div class="about-stats"><div><strong>450+</strong><span>people served with safe water and sanitation</span></div><div><strong>65</strong><span>widows and single mothers receiving food support</span></div><div><strong>110</strong><span>local employees, all members of the Church</span></div></div></div></section><section class="about-approach section"><div class="wrap about-callout"><p class="eyebrow">Creating pathways to opportunity</p><h2>Build experience. Grow confidence. Create opportunity.</h2><p>SRCA’s approach to job creation starts with practical, paid work. By giving people the chance to gain experience and develop skills, the organization hopes to help them build a stronger foundation before starting a business of their own.</p>${link('/contact', 'Learn about partnering')}</div></section>`]],
   ['/join', ['Get involved', () => `${intro('Get involved', 'There’s more than one way to help.', 'Tell us what you’re interested in and we can talk about where your support could fit.')}<section class="wrap section grid three">${[['Volunteer', 'Ask about ways to contribute your time or skills.', 'Volunteering', 'gold'], ['Give', 'Support education, essential needs and pathways to local work.', 'Donation inquiry', 'sea'], ['Partner', 'Start a conversation about sponsorship or collaboration.', 'Partnership', 'leaf']].map(([title, copy, subject, tone]) => `<article class="program ${tone}"><h2>${title}</h2><p>${copy}</p>${title === 'Give' ? link('/donate', 'Explore giving', true) : link(`/contact?subject=${encodeURIComponent(subject)}`, 'Contact us', true)}</article>`).join('')}</section>`]],
   ['/donate/thanks', ['Thank you', () => `${intro('Thank you', 'Your gift is on its way to the Solomon Islands.', 'A receipt is sent to the email you used to pay. Thank you for standing with families in the Solomon Islands.')}<section class="wrap section"><p>If you used the demo checkout, nothing was charged: online payments aren’t connected yet.</p><p><a class="button" href="/">Back to home</a></p></section>`]],
   ['/donate', ['Donate', () => `${intro('Make a difference', 'Give where it matters.', 'Choose an amount and help support families across the Solomon Islands.')}<section class="wrap section donation-simple"><div class="donation-panel"><p class="eyebrow">Your gift</p><h2>Choose your donation amount</h2><form class="form" data-donation-form method="post" action="/api/public/donations/checkout"><fieldset class="donation-amounts"><legend>Donation amount (USD)</legend><div class="amount-options"><label><input type="radio" name="amount" value="25" checked><span>$25</span></label><label><input type="radio" name="amount" value="50"><span>$50</span></label><label><input type="radio" name="amount" value="100"><span>$100</span></label><label><input type="radio" name="amount" value="250"><span>$250</span></label></div></fieldset><label>Or enter another amount <div class="custom-amount"><span>$</span><input type="number" name="customAmount" min="1" step="1" inputmode="numeric" placeholder="Other amount" aria-label="Custom donation amount"></div></label><fieldset class="donation-frequency"><legend>How often</legend><div class="amount-options"><label><input type="radio" name="frequency" value="one_time" checked><span>One time</span></label><label><input type="radio" name="frequency" value="monthly"><span>Monthly</span></label></div></fieldset><label>Where your gift goes <select name="designation"><option value="where_needed">Where it’s needed most</option><option value="education">Education</option><option value="basic_needs">Clean water and shelter</option><option value="job_creation">Job creation</option></select></label><label>Phone number <input type="tel" name="phone" autocomplete="tel" placeholder="Your phone number"></label><button class="button donate-button" type="submit">Donate <span aria-hidden="true">↗</span></button><p class="form-note">You’ll finish on a secure payment page. SRCA never sees your card details.</p><p class="form-status" role="status" aria-live="polite"></p></form></div></section>`]],
@@ -86,13 +86,14 @@ for (const article of articles) {
 export const isReservedNewsSlug = slug => pages.has(`/post/${slug}`);
 
 function newsCard(story) {
+  const original = articles.find(article => article.slug === story.slug);
   return {
     ...story,
     summary: story.summary || story.excerpt || '',
-    category: 'SRCA story',
-    tone: 'sea',
-    image: story.hasPhoto ? `/post/${story.slug}/photo/${story.versionId}` : '/coast.png',
-    imageAlt: '',
+    category: original?.category || 'SRCA story',
+    tone: original?.tone || 'sea',
+    image: story.hasPhoto ? `/post/${story.slug}/photo/${story.versionId}` : (original?.image || '/coast.png'),
+    imageAlt: story.hasPhoto ? '' : (original?.imageAlt || ''),
   };
 }
 
@@ -119,12 +120,13 @@ export async function publicWebsite(request, response, next, news) {
     const post = /^\/post\/([a-z0-9]+(?:-[a-z0-9]+)*)(?:\/photo\/(\d+))?$/.exec(path);
     try {
       if (path === '/blog') {
-        const stories = (await news.listNewsStories()).filter(story => !pages.has(`/post/${story.slug}`));
+        const stories = await news.listNewsStories();
         response.setHeader('Cache-Control', 'no-store');
-        const body = `${intro('News', 'Stories and program notes.')}<section class="wrap section" aria-label="Latest news"><div class="grid three">${storyCards([...stories.map(newsCard), ...articles])}</div></section>`;
+        const body = `${intro('News', 'Stories and program notes.')}<section class="wrap section" aria-label="Latest news"><div class="grid three">${storyCards(stories.map(newsCard))}</div></section>`;
         return send(200, 'text/html; charset=utf-8', layout('News', path, body));
       }
-      if (post && !pages.has(`/post/${post[1]}`)) {
+      if (post) {
+        await news.ensureInitialContent();
         response.setHeader('Cache-Control', 'no-store');
         if (post[2]) {
           const photo = await news.getNewsPhoto(post[1], post[2]);
@@ -134,7 +136,7 @@ export async function publicWebsite(request, response, next, news) {
           if (story) {
             const card = newsCard(story);
             const paragraphs = story.body.split(/\r?\n\s*\r?\n/).map(paragraph => `<p>${escape(paragraph)}</p>`).join('');
-            const body = `${intro('SRCA story', escape(story.title), story.summary ? escape(story.summary) : '')}<article class="wrap reading article"><div class="story-art sea"><img src="${card.image}" alt=""></div>${paragraphs}<a href="/blog">← All news</a></article>`;
+            const body = `${intro(escape(card.category), escape(story.title), story.summary ? escape(story.summary) : '')}<article class="wrap reading article"><div class="story-art ${card.tone}"><img src="${card.image}" alt="${escape(card.imageAlt)}"></div>${paragraphs}<a href="/blog">← All news</a></article>`;
             return send(200, 'text/html; charset=utf-8', layout(story.title, path, body));
           }
         }
@@ -143,10 +145,24 @@ export async function publicWebsite(request, response, next, news) {
       if (path !== '/blog') throw err;
       console.error('[news]', err.code || err.message);
       response.setHeader('Cache-Control', 'no-store');
+      return send(503, 'text/html; charset=utf-8', layout('News', path, intro('News', 'News is temporarily unavailable.')));
     }
   }
-  const page = pages.get(path);
-  if (page) return send(200, 'text/html; charset=utf-8', layout(page[0], path, page[1]()));
+  const page = news && path.startsWith('/post/') ? undefined : pages.get(path);
+  if (news && /^\/media\/founder\/\d+$/.test(path)) {
+    response.setHeader('Cache-Control', 'no-store');
+    const photo = await news.getManagedPhoto('about-founder', path.split('/').at(-1));
+    return photo ? send(200, photo.type, photo.data) : send(404, 'text/plain; charset=utf-8', 'Photo unavailable.');
+  }
+  let section;
+  if (news && (path === '/' || path === '/about')) {
+    try {
+      section = await news.getManagedSection(path === '/' ? 'home-hero' : 'about-founder');
+    } catch (err) {
+      console.error('[page content]', err.code || err.message);
+    }
+  }
+  if (page) return send(200, 'text/html; charset=utf-8', layout(page[0], path, page[1](section)));
   return send(404, 'text/html; charset=utf-8', layout('Page not found', path, `${intro('404', 'Page not found.')}<div class="wrap section">${link('/', 'Back to home')}</div>`));
 }
 
