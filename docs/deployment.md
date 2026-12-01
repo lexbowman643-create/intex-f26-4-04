@@ -1,5 +1,13 @@
 # Production deployments
 
+Normal password + MFA authentication is the production default. For explicitly
+authorized temporary testing, `MFA_TEST_MODE=on` skips MFA only after valid
+password verification. Remove it or set it to `off` before judging/client
+handoff; after all instances restart, bypass sessions are invalidated on next
+use. `DEV_LOGIN` never enables passwordless production login. See the
+[admin guide](../srca-admin/README.md#local-demo-sign-in-and-temporary-hosted-testing).
+CI/CD does not set or change either flag.
+
 Pull requests targeting main run the read-only `Validate pull request / validate`
 check: Node.js 24 tests plus runtime ZIP validation, with no OIDC token or AWS
 access. Configure this check as required in branch protection to prevent merging

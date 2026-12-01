@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const users = require('./users');
 const audit = require('./audit');
 const { can, ROLES } = require('./permissions');
+const { mfaTesting } = require('./auth-config');
 
 /**
  * Load the signed-in user on every request.
@@ -16,6 +17,10 @@ const { can, ROLES } = require('./permissions');
 async function loadUser(req, res, next) {
   try {
     req.user = null;
+    // Turning testing off also invalidates sessions created without MFA.
+    if (req.session.mfaBypassed && !mfaTesting) {
+      return req.session.destroy(() => res.redirect('/login'));
+    }
     if (req.session.userId) {
       const user = await users.findById(req.session.userId);
       if (user && user.isActive) req.user = user;

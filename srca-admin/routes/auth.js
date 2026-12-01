@@ -42,12 +42,8 @@ const attemptLimiter = rateLimit({
 // ── Demo sign-in shortcut ───────────────────────────────────────────────────
 // One-click sign-in as a demo account, skipping password and MFA, so the team
 // can test and demo quickly.
-// ON BY DEFAULT, including on the hosted site, until the team turns it off
-// with the environment setting DEV_LOGIN=off (a Beanstalk environment property).
-// While it is on, anyone who finds the site can open it as an admin, and every
-// staff page shows a warning banner. Turn it off before real SRCA data is
-// entered, and before judging (MFA is a client requirement).
-const DEV_LOGIN = process.env.DEV_LOGIN !== 'off';
+// On by default locally; production can never enable passwordless sign-in.
+const { demoLogin: DEV_LOGIN, mfaTesting: MFA_TEST_MODE } = require('../lib/auth-config');
 const DEV_ACCOUNTS = [
   ['admin@srca.test', 'Admin'],
   ['editor@srca.test', 'Editor'],
@@ -84,15 +80,25 @@ function regenerate(req) {
 // expires stay safely on the phone until the person signs in again.
 const APP_SESSION_DAYS = 30;
 
-async function completeSignIn(req, res, user) {
+async function completeSignIn(req, res, user, mfaBypassed = false) {
   // Field staff land in the field app unless they were heading somewhere else.
   const next = req.session.next && req.session.next !== '/admin' ? req.session.next : user.role === 'field' ? '/app/' : '/admin';
   await regenerate(req);
   req.session.userId = user.id;
+  req.session.mfaBypassed = mfaBypassed;
   if (next.startsWith('/app')) req.session.cookie.maxAge = APP_SESSION_DAYS * 24 * 60 * 60 * 1000;
   await users.update(user.id, { lastLoginAt: new Date() });
   await audit.record(req, 'auth.login', { type: 'staff_user', id: user.id });
   res.redirect(safeNext(next));
+}
+
+// Called only AFTER password verification or required password replacement.
+async function continuePasswordSignIn(req, res, user) {
+  if (MFA_TEST_MODE && !user.mustChangePassword) {
+    await audit.record(req, 'auth.mfaTestBypass', { type: 'staff_user', id: user.id });
+    return completeSignIn(req, res, user, true);
+  }
+  return res.redirect(nextStep(user));
 }
 
 // Redirect anyone who isn't mid-sign-in back to the start.
@@ -150,7 +156,7 @@ router.post('/login', attemptLimiter, async (req, res, next) => {
     req.session.pendingSince = Date.now();
     req.session.codeFailures = 0;
     req.session.next = safeNext(req.body.next);
-    res.redirect(nextStep(user));
+    await continuePasswordSignIn(req, res, user);
   } catch (err) {
     next(err);
   }
@@ -172,7 +178,7 @@ router.post('/login/password', requirePending, async (req, res, next) => {
     }
     await users.update(req.pending.id, { passwordHash: await hashPassword(password), mustChangePassword: false });
     await audit.record(req, 'auth.passwordChanged', { type: 'staff_user', id: req.pending.id }, { firstSignIn: true });
-    res.redirect(nextStep({ ...req.pending, mustChangePassword: false }));
+    await continuePasswordSignIn(req, res, { ...req.pending, mustChangePassword: false });
   } catch (err) {
     next(err);
   }

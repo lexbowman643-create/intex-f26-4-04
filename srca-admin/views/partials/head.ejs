@@ -9,6 +9,9 @@
   <script src="/admin-assets/admin.js" defer></script>
 </head>
 <body>
+<% if (typeof mfaTesting !== 'undefined' && mfaTesting) { %>
+<p class="demo-banner" role="note">Temporary testing mode: passwords are required; MFA is skipped. Set <code>MFA_TEST_MODE=off</code> before judging or client handoff.</p>
+<% } %>
 <a class="skip" href="#main">Skip to content</a>
 <% if (typeof demoLogin !== 'undefined' && demoLogin && user) { %>
 <p class="demo-banner" role="note">Demo sign-in is on: anyone can open this site as an admin without a password. Set <code>DEV_LOGIN=off</code> before entering real SRCA data.</p>

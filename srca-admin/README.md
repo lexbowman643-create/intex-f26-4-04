@@ -74,9 +74,26 @@ Defined in `lib/permissions.js`, the single source of truth. The menu and the se
 
 Why there are four roles instead of three: most SRCA staff are field staff, who must record results without being able to publish or see donor data. None of the client's three roles fit them.
 
-## Demo sign-in (ON by default, turn it off before real use)
+## Local demo sign-in and temporary hosted testing
 
-The login page has one-click buttons for the four demo accounts, skipping password and MFA. **They are on everywhere, including the hosted site**, until the environment setting `DEV_LOGIN=off` is added (on Beanstalk: Configuration → Updates, monitoring, and logging → Environment properties). While it's on, anyone who finds the site can sign in as an admin, and every staff page shows a warning banner. Turn it off before real SRCA data is entered and before judging. To remove the demo accounts themselves, deactivate them on the Staff accounts page.
+Calvin's one-click demo buttons and warning banner remain on by default for local
+development. Set `DEV_LOGIN=off` to use the normal local password/MFA flow.
+With `NODE_ENV=production`, passwordless demo login is always disabled, even if
+`DEV_LOGIN=on`. Production also refuses the demo-user seeding command.
+
+For temporary hosted testing only, explicitly set `MFA_TEST_MODE=on` in the
+Beanstalk environment properties. Only the exact value `on` enables it. Users
+must still enter a valid password for an active account, and temporary passwords
+must still be changed. MFA enrollment/challenge is skipped, a warning banner is
+shown, and `auth.mfaTestBypass` is recorded in the audit log. Existing MFA secrets,
+accounts and database records are not reset. Existing roles/permissions apply.
+
+Before judging or client handoff, remove `MFA_TEST_MODE` or set it to `off` and
+allow the environment update to restart all instances. Normal MFA is the default.
+Sessions created with the testing bypass are invalidated on their next request
+once the flag is disabled; users must then sign in with password and MFA. Confirm
+the warning has disappeared and a fresh password login requires MFA. Do not rely
+on `DEV_LOGIN=off` to disable this separate hosted testing mode.
 
 ## Security features
 

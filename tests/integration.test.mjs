@@ -57,7 +57,7 @@ writeFileSync(ca, rootCertificates[0]);
 test.after(() => rmSync(temp, { recursive: true, force: true }));
 function environment(extra = {}) {
   const env = { ...process.env };
-  for (const key of Object.keys(env)) if (/^(PG|RDS_|SESSION_SECRET|DEV_LOGIN|NODE_ENV|NODE_TLS_REJECT_UNAUTHORIZED|PHOTO_BUCKET)/.test(key)) delete env[key];
+  for (const key of Object.keys(env)) if (/^(PG|RDS_|SESSION_SECRET|DEV_LOGIN|MFA_TEST_MODE|NODE_ENV|NODE_TLS_REJECT_UNAUTHORIZED|PHOTO_BUCKET)/.test(key)) delete env[key];
   return { ...env, NODE_ENV: 'test', PORT: '0', ...extra };
 }
 const production = { NODE_ENV: 'production', PGHOST: '127.0.0.1', PGPORT: '1', PGDATABASE: 'intex', PGUSER: 'srca_app', PGSSLROOTCERT: ca, SESSION_SECRET: randomBytes(32).toString('hex') };
@@ -249,4 +249,72 @@ test('deployment CA bundle parses and loads for the intex application connection
   assert.equal(config.user, 'srca_app');
   assert.equal(config.ssl.rejectUnauthorized, true);
   assert.equal(config.ssl.ca, bundle);
+});
+
+test('hosted testing requires a password; production ignores DEV_LOGIN and defaults to MFA', async t => {
+  for (const mode of ['', 'off', 'true', 'on']) {
+    const base = await start(t, { NODE_ENV: 'production', DEV_LOGIN: 'on', MFA_TEST_MODE: mode }, 'tests/fixtures/auth-server.cjs');
+    let cookie = '';
+    async function request(route, body) {
+      const res = await fetch(base + route, { redirect: 'manual', method: body ? 'POST' : 'GET', headers: { Cookie: cookie, ...(body ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}) }, body: body ? new URLSearchParams(body) : undefined });
+      if (res.headers.get('set-cookie')) cookie = res.headers.get('set-cookie').split(';')[0];
+      return res;
+    }
+    const html = await (await request('/login')).text();
+    assert.doesNotMatch(html, /action="\/dev-login"/);
+    const token = html.match(/name="_csrf" value="([^"]+)"/)[1];
+    assert.equal((await request('/dev-login', { _csrf: token, email: 'admin@srca.test' })).status, 404);
+    assert.equal((await request('/login/mfa')).headers.get('location'), '/login');
+    for (const password of ['', 'incorrect-password']) {
+      assert.equal((await request('/login', { _csrf: token, email: 'admin@srca.test', password })).status, 401);
+      assert.equal((await request('/admin')).status, 302);
+    }
+    const login = await request('/login', { _csrf: token, email: 'admin@srca.test', password: 'test-password-12345' });
+    assert.equal(login.status, 302);
+    assert.equal(login.headers.get('location'), mode === 'on' ? '/admin' : '/login/mfa');
+    const admin = await request('/admin');
+    if (mode === 'on') {
+      assert.equal(admin.status, 200);
+      const state = await admin.json();
+      assert.equal(state.mfaBypassed, true);
+      assert.ok(state.events.includes('auth.mfaTestBypass'));
+    } else {
+      assert.equal(admin.status, 302, 'Correct password alone must not authenticate');
+      const mfaHtml = await (await request('/login/mfa')).text();
+      const csrf = mfaHtml.match(/name="_csrf" value="([^"]+)"/)[1];
+      assert.equal((await request('/login/mfa', { _csrf: csrf, code: 'invalid' })).status, 401);
+      assert.equal((await request('/admin')).status, 302);
+    }
+  }
+});
+
+test('testing mode preserves forced password changes', async t => {
+  const base = await start(t, { NODE_ENV: 'production', DEV_LOGIN: 'on', MFA_TEST_MODE: 'on', TEST_FORCE_PASSWORD_CHANGE: 'on' }, 'tests/fixtures/auth-server.cjs');
+  const initial = await fetch(base + '/login');
+  const token = (await initial.text()).match(/name="_csrf" value="([^"]+)"/)[1];
+  const res = await fetch(base + '/login', { method: 'POST', redirect: 'manual', headers: { Cookie: initial.headers.get('set-cookie').split(';')[0], 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ _csrf: token, email: 'admin@srca.test', password: 'test-password-12345' }) });
+  assert.equal(res.headers.get('location'), '/login/password');
+});
+
+test('turning testing off invalidates sessions that skipped MFA', () => {
+  const code = `
+    const assert=require('node:assert/strict');
+    require.cache[require.resolve('./srca-admin/lib/users')]={exports:{}};
+    require.cache[require.resolve('./srca-admin/lib/audit')]={exports:{}};
+    const {loadUser}=require('./srca-admin/lib/middleware');
+    let destroyed=false,redirected=false;
+    loadUser({session:{userId:1,mfaBypassed:true,destroy:cb=>{destroyed=true;cb();}}},
+      {redirect:url=>{assert.equal(url,'/login');redirected=true;}},()=>{throw Error('Must not authenticate');})
+      .then(()=>{assert.ok(destroyed&&redirected);});
+  `;
+  const result = spawnSync(process.execPath, ['-e', code], { env: environment({ NODE_ENV: 'production', MFA_TEST_MODE: 'off' }), encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+});
+
+test('local demo buttons stay enabled by default and DEV_LOGIN=off hides them', async t => {
+  for (const flag of ['', 'off']) {
+    const base = await start(t, { DEV_LOGIN: flag });
+    const html = await (await fetch(base + '/login')).text();
+    assert.equal(html.includes('action="/dev-login"'), flag !== 'off');
+  }
 });
