@@ -7,6 +7,7 @@ const navigation = [['/', 'Home'], ['/about', 'About'], ['/join', 'Get involved'
 const assets = new Map([
   ['/site.css', ['site.css', 'text/css; charset=utf-8']],
   ['/site.js', ['site.js', 'text/javascript; charset=utf-8']],
+  ['/solomon-islands.geojson', ['solomon-islands.geojson', 'application/geo+json; charset=utf-8']],
   ['/coast.png', ['coast.png', 'image/png']],
   ['/corey-lindley.jpg', ['corey-lindley.jpg', 'image/jpeg']],
   ['/srca-mark.svg', ['srca-mark.svg', 'image/svg+xml; charset=utf-8']],

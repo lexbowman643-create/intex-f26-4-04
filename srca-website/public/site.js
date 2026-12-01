@@ -87,167 +87,259 @@ if (donationForm) {
 
 /* ── Impact map ────────────────────────────────────────────────────────────
    Self-contained SVG map of the Solomon Islands. No tile server, no external
-   libs: the archipelago is drawn locally and markers are projected from
-   lat/long onto the SVG viewBox. It reads /api/public/results and silently
-   falls back to bundled sample data so the map always renders.
+   libraries and no third-party requests: the coastline comes from the
+   self-hosted /solomon-islands.geojson (geoBoundaries SLB ADM2, SINSO/OCHA,
+   CC BY 3.0 IGO — grouped by province and simplified) and is projected here.
 
-   It shows BOTH SRCA-supported businesses (round pins) and projects such as
-   WASH stations or school-fee support (square pins). Each marker opens a
-   details panel with a representative photo and details. Placeholder photo
-   and location data below are clearly EDITABLE SAMPLE data, not verified
-   real-world SRCA records — replace with client-verified values. */
+   Projection: equirectangular with a standard parallel of 8.5°S (longitude is
+   scaled by cos 8.5° so shapes and distances are true near the archipelago).
+   Temotu Province lies ~400 km east of Makira, so it is drawn in an inset at
+   reduced scale, as printed atlases do. Markers use the SAME projection as
+   the land, so pins land on the right coastline.
+
+   It reads /api/public/results and falls back to bundled, clearly labelled
+   sample data so the map always renders. It shows BOTH SRCA-supported
+   businesses (round pins) and projects such as WASH stations or school-fee
+   support (square pins). Each marker opens a details panel with a
+   representative photo. Sample photo/location data below is EDITABLE SAMPLE
+   data, not verified real-world SRCA records. */
 (function () {
   const mapBoard = document.querySelector('[data-impact-map]');
   if (!mapBoard || !window.SVGElement || !document.createElementNS) return;
 
   const NS = 'http://www.w3.org/2000/svg';
-  const el = (name, props) => {
+  const el = (name, props, text) => {
     const node = document.createElementNS(NS, name);
     for (const k in props) node.setAttribute(k, props[k]);
+    if (text != null) node.textContent = text;
     return node;
   };
-  const esc = value => String(value == null ? '' : value).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' })[c]);
+  const esc = value => String(value == null ? '' : value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-  // Projection: map lon/lat into a 1000x560 viewBox as percentages of width/height.
-  const VW = 1000, VH = 560;
-  const LON = { min: 154, max: 173 }, LAT = { min: -13, max: -5 };
-  const proj = (lat, lon) => ({
-    x: ((lon - LON.min) / (LON.max - LON.min)) * VW,
-    y: ((LAT.max - lat) / (LAT.max - LAT.min)) * VH,
-  });
+  // ── Projection ──────────────────────────────────────────────────────────
+  const K = Math.cos(8.5 * Math.PI / 180);
+  const MAIN = { west: 155.25, east: 163.3, north: -4.9, south: -12.05 };
+  const S = 1000 / ((MAIN.east - MAIN.west) * K);           // viewBox units per degree of latitude
+  const VW = 1000, VH = Math.round((MAIN.north - MAIN.south) * S);
+  const INSET = { west: 165.55, east: 170.05, north: -9.6, south: -12.45, x: 706, y: 18, w: 276, title: 34 };
+  INSET.s = (INSET.w - 20) / ((INSET.east - INSET.west) * K);
+  INSET.h = INSET.title + (INSET.north - INSET.south) * INSET.s + 30; // + footer row (scale + note)
+  const inInset = lon => lon > 164.5;
+  const proj = (lat, lon) => inInset(lon)
+    ? { x: INSET.x + 10 + (lon - INSET.west) * K * INSET.s, y: INSET.y + INSET.title + (INSET.north - lat) * INSET.s }
+    : { x: (lon - MAIN.west) * K * S, y: (MAIN.north - lat) * S };
 
-  // Rough archipelago: each entry is an island drawn as a rotated blob.
-  const ISLANDS = [
-    { lat: -7.6, lng: 156.2, w: .7,  h: 1.3, rot: -20 }, // Shortlands / Vella Lavella
-    { lat: -7.0, lng: 157.2, w: 1.9, h: .8,  rot: 0  },  // Choiseul
-    { lat: -7.6, lng: 156.9, w: .5,  h: .7,  rot: 0  },  // Kolombangara
-    { lat: -8.0, lng: 157.4, w: .8,  h: 1.1, rot: 30 },  // New Georgia
-    { lat: -8.2, lng: 159.0, w: 1.6, h: .8,  rot: 10 },  // Santa Isabel
-    { lat: -9.1, lng: 160.0, w: .4,  h: .4,  rot: 0  },  // Savo
-    { lat: -9.1, lng: 160.3, w: .9,  h: .4,  rot: -15 }, // Florida (Nggela)
-    { lat: -9.6, lng: 160.0, w: 1.4, h: 1.0, rot: 0  },  // Guadalcanal
-    { lat: -8.9, lng: 161.0, w: .9,  h: 1.7, rot: 5  },  // Malaita
-    { lat: -9.8, lng: 161.95,w: .4,  h: .5,  rot: 0  },  // Ulawa
-    { lat: -10.5,lng: 161.9, w: .6,  h: 1.2, rot: 10 },  // Makira
-    { lat: -11.6,lng: 160.1, w: .7,  h: 1.0, rot: 0  },  // Rennell
-    { lat: -10.7,lng: 166.0, w: 1.1, h: 1.2, rot: -10 }, // Nendo (Temotu)
-    { lat: -10.2,lng: 166.4, w: .8,  h: .7,  rot: 10 },  // Reef Islands
-    { lat: -12.3,lng: 168.8, w: 1.5, h: .6,  rot: 0  },  // Tikopia
+  const ringPath = ring => 'M' + ring.map(([lon, lat]) => { const p = proj(lat, lon); return p.x.toFixed(1) + ',' + p.y.toFixed(1); }).join('L') + 'Z';
+  const featurePath = geometry => {
+    const polygons = geometry.type === 'MultiPolygon' ? geometry.coordinates : geometry.type === 'Polygon' ? [geometry.coordinates] : [];
+    return polygons.map(rings => rings.map(ringPath).join('')).join('');
+  };
+  // Province names differ slightly between sources; compare a normalised key.
+  const provinceKey = name => {
+    const key = String(name || '').toLowerCase().replace(/province|&|\band\b/g, '').replace(/[^a-z]/g, '');
+    return ({ santaisabel: 'isabel', capitalterritory: 'honiara', capitalterritoryhoniara: 'honiara', honiaracity: 'honiara', rennellbellona: 'rennellbellona' })[key] || key;
+  };
+
+  // Hand-placed cartographic labels (label anchors only; geometry is data).
+  const LABELS = [
+    { t: 'Choiseul', lat: -6.42, lon: 156.95 },
+    { t: 'Santa Isabel', lat: -7.38, lon: 159.5 },
+    { t: 'New Georgia', lat: -8.98, lon: 157.55 },
+    { t: 'Guadalcanal', lat: -10.2, lon: 160.2 },
+    { t: 'Malaita', lat: -8.55, lon: 161.35, a: 'start' },
+    { t: 'Makira', lat: -11.12, lon: 161.85 },
+    { t: 'Rennell & Bellona', lat: -11.62, lon: 160.78, a: 'start' },
+    { t: 'Ontong Java', lat: -5.82, lon: 159.6, minor: true },
+    { t: 'Shortland Is.', lat: -7.32, lon: 155.85, minor: true },
+    { t: 'Nggela', lat: -8.78, lon: 160.15, minor: true },
+    { t: 'Santa Cruz Is.', lat: -10.72, lon: 167.25, minor: true, a: 'start' },
+    { t: 'Tikopia', lat: -12.02, lon: 168.8, minor: true },
+    { t: 'Solomon Sea', lat: -10.6, lon: 157.3, sea: true },
+    { t: 'Pacific Ocean', lat: -5.6, lon: 157.0, sea: true },
   ];
 
-  // ── Placeholder data & images ──────────────────────────────────────────
+  // ── Placeholder data & images ───────────────────────────────────────────
   // EDITABLE SAMPLE content (not verified real-world SRCA records), used when
-  // the API isn't reachable (e.g. the standalone preview on port 3000 runs
-  // without the admin backend). Replace with client-verified values + photos.
-  // Representative photos: self-hosted site assets stand in until real photos
-  // are supplied. Each is labelled "Representative photo" in the panel.
-  const kindOf = (bucket) => bucket === 'projects' ? 'project' : 'business';
+  // the API isn't reachable (e.g. the standalone preview runs without the
+  // admin backend). Replace with client-verified values + photos.
   const PHOTO = {
     'Education': '/schoolhouse.jpg',
     'Basic human needs': '/village-water.jpg',
     'Food support': '/coast.png',
     'Job creation': '/agriculture.jpg',
   };
-  const photoFor = (item) => item.photo || PHOTO[item.pillar] || PHOTO['Job creation'] || '/coast.png';
+  const photoFor = item => item.photo || PHOTO[item.pillar] || PHOTO['Job creation'] || '/coast.png';
   const typeName = item => item.kind === 'project' ? 'Project' : 'Business';
 
   const FALLBACK = {
+    sample: true,
     asOf: '2026-11-01T00:00:00.000Z',
     peopleEmployed: 26,
     activeBusinesses: 5,
     businessesReporting: 5,
     businesses: [ // sample businesses (SRCA job-creation model)
-      { kind: 'business', name: 'Café & shave ice shop', province: 'Honiara', pillar: 'Job creation', startDate: '2026-01-15', latitude: -9.450, longitude: 160.05, employees: 5,  monthlyRevenueSbd: 8200,  month: '2026-10', photo: '/agriculture.jpg' },
-      { kind: 'business', name: 'Farming & gardens', province: 'Malaita', pillar: 'Job creation', startDate: '2026-02-01', latitude: -9.000, longitude: 161.10, employees: 13, monthlyRevenueSbd: 6000,  month: '2026-10', photo: '/coast.png' },
-      { kind: 'business', name: 'Micro-enterprise loans', province: 'Honiara', pillar: 'Job creation', startDate: '2025-05-01', latitude: -9.433, longitude: 159.95, employees: 8,  monthlyRevenueSbd: 12000, month: '2026-10', photo: '/agriculture.jpg' },
+      { kind: 'business', name: 'Café & shave ice shop', province: 'Honiara', pillar: 'Job creation', startDate: '2026-01-15', latitude: -9.435, longitude: 160.0, employees: 5, monthlyRevenueSbd: 8200, month: '2026-10', photo: '/agriculture.jpg' },
+      { kind: 'business', name: 'Farming & gardens', province: 'Malaita', pillar: 'Job creation', startDate: '2026-02-01', latitude: -8.95, longitude: 160.95, employees: 13, monthlyRevenueSbd: 6000, month: '2026-10', photo: '/coast.png' },
+      { kind: 'business', name: 'Micro-enterprise loans', province: 'Honiara', pillar: 'Job creation', startDate: '2025-05-01', latitude: -9.44, longitude: 159.96, employees: 8, monthlyRevenueSbd: 12000, month: '2026-10', photo: '/agriculture.jpg' },
     ],
     projects: [ // sample projects (education + WASH), distinct from businesses
-      { kind: 'project', name: 'School-fee support', province: 'Honiara', pillar: 'Education', startDate: '2025-01-01', latitude: -9.42, longitude: 159.94, photo: '/schoolhouse.jpg' },
-      { kind: 'project', name: 'Clean water & WASH stations', province: 'Western', pillar: 'Basic human needs', startDate: '2025-03-01', latitude: -8.0, longitude: 157.4, photo: '/village-water.jpg' },
-      { kind: 'project', name: 'Food support network', province: 'Malaita', pillar: 'Basic human needs', startDate: '2025-06-01', latitude: -8.9, longitude: 161.0, photo: '/coast.png' },
+      { kind: 'project', name: 'School-fee support', province: 'Honiara', pillar: 'Education', startDate: '2025-01-01', latitude: -9.445, longitude: 159.97, photo: '/schoolhouse.jpg' },
+      { kind: 'project', name: 'Clean water & WASH stations', province: 'Western', pillar: 'Basic human needs', startDate: '2025-03-01', latitude: -8.32, longitude: 157.27, photo: '/village-water.jpg' },
+      { kind: 'project', name: 'Food support network', province: 'Malaita', pillar: 'Basic human needs', startDate: '2025-06-01', latitude: -8.77, longitude: 160.72, photo: '/coast.png' },
     ],
   };
 
   const money = value => new Intl.NumberFormat('en', { style: 'currency', currency: 'SBD', maximumFractionDigits: 0 }).format(value || 0);
-  const when = iso => iso ? new Date(iso).toLocaleDateString('en', { year: 'numeric', month: 'long', day: 'numeric' }) : '';
-  const num = value => Number.isFinite(Number(value)) ? Number(value) : null;
-  const started = iso => {
-    if (!iso) return '';
-    const d = new Date(iso);
-    return isNaN(d) ? '' : d.toLocaleDateString('en', { year: 'numeric', month: 'long' });
-  };
+  const when = iso => { const d = iso ? new Date(iso) : null; return d && !isNaN(d) ? d.toLocaleDateString('en', { year: 'numeric', month: 'long', day: 'numeric' }) : ''; };
+  const num = value => value != null && value !== '' && Number.isFinite(Number(value)) ? Number(value) : null;
+  const started = iso => { const d = iso ? new Date(iso) : null; return d && !isNaN(d) ? d.toLocaleDateString('en', { year: 'numeric', month: 'long' }) : ''; };
+  const plural = (n, word, many) => `${n} ${n === 1 ? word : many || word + 's'}`;
 
-  async function loadData() {
+  const fetchJson = async (url, ms) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), ms);
     try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 5000);
-      const response = await fetch('/api/public/results', { headers: { Accept: 'application/json' }, signal: controller.signal });
-      clearTimeout(timer);
-      if (!response.ok) return FALLBACK;
-      const body = await response.json();
-      const hasAny = (body && Array.isArray(body.businesses) && body.businesses.length) ||
-                     (body && Array.isArray(body.projects) && body.projects.length);
-      return hasAny ? body : FALLBACK;
-    } catch {
-      return FALLBACK;
-    }
+      const response = await fetch(url, { headers: { Accept: 'application/json, application/geo+json' }, signal: controller.signal });
+      return response.ok ? await response.json() : null;
+    } catch { return null; } finally { clearTimeout(timer); }
+  };
+  async function loadData() {
+    const body = await fetchJson('/api/public/results', 5000);
+    const hasAny = body && ((Array.isArray(body.businesses) && body.businesses.length) || (Array.isArray(body.projects) && body.projects.length));
+    return hasAny ? body : FALLBACK;
   }
 
   (async () => {
-    const data = await loadData();
-    // Merge both kinds into one list, tagging each for the legend + marker style.
+    const [data, land] = await Promise.all([loadData(), fetchJson('/solomon-islands.geojson', 10000)]);
     const all = []
       .concat((data.businesses || []).map(b => ({ ...b, kind: 'business' })))
       .concat((data.projects || []).map(p => ({ ...p, kind: 'project' })));
-    const markers = all.filter(m => m.latitude != null && m.longitude != null);
+    const markers = all
+      .filter(m => num(m.latitude) != null && num(m.longitude) != null)
+      .map(m => ({ ...m, latitude: num(m.latitude), longitude: num(m.longitude) }))
+      .sort((a, b) => a.longitude - b.longitude || b.latitude - a.latitude); // west→east tab order
     const haveMarkers = markers.length > 0;
     const businessCount = markers.filter(m => m.kind === 'business').length;
     const projectCount = markers.filter(m => m.kind === 'project').length;
+    const isSample = data === FALLBACK || data.sample === true;
 
-    // ── SVG: sea + islands ────────────────────────────────────────────────
-    const svg = el('svg', { class: 'map-svg', viewBox: `0 0 ${VW} ${VH}`, role: 'img', 'aria-label': 'Stylised map of the Solomon Islands showing where SRCA works', preserveAspectRatio: 'xMidYMid meet' });
-    svg.appendChild(el('rect', { x: 0, y: 0, width: VW, height: VH, rx: 12, class: 'map-sea' }));
-    const markerGroup = el('g', { class: 'map-markers' });
-    for (const island of ISLANDS) {
-      const c = proj(island.lat, island.lng);
-      svg.appendChild(el('ellipse', {
-        cx: c.x, cy: c.y,
-        rx: (island.w / (LON.max - LON.min)) * VW * .5,
-        ry: (island.h / (LAT.max - LAT.min)) * VH * .5,
-        transform: `rotate(${island.rot || 0} ${c.x} ${c.y})`,
-        class: 'map-island',
-      }));
+    // ── SVG scaffold ──────────────────────────────────────────────────────
+    const svg = el('svg', { class: 'map-svg', viewBox: `0 0 ${VW} ${VH}`, role: 'group', 'aria-labelledby': 'impact-map-title', preserveAspectRatio: 'xMidYMid meet' });
+    svg.appendChild(el('title', { id: 'impact-map-title' }, `Map of the Solomon Islands showing ${plural(businessCount, 'SRCA-supported business', 'SRCA-supported businesses')} and ${plural(projectCount, 'project')}. Use Tab to move between markers and Enter to see details.`));
+    svg.appendChild(el('rect', { x: 0, y: 0, width: VW, height: VH, class: 'map-sea' }));
+
+    // Graticule every 2° with edge labels.
+    const grid = el('g', { class: 'map-graticule', 'aria-hidden': 'true' });
+    const gridLabels = el('g', { class: 'map-grid-labels', 'aria-hidden': 'true' });
+    for (let lon = 156; lon <= 162; lon += 2) {
+      const x = proj(-8, lon).x;
+      grid.appendChild(el('line', { x1: x, y1: 0, x2: x, y2: VH }));
+      gridLabels.appendChild(el('text', { x: x + 4, y: VH - 8, 'data-size': 10 }, `${lon}°E`));
     }
+    for (let lat = -6; lat >= -10; lat -= 2) {
+      const y = proj(lat, 158).y;
+      grid.appendChild(el('line', { x1: 0, y1: y, x2: VW, y2: y }));
+      gridLabels.appendChild(el('text', { x: 6, y: y - 4, 'data-size': 10 }, `${-lat}°S`));
+    }
+    svg.append(grid, gridLabels);
+
+    // Temotu inset frame, drawn over the graticule and under the land.
+    const insetFrame = el('g', { class: 'map-inset', 'aria-hidden': 'true' });
+    insetFrame.appendChild(el('rect', { x: INSET.x, y: INSET.y, width: INSET.w, height: INSET.h, rx: 6 }));
+    insetFrame.appendChild(el('text', { x: INSET.x + 12, y: INSET.y + 22, class: 'map-inset-title', 'data-size': 11 }, 'Temotu Province (inset)'));
+    insetFrame.appendChild(el('text', { x: INSET.x + INSET.w - 10, y: INSET.y + INSET.h - 12, 'text-anchor': 'end', class: 'map-inset-note', 'data-size': 9.5 }, '≈400 km east of Makira'));
+    const insetKm = (100 / 111.32) * INSET.s;
+    insetFrame.appendChild(el('rect', { x: INSET.x + 12, y: INSET.y + INSET.h - 16, width: insetKm, height: 4, class: 'map-scale-dark' }));
+    insetFrame.appendChild(el('text', { x: INSET.x + 12, y: INSET.y + INSET.h - 21, class: 'map-inset-note', 'data-size': 9.5 }, '100 km'));
+    svg.appendChild(insetFrame);
+
+    // Land: an outline layer underneath, then the fill layer with a hairline
+    // of the same colour so internal constituency seams disappear.
+    const provincePaths = new Map();
+    let landOk = false;
+    if (land && Array.isArray(land.features)) {
+      const coast = el('g', { class: 'map-coast', 'aria-hidden': 'true' });
+      const fill = el('g', { class: 'map-land', 'aria-hidden': 'true' });
+      for (const feature of land.features) {
+        if (!feature || !feature.geometry) continue;
+        const d = featurePath(feature.geometry);
+        if (!d) continue;
+        const name = feature.properties && feature.properties.province;
+        coast.appendChild(el('path', { d, 'fill-rule': 'evenodd' }));
+        const path = el('path', { d, 'fill-rule': 'evenodd', class: 'map-province', 'data-province': name || '' });
+        fill.appendChild(path);
+        const key = provinceKey(name);
+        provincePaths.set(key, (provincePaths.get(key) || []).concat(path));
+      }
+      svg.append(coast, fill);
+      landOk = coast.childNodes.length > 0;
+    }
+
+    // Labels (sized in screen pixels on every layout pass).
+    const labels = el('g', { class: 'map-labels', 'aria-hidden': 'true' });
+    for (const label of LABELS) {
+      const p = proj(label.lat, label.lon);
+      labels.appendChild(el('text', { x: p.x, y: p.y, 'text-anchor': label.a || 'middle', class: `map-label${label.minor ? ' map-label--minor' : ''}${label.sea ? ' map-label--sea' : ''}`, 'data-size': label.sea ? 12 : label.minor ? 10.5 : 13 }, label.t));
+    }
+    // Honiara: capital dot; its label is offset in screen pixels in layout().
+    const honiara = proj(-9.433, 159.95);
+    const capitalDot = el('circle', { cx: honiara.x, cy: honiara.y, r: 3, class: 'map-capital-dot', 'aria-hidden': 'true' });
+    const capitalLabel = el('text', { x: honiara.x, y: honiara.y, class: 'map-label map-label--capital', 'data-size': 11.5 }, 'Honiara');
+    labels.append(capitalDot, capitalLabel);
+    svg.appendChild(labels);
+
+    // Scale bar: 100 km is true to scale in the main frame.
+    const kmUnits = (100 / 111.32) * S;
+    const scale = el('g', { class: 'map-scale', 'aria-hidden': 'true' });
+    const sx = 28, sy = VH - 44;
+    scale.appendChild(el('rect', { x: sx, y: sy, width: kmUnits / 2, height: 5, class: 'map-scale-dark' }));
+    scale.appendChild(el('rect', { x: sx + kmUnits / 2, y: sy, width: kmUnits / 2, height: 5, class: 'map-scale-light' }));
+    scale.appendChild(el('text', { x: sx, y: sy - 6, 'data-size': 10 }, '0'));
+    scale.appendChild(el('text', { x: sx + kmUnits, y: sy - 6, 'text-anchor': 'end', 'data-size': 10 }, '100 km'));
+    svg.appendChild(scale);
+
+    const markerGroup = el('g', { class: 'map-markers' });
     svg.appendChild(markerGroup);
 
-    // ── Side panel: explanation + live details ────────────────────────────
+    // ── Side panel: legend + live details ─────────────────────────────────
     const detail = document.createElement('div');
     detail.className = 'map-detail';
     detail.setAttribute('role', 'region');
+    detail.setAttribute('aria-label', 'Selected location details');
     detail.setAttribute('aria-live', 'polite');
     const legend = document.createElement('div');
     legend.className = 'map-legend';
     legend.innerHTML =
+      (isSample ? '<p class="map-sample-badge">Sample data — not verified SRCA records</p>' : '') +
       `<p class="map-legend-line"><span class="map-pin-sample map-pin-sample--business" aria-hidden="true"></span>Business — an SRCA-supported enterprise</p>` +
       `<p class="map-legend-line"><span class="map-pin-sample map-pin-sample--project" aria-hidden="true"></span>Project — a program such as clean water or school support</p>` +
-      (haveMarkers
-        ? `<p class="map-asof"><strong>${num(businessCount) ?? 0}</strong> · <strong>${num(projectCount) ?? 0}</strong>. Data as of ${when(data.asOf) || 'latest reporting'}.</p>`
-        : '');
+      (haveMarkers ? `<p class="map-asof"><strong>${plural(businessCount, 'business', 'businesses')}</strong> · <strong>${plural(projectCount, 'project')}</strong>. Data as of ${when(data.asOf) || 'latest reporting'}.</p>` : '');
 
+    const figure = document.createElement('figure');
+    figure.className = 'map-figure';
+    const caption = document.createElement('figcaption');
+    caption.className = 'map-credit';
+    caption.textContent = landOk
+      ? 'Coastlines: Solomon Islands National Statistics Office & UN OCHA, via geoBoundaries (CC BY 3.0 IGO), simplified. Temotu is shown in an inset at reduced scale.'
+      : 'The coastline layer could not be loaded; marker positions are still shown.';
+    figure.append(svg, caption);
+    const side = document.createElement('div');
+    side.className = 'map-side';
+    side.append(legend, detail);
     mapBoard.innerHTML = '';
-    mapBoard.append(svg, (() => { const wrap = document.createElement('div'); wrap.className = 'map-side'; wrap.append(legend, detail); return wrap; })());
+    mapBoard.append(figure, side);
 
     // ── Marker selection ──────────────────────────────────────────────────
     let selected = null;
-    const renderDetail = (m) => {
+    const renderDetail = m => {
       if (!m) {
-        detail.innerHTML = '<p class="map-detail-hint">Select a marker to see details. Sample data is shown until verified records are added.</p>';
+        detail.innerHTML = `<p class="map-detail-hint">Select a marker to see details.${isSample ? ' Sample data is shown until verified records are added.' : ''}</p>`;
         return;
       }
       const isB = m.kind === 'business';
       detail.innerHTML =
-        `<div class="map-detail-photo"><img src="${esc(photoFor(m))}" alt="Representative photo" loading="lazy"></div>` +
-        `<p class="map-detail-kind">${typeName(m)}</p>` +
+        `<div class="map-detail-photo"><img src="${esc(photoFor(m))}" alt="Representative photo for ${esc(m.name)}" loading="lazy"></div>` +
+        `<p class="map-detail-kind map-detail-kind--${isB ? 'business' : 'project'}">${typeName(m)}</p>` +
         `<h3>${esc(m.name)}</h3>` +
         `<dl class="map-detail-list">` +
         `<div><dt>Province</dt><dd>${esc(m.province || '—')}</dd></div>` +
@@ -255,55 +347,93 @@ if (donationForm) {
         (isB ? `<div><dt>People employed</dt><dd>${num(m.employees) ?? '—'}</dd></div>` : '') +
         (isB ? `<div><dt>Monthly revenue</dt><dd>${money(m.monthlyRevenueSbd)}</dd></div>` : '') +
         (isB ? `<div><dt>Reporting month</dt><dd>${esc(m.month || '—')}</dd></div>` : '') +
-        ((m.startDate) ? `<div><dt>Started</dt><dd>${started(m.startDate) || '—'}</dd></div>` : '') +
+        (m.startDate ? `<div><dt>Started</dt><dd>${started(m.startDate) || '—'}</dd></div>` : '') +
         `</dl>` +
-        `<p class="map-detail-asof">${typeName(m)} — sample or approved-entry data as of ${when(data.asOf) || 'latest reporting'}.</p>` +
+        `<p class="map-detail-asof">${typeName(m)} — ${isSample ? 'sample' : 'approved-entry'} data as of ${when(data.asOf) || 'latest reporting'}.</p>` +
         `<p class="map-detail-photo-note">Representative image (placeholder).</p>`;
     };
-
     const select = (m, node) => {
-      if (selected && selected.node) {
+      if (selected) {
         selected.node.classList.remove('selected');
         selected.node.setAttribute('aria-pressed', 'false');
       }
+      for (const paths of provincePaths.values()) paths.forEach(path => path.classList.remove('is-active'));
       selected = { node, m };
-      if (selected.node) {
-        selected.node.classList.add('selected');
-        selected.node.setAttribute('aria-pressed', 'true');
-      }
+      node.classList.add('selected');
+      node.setAttribute('aria-pressed', 'true');
+      (provincePaths.get(provinceKey(m.province)) || []).forEach(path => path.classList.add('is-active'));
       renderDetail(m);
     };
 
-    const makeMarker = (m) => {
-      const p = proj(m.latitude, m.longitude);
+    // Markers are drawn in screen pixels (scaled by `unit`) so they stay
+    // tappable on phones; markers that would overlap are fanned out around
+    // their shared spot with a leader line back to the true location.
+    const nodes = markers.map(m => {
       const isB = m.kind === 'business';
-      const group = el('g', { class: `map-marker-btn ${isB ? 'map-marker-business' : 'map-marker-project'}`, tabindex: '0', role: 'button', 'aria-pressed': 'false' });
-      group.setAttribute('aria-label', `${typeName(m)}: ${m.name}, ${m.province || 'Solomon Islands'}. Select for details.`);
-      // big invisible hit target for easy tapping + visible pin
-      group.appendChild(el('circle', { cx: p.x, cy: p.y, r: 30, class: 'map-marker-hit', 'aria-hidden': 'true' }));
+      const p = proj(m.latitude, m.longitude);
+      const group = el('g', { class: `map-marker-btn ${isB ? 'map-marker-business' : 'map-marker-project'}`, tabindex: '0', role: 'button', 'aria-pressed': 'false', 'aria-label': `${typeName(m)}: ${m.name}, ${m.province || 'Solomon Islands'}. Select for details.` });
+      const leader = el('line', { x1: 0, y1: 0, x2: 0, y2: 0, class: 'map-leader', 'aria-hidden': 'true' });
+      const anchor = el('circle', { cx: 0, cy: 0, r: 3.2, class: 'map-anchor', 'aria-hidden': 'true' });
+      const pin = el('g', { 'aria-hidden': 'true' });
+      pin.appendChild(el('circle', { r: 17, class: 'map-marker-hit' }));
+      pin.appendChild(el('circle', { r: 13, class: 'map-focus-ring' }));
       if (isB) {
-        group.appendChild(el('circle', { cx: p.x, cy: p.y, r: 13, class: 'map-pin-ring', 'aria-hidden': 'true' }));
-        group.appendChild(el('circle', { cx: p.x, cy: p.y, r: 8, class: 'map-pin-core', 'aria-hidden': 'true' }));
+        pin.appendChild(el('circle', { r: 8.5, class: 'map-pin-ring' }));
+        pin.appendChild(el('circle', { r: 5, class: 'map-pin-core' }));
       } else {
-        // square marker for projects
-        group.appendChild(el('rect', { x: p.x - 9, y: p.y - 9, width: 18, height: 18, rx: 4, class: 'map-sq-ring', 'aria-hidden': 'true' }));
-        group.appendChild(el('rect', { x: p.x - 5, y: p.y - 5, width: 10, height: 10, rx: 2, class: 'map-sq-core', 'aria-hidden': 'true' }));
+        pin.appendChild(el('rect', { x: -8, y: -8, width: 16, height: 16, rx: 3, class: 'map-sq-ring' }));
+        pin.appendChild(el('rect', { x: -4, y: -4, width: 8, height: 8, rx: 1.5, class: 'map-sq-core' }));
       }
+      group.append(leader, anchor, pin);
       group.addEventListener('click', () => select(m, group));
       group.addEventListener('keydown', event => {
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault();
-          select(m, group);
-        }
+        if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); select(m, group); }
       });
-      return group;
-    };
+      markerGroup.appendChild(group);
+      return { m, p, group, leader, anchor, pin };
+    });
 
-    if (haveMarkers) {
-      markers.forEach(m => markerGroup.appendChild(makeMarker(m)));
-      renderDetail(null);
-    } else {
-      detail.innerHTML = '<p class="map-detail-hint">No location data is available yet, but our work reaches communities across the Solomon Islands.</p>';
-    }
+    let lastWidth = 0;
+    const layout = () => {
+      const width = svg.getBoundingClientRect().width;
+      if (!width || width === lastWidth) return;
+      lastWidth = width;
+      const unit = VW / width; // viewBox units per CSS pixel
+      for (const text of svg.querySelectorAll('text[data-size]')) text.setAttribute('font-size', (Number(text.getAttribute('data-size')) * Math.max(unit, 0.9)).toFixed(1));
+      svg.classList.toggle('map-svg--compact', width < 520);
+      capitalDot.setAttribute('r', (3.5 * unit).toFixed(1));
+      capitalLabel.setAttribute('x', (honiara.x + 10 * unit).toFixed(1));
+      capitalLabel.setAttribute('y', (honiara.y + 4 * unit).toFixed(1));
+      // Cluster markers closer than ~28px, then fan each cluster out on an
+      // arc to the north (open sea for most coastal towns, e.g. Honiara).
+      const clusters = [];
+      for (const n of nodes) {
+        const near = clusters.find(c => Math.hypot(c[0].p.x - n.p.x, c[0].p.y - n.p.y) / unit < 28);
+        if (near) near.push(n); else clusters.push([n]);
+      }
+      for (const cluster of clusters) {
+        const cx = cluster.reduce((sum, n) => sum + n.p.x, 0) / cluster.length;
+        const cy = cluster.reduce((sum, n) => sum + n.p.y, 0) / cluster.length;
+        const radius = cluster.length > 1 ? Math.max(34, cluster.length * 12) : 0;
+        const spread = Math.min(Math.PI * 1.3, (cluster.length - 1) * 0.85);
+        cluster.forEach((n, i) => {
+          const angle = -Math.PI / 2 + (cluster.length > 1 ? -spread / 2 + (i * spread) / (cluster.length - 1) : 0);
+          // pin offset (px) relative to the marker's true location
+          const ox = radius ? (cx - n.p.x) / unit + radius * Math.cos(angle) : 0;
+          const oy = radius ? (cy - n.p.y) / unit + radius * Math.sin(angle) : 0;
+          n.group.setAttribute('transform', `translate(${n.p.x.toFixed(1)} ${n.p.y.toFixed(1)}) scale(${unit.toFixed(3)})`);
+          n.pin.setAttribute('transform', `translate(${ox.toFixed(1)} ${oy.toFixed(1)})`);
+          n.leader.setAttribute('x2', ox.toFixed(1));
+          n.leader.setAttribute('y2', oy.toFixed(1));
+          n.leader.style.display = n.anchor.style.display = radius ? '' : 'none';
+        });
+      }
+    };
+    layout();
+    if (window.ResizeObserver) new ResizeObserver(layout).observe(svg);
+    else window.addEventListener('resize', layout);
+
+    if (haveMarkers) renderDetail(null);
+    else detail.innerHTML = '<p class="map-detail-hint">No location data is available yet, but our work reaches communities across the Solomon Islands.</p>';
   })();
 })();

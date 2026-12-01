@@ -23,3 +23,12 @@ DM Sans (400/500/600/700) and DM Serif Display (400) downloaded from Google Font
 https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=DM+Serif+Display&display=swap
 Fonts are unmodified. SIL Open Font License texts and copyright notices are
 included in fonts/DM-Sans-OFL.txt and fonts/DM-Serif-Display-OFL.txt.
+
+
+solomon-islands.geojson: Solomon Islands coastlines derived from geoBoundaries
+gbOpen SLB ADM2 (constituency boundaries from the Solomon Islands National
+Statistics Office (SINSO) and UN OCHA ROAP), licensed CC BY 3.0 IGO
+(https://creativecommons.org/licenses/by/3.0/igo/), via
+https://www.geoboundaries.org/api/current/gbOpen/SLB/ADM2/ . Modified: grouped
+by province, Douglas-Peucker simplified (~0.007 deg), coordinates rounded to
+3 decimals, very small islets omitted. Served locally; no third-party fetch.
