@@ -28,10 +28,10 @@ jobs:
       DEPLOY_BUCKET: elasticbeanstalk-us-east-1-487902442203
       HEALTH_URL: https://srca.4-04.is404.net/health
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '24'
           cache: npm
@@ -46,13 +46,15 @@ jobs:
         shell: pwsh
         run: ./scripts/package-deployment.ps1
       - name: Assume deployment role using OIDC
-        uses: aws-actions/configure-aws-credentials@ff717079ee2060e4bcee96c4779b553acc87447c # v4
+        id: aws
+        uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
         with:
           role-to-assume: arn:aws:iam::487902442203:role/intex-github-deploy-policy
           role-session-name: github-intex-${{ github.run_id }}-${{ github.run_attempt }}
           aws-region: us-east-1
           allowed-account-ids: '487902442203'
           role-duration-seconds: 3600
+          retry-max-attempts: 3
       - name: Check existing environment and record rollback version
         run: |
           set -euo pipefail
@@ -99,6 +101,6 @@ jobs:
           echo 'HTTPS /health did not return 200 with body ok.' >&2
           exit 1
       - name: Report deployment events on failure
-        if: failure()
+        if: failure() && steps.aws.outcome == 'success'
         run: |
           aws elasticbeanstalk describe-events --environment-name "$EB_ENVIRONMENT" --max-records 20 --query 'Events[].{Time:EventDate,Severity:Severity,Message:Message}' || true

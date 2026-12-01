@@ -47,6 +47,33 @@ token.actions.githubusercontent.com:sub = repo:lexbowman643-create/intex-f26-4-0
 No GitHub environment is attached to the job, so this branch subject applies.
 Restrict who can push main or modify this workflow: those changes can deploy.
 
+The first run (46560450797) passed tests and packaging but AWS denied
+`sts:AssumeRoleWithWebIdentity`. Deployment never started. Review the named
+role's trust relationship (and confirm this is a role, not just a similarly
+named policy). The required narrowly scoped trust statement is:
+
+```json
+{
+  "Effect": "Allow",
+  "Principal": {
+    "Federated": "arn:aws:iam::487902442203:oidc-provider/token.actions.githubusercontent.com"
+  },
+  "Action": "sts:AssumeRoleWithWebIdentity",
+  "Condition": {
+    "StringEquals": {
+      "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
+      "token.actions.githubusercontent.com:sub": "repo:lexbowman643-create/intex-f26-4-04:ref:refs/heads/main"
+    }
+  }
+}
+```
+
+An administrator should review the existing provider, trust policy and any
+organization restrictions; this error alone does not reveal which condition
+is wrong. Adding broad service permissions will not repair the OIDC trust.
+After correcting it, rerun from main. S3/Beanstalk permissions remain unverified
+until role assumption succeeds.
+
 Required API access for the commands in this workflow:
 
 | Permission | Scope |
