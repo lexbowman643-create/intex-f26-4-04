@@ -1,5 +1,5 @@
 -- Database logins and permissions (least privilege). Run as the RDS
--- master user, BEFORE db/schema.sql:
+-- master user, BEFORE owner-defaults.sql and schema.sql (run those as srca_owner):
 --   psql "host=... dbname=intex user=MASTER" -v ON_ERROR_STOP=1 -f db/roles.sql
 -- Supply owner_pw/app_pw/ro_pw with psql \prompt for missing roles only.
 -- Existing roles and passwords are preserved. No database is created.
@@ -27,10 +27,5 @@ GRANT CONNECT ON DATABASE :"DBNAME" TO srca_owner, srca_app, srca_readonly;
 GRANT USAGE, CREATE ON SCHEMA public TO srca_owner;
 GRANT USAGE ON SCHEMA public TO srca_app, srca_readonly;
 
--- Tables srca_owner creates later get these grants automatically.
-ALTER DEFAULT PRIVILEGES FOR ROLE srca_owner IN SCHEMA public
-  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO srca_app;
-ALTER DEFAULT PRIVILEGES FOR ROLE srca_owner IN SCHEMA public
-  GRANT USAGE, SELECT ON SEQUENCES TO srca_app;
-ALTER DEFAULT PRIVILEGES FOR ROLE srca_owner IN SCHEMA public
-  GRANT SELECT ON TABLES TO srca_readonly;
+-- Reconnect as srca_owner and run owner-defaults.sql BEFORE schema.sql.
+-- The RDS master (postgres) cannot assign another role's default privileges.

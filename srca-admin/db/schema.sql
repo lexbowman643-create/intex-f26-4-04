@@ -1,5 +1,6 @@
 -- SRCA admin site: tables owned by the admin/auth feature.
 -- PostgreSQL 15+. Run with:  npm run db:setup  (as srca_owner; see db/roles.sql)
+-- With psql, run owner-defaults.sql as srca_owner before this file.
 -- Safe to run again: everything uses IF NOT EXISTS / ON CONFLICT.
 --
 -- 3NF notes: role labels and pillar names live in their own lookup tables, so

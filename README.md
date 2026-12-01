@@ -42,6 +42,12 @@ No build step or second Node process is needed.
 
 ### Initialize the existing RDS database
 
+The existing AWS setup is complete: all three roles and all ten tables exist.
+During setup, assigning default privileges as `postgres` failed. Connecting as
+`srca_owner`, assigning its default privileges, and then running schema.sql
+succeeded. No rerun or AWS changes are needed for that initialized database.
+The steps below document that working order for future initialization.
+
 The application's exact role name is **`srca_app`**. `srca_owner` owns schema
 objects and `srca_readonly` is for reports. The following are manual PowerShell
 commands, not actions taken by the integration. Run from the repository root
@@ -79,6 +85,12 @@ Inside psql (master password is prompted by `-W`):
 \q
 ```
 
+Reconnect as `srca_owner` and run **owner-defaults.sql before schema.sql**.
+Do not run owner-defaults.sql as `postgres`: the RDS master is not the object
+owner. Default privileges affect future objects only, so running them after
+table creation does not retroactively grant table access. The scripts do not
+change existing role passwords or broaden the application's audit permissions.
+
 Run the existing schema as its owner, then create the first administrator using
 the application role. The schema also inserts four sample businesses; review
 those before launch. Existing tables/data are not dropped. The schema preserves
@@ -86,7 +98,7 @@ the application's append-only audit permissions by revoking UPDATE/DELETE there.
 
 ```powershell
 $env:PGUSER = 'srca_owner'
-psql -W -v ON_ERROR_STOP=1 -f srca-admin/db/schema.sql
+psql -W -v ON_ERROR_STOP=1 --single-transaction -f srca-admin/db/owner-defaults.sql -f srca-admin/db/schema.sql
 $env:PGUSER = 'srca_app'
 $appPassword = Read-Host 'Application database password' -AsSecureString
 $env:PGPASSWORD = [System.Net.NetworkCredential]::new('', $appPassword).Password
@@ -95,7 +107,8 @@ Remove-Item Env:PGPASSWORD
 ```
 
 Alternatively, with owner credentials in environment variables,
-`npm --prefix srca-admin run db:setup` executes the same schema.sql.
+`npm --prefix srca-admin run db:setup` runs owner-defaults.sql followed by
+schema.sql in one transaction. It rejects a connection using another role.
 Clear conflicting RDS_* variables when using PG* variables: RDS_* takes precedence
 in the Node scripts. Never run db:demo-users against production.
 
