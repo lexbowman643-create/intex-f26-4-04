@@ -17,3 +17,15 @@ for (const form of document.querySelectorAll('[data-role-form]')) {
   form.addEventListener('change', update);
   update();
 }
+
+// Facebook connect opens in a new tab. When it finishes there, the My account
+// tab refreshes itself so it shows the new connection (or the error).
+if ('BroadcastChannel' in window) {
+  const channel = new BroadcastChannel('srca-account');
+  if (document.querySelector('[data-facebook-result]')) channel.postMessage('facebook-changed');
+  if (document.querySelector('[data-facebook-connect]')) {
+    channel.onmessage = event => {
+      if (event.data === 'facebook-changed') location.replace('/account#facebook');
+    };
+  }
+}
