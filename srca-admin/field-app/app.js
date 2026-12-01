@@ -22,7 +22,6 @@
   const today = () => new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD in local time
   const thisMonth = () => today().slice(0, 7);
   const monthName = ym => (ym ? new Date(`${ym}-01T12:00:00`).toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) : '');
-  const money = n => (n == null || n === '' ? '—' : `SI$${Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 })}`);
 
   function ago(iso) {
     if (!iso) return 'never';
@@ -127,7 +126,7 @@
     const [label, tone] = stateLabel(entry);
     return `<li><a href="#/entry/${entry.clientId}">
       <span class="entry-title">${esc(businessName(entry))}</span>
-      <span class="muted">${esc(monthName(entry.data.periodMonth))} · ${entry.data.employees == null ? 'hours from clock-ins' : `${esc(entry.data.employees)} employees`} · ${esc(money(entry.data.monthlyRevenue))}</span>
+      <span class="muted">${esc(monthName(entry.data.periodMonth))} · ${entry.data.employees == null ? 'hours from clock-ins' : `${esc(entry.data.employees)} employees`}</span>
       <span class="chip chip--${tone}">${esc(label)}</span></a></li>`;
   }
 
@@ -163,7 +162,6 @@
         <div><dt>Month covered</dt><dd>${esc(monthName(d.periodMonth))}</dd></div>
         <div><dt>Employees</dt><dd>${esc(d.employees)}</dd></div>
         <div><dt>Hours worked</dt><dd>${esc(d.hoursWorked)}</dd></div>
-        <div><dt>Revenue</dt><dd>${esc(money(d.monthlyRevenue))}</dd></div>
         <div><dt>Visit date</dt><dd>${esc(d.entryDate)}</dd></div>
         <div><dt>Location</dt><dd>${d.latitude == null ? 'Not recorded' : `${Number(d.latitude).toFixed(4)}, ${Number(d.longitude).toFixed(4)}`}</dd></div>
       </dl>
@@ -298,7 +296,6 @@
     ['Visit date', e => e.entryDate],
     ['Employees', e => e.employees],
     ['Hours worked', e => e.hoursWorked],
-    ['Revenue', e => money(e.monthlyRevenue)],
     ['Note', e => e.note || '—'],
   ];
 
@@ -362,8 +359,6 @@
           <strong>Employees and hours</strong>
           <p class="small">Filled in automatically from everyone’s clock-ins at this business for the month. If someone forgot to clock in or out, a manager corrects it on the Time clock screen and this report updates.</p>
         </div>
-        <label>Revenue this month (SI$)
-          <input type="number" name="monthlyRevenue" inputmode="decimal" min="0" step="0.01" value="${esc(d.monthlyRevenue)}" required></label>
         <label>Visit date
           <input type="date" name="entryDate" value="${esc(d.entryDate)}" max="${today()}" required></label>
 
@@ -489,12 +484,10 @@
   function readForm() {
     const form = document.getElementById('entry-form');
     const f = new FormData(form);
-    const num = name => (f.get(name) === '' ? null : Number(f.get(name)));
     Object.assign(draft.data, {
       businessId: f.get('businessId') ? Number(f.get('businessId')) : null,
       periodMonth: f.get('periodMonth'),
       entryDate: f.get('entryDate'),
-      monthlyRevenue: num('monthlyRevenue'),
       note: String(f.get('note') || '').trim(),
     });
     draft.data.hoursFrom = 'clock'; // the server fills in employees and hours from clock-ins
@@ -506,7 +499,6 @@
     const list = [];
     if (!d.businessId) list.push('Choose a business.');
     if (!d.periodMonth) list.push('Choose the month these numbers cover.');
-    if (!Number.isFinite(d.monthlyRevenue) || d.monthlyRevenue < 0) list.push('Enter this month’s revenue in SI$ (0 or more).');
     if (!d.entryDate) list.push('Enter the visit date.');
     draft.photos.forEach((p, i) => {
       const n = `Photo ${i + 1}`;

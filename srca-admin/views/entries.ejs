@@ -1,5 +1,4 @@
 <%- include('partials/head') %>
-<% const money = n => n == null ? '—' : 'SI$' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 }); %>
 <div class="heading-row"><h1>Field entries</h1>
   <% if (can('entries.review') && conflictCount) { %><a class="button" href="/admin/entries/conflicts"><%= conflictCount %> sync <%= conflictCount === 1 ? 'conflict' : 'conflicts' %> to resolve</a><% } %>
 </div>
@@ -15,7 +14,7 @@
 <p class="small muted"><%= entries.length %> <%= entries.length === 1 ? 'entry' : 'entries' %></p>
 <div class="table-wrap">
 <table>
-  <thead><tr><th scope="col">Business and month</th><th scope="col">Employees</th><th scope="col">Hours</th><th scope="col">Revenue</th><th scope="col">Photos</th><th scope="col">Recorded</th><th scope="col">Review</th></tr></thead>
+  <thead><tr><th scope="col">Business and month</th><th scope="col">Employees</th><th scope="col">Hours</th><th scope="col">Photos</th><th scope="col">Recorded</th><th scope="col">Review</th></tr></thead>
   <tbody>
   <% entries.forEach(e => { %>
     <tr id="entry-<%= e.clientId %>">
@@ -24,7 +23,6 @@
       <td><%= e.employees %>
         <% if (e.workers && e.workers.length) { %><ul class="plain small muted"><% e.workers.forEach(w => { %><li><%= w.name %> · <%= Number(w.hours).toLocaleString('en-US') %> h</li><% }) %></ul><% } else if (e.employees != null) { %><br><span class="small muted">total typed in</span><% } %></td>
       <td><%= Number(e.hoursWorked).toLocaleString('en-US') %></td>
-      <td><%= money(e.monthlyRevenue) %></td>
       <td>
         <% if (!e.photos.length) { %><span class="muted">None</span><% } %>
         <div class="thumbs">

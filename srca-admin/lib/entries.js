@@ -135,8 +135,9 @@ async function validate(input, user) {
     if (entry.employees === null) errors.push('Employees must be a whole number.');
     if (entry.hoursWorked === null) errors.push('Hours worked must be a number.');
   }
-  entry.monthlyRevenue = decimal(input.monthlyRevenue, 0, 100000000);
-  if (entry.monthlyRevenue === null) errors.push('Monthly revenue must be a number (SBD).');
+  // Revenue is no longer collected (Dec 1). Older reports keep theirs; anything
+  // an older app version still sends is ignored.
+  entry.monthlyRevenue = null;
 
   // GPS: captured automatically. A phone that couldn't get a fix still saves
   // the entry (nothing is lost) and the admin site shows "no location".

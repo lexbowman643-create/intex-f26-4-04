@@ -192,9 +192,9 @@ if (donationForm) {
     activeBusinesses: 5,
     businessesReporting: 5,
     businesses: [ // sample businesses (SRCA job-creation model)
-      { kind: 'business', name: 'Café & shave ice shop', province: 'Honiara', pillar: 'Job creation', startDate: '2026-01-15', latitude: -9.435, longitude: 160.0, employees: 5, monthlyRevenueSbd: 8200, month: '2026-10', photo: '/agriculture.jpg' },
-      { kind: 'business', name: 'Farming & gardens', province: 'Malaita', pillar: 'Job creation', startDate: '2026-02-01', latitude: -8.95, longitude: 160.95, employees: 13, monthlyRevenueSbd: 6000, month: '2026-10', photo: '/coast.png' },
-      { kind: 'business', name: 'Micro-enterprise loans', province: 'Honiara', pillar: 'Job creation', startDate: '2025-05-01', latitude: -9.44, longitude: 159.96, employees: 8, monthlyRevenueSbd: 12000, month: '2026-10', photo: '/agriculture.jpg' },
+      { kind: 'business', name: 'Café & shave ice shop', province: 'Honiara', pillar: 'Job creation', startDate: '2026-01-15', latitude: -9.435, longitude: 160.0, employees: 5, month: '2026-10', photo: '/agriculture.jpg' },
+      { kind: 'business', name: 'Farming & gardens', province: 'Malaita', pillar: 'Job creation', startDate: '2026-02-01', latitude: -8.95, longitude: 160.95, employees: 13, month: '2026-10', photo: '/coast.png' },
+      { kind: 'business', name: 'Micro-enterprise loans', province: 'Honiara', pillar: 'Job creation', startDate: '2025-05-01', latitude: -9.44, longitude: 159.96, employees: 8, month: '2026-10', photo: '/agriculture.jpg' },
     ],
     projects: [ // sample projects (education + WASH), distinct from businesses
       { kind: 'project', name: 'School-fee support', province: 'Honiara', pillar: 'Education', startDate: '2025-01-01', latitude: -9.445, longitude: 159.97, photo: '/schoolhouse.jpg' },
@@ -203,7 +203,6 @@ if (donationForm) {
     ],
   };
 
-  const money = value => new Intl.NumberFormat('en', { style: 'currency', currency: 'SBD', maximumFractionDigits: 0 }).format(value || 0);
   const when = iso => { const d = iso ? new Date(iso) : null; return d && !isNaN(d) ? d.toLocaleDateString('en', { year: 'numeric', month: 'long', day: 'numeric' }) : ''; };
   const num = value => value != null && value !== '' && Number.isFinite(Number(value)) ? Number(value) : null;
   const started = iso => { const d = iso ? new Date(iso) : null; return d && !isNaN(d) ? d.toLocaleDateString('en', { year: 'numeric', month: 'long' }) : ''; };
@@ -359,7 +358,6 @@ if (donationForm) {
         `<div><dt>Province</dt><dd>${esc(m.province || '—')}</dd></div>` +
         `<div><dt>Pillar</dt><dd>${esc(m.pillar || '—')}</dd></div>` +
         (isB ? `<div><dt>People employed</dt><dd>${num(m.employees) ?? '—'}</dd></div>` : '') +
-        (isB ? `<div><dt>Monthly revenue</dt><dd>${money(m.monthlyRevenueSbd)}</dd></div>` : '') +
         (isB ? `<div><dt>Reporting month</dt><dd>${esc(m.month || '—')}</dd></div>` : '') +
         (m.startDate ? `<div><dt>Started</dt><dd>${started(m.startDate) || '—'}</dd></div>` : '') +
         `</dl>` +

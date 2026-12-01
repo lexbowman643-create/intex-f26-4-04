@@ -275,10 +275,10 @@ async function getNewsPhoto(slug, versionId) {
 async function publicResults() {
   const businesses = await query(
     `SELECT b.business_id, b.business_name, b.province, b.start_date, b.latitude, b.longitude, p.pillar_name,
-            latest.employees, latest.monthly_revenue_sbd, latest.period_month, latest.reviewed_at
+            latest.employees, latest.period_month, latest.reviewed_at
      FROM businesses b JOIN pillars p ON p.pillar_id = b.pillar_id
      LEFT JOIN LATERAL (
-       SELECT e.employees, e.monthly_revenue_sbd, to_char(e.period_month, 'YYYY-MM') AS period_month, e.reviewed_at
+       SELECT e.employees, to_char(e.period_month, 'YYYY-MM') AS period_month, e.reviewed_at
        FROM field_entries e WHERE e.business_id = b.business_id AND e.review_status = 'approved'
        ORDER BY e.period_month DESC, e.entry_date DESC LIMIT 1) latest ON TRUE
      WHERE b.is_active ORDER BY b.business_name`,
@@ -300,7 +300,7 @@ async function publicResults() {
     businesses: rows.map(r => ({
       name: r.business_name, province: r.province, pillar: r.pillar_name, startDate: r.start_date,
       latitude: r.latitude == null ? null : Number(r.latitude), longitude: r.longitude == null ? null : Number(r.longitude),
-      employees: r.employees, monthlyRevenueSbd: r.monthly_revenue_sbd == null ? null : Number(r.monthly_revenue_sbd), month: r.period_month,
+      employees: r.employees, month: r.period_month,
     })),
     projects: projects.rows.map(r => ({
       name: r.project_name, province: r.province, pillar: r.pillar_name,
