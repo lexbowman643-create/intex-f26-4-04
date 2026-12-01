@@ -128,7 +128,12 @@ app.use((req, res, next) => {
 
 // ── Routes ──────────────────────────────────────────────────────────────────
 
-app.use(require('./routes/auth'));
+const authRoutes = require('./routes/auth');
+app.use((req, res, next) => {
+  res.locals.demoLogin = authRoutes.DEV_LOGIN; // drives the warning banner
+  next();
+});
+app.use(authRoutes);
 app.use('/api/app', require('./routes/api'));
 app.use('/admin/users', require('./routes/users'));
 app.use('/admin', require('./routes/admin'));

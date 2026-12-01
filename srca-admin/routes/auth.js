@@ -39,22 +39,22 @@ const attemptLimiter = rateLimit({
     }),
 });
 
-// ── Development shortcut ────────────────────────────────────────────────────
+// ── Demo sign-in shortcut ───────────────────────────────────────────────────
 // One-click sign-in as a demo account, skipping password and MFA, so the team
-// doesn't re-enroll MFA every time the dev server restarts.
-// It is ON only when BOTH are true:
-//   - DEV_LOGIN=on, which only `npm run dev` sets (package.json), and
-//   - NODE_ENV is not "production".
-// `npm start` (what Beanstalk runs) never sets DEV_LOGIN, so the route
-// below doesn't exist on the live site.
-const DEV_LOGIN = process.env.DEV_LOGIN === 'on' && process.env.NODE_ENV !== 'production';
+// can test and demo quickly.
+// ON BY DEFAULT, including on the hosted site, until the team turns it off
+// with the environment setting DEV_LOGIN=off (a Beanstalk environment property).
+// While it is on, anyone who finds the site can open it as an admin, and every
+// staff page shows a warning banner. Turn it off before real SRCA data is
+// entered, and before judging (MFA is a client requirement).
+const DEV_LOGIN = process.env.DEV_LOGIN !== 'off';
 const DEV_ACCOUNTS = [
   ['admin@srca.test', 'Admin'],
   ['editor@srca.test', 'Editor'],
   ['field@srca.test', 'Field staff'],
   ['viewer@srca.test', 'Viewer'],
 ];
-if (DEV_LOGIN) console.warn('[auth] DEV_LOGIN is on: one-click demo sign-in enabled. Never use this in production.');
+if (DEV_LOGIN) console.warn('[auth] Demo sign-in is ON: anyone can sign in as a demo admin. Set DEV_LOGIN=off to disable.');
 
 const PENDING_MINUTES = 10;
 const MAX_CODE_FAILURES = 5;
@@ -277,4 +277,5 @@ router.post('/account', requireLogin, attemptLimiter, async (req, res, next) => 
   }
 });
 
+router.DEV_LOGIN = DEV_LOGIN;
 module.exports = router;

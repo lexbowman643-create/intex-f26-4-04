@@ -10,6 +10,9 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
+<% if (typeof demoLogin !== 'undefined' && demoLogin && user) { %>
+<p class="demo-banner" role="note">Demo sign-in is on: anyone can open this site as an admin without a password. Set <code>DEV_LOGIN=off</code> before entering real SRCA data.</p>
+<% } %>
 <header class="top">
   <a class="brand" href="<%= user ? '/admin' : '/login' %>"><span class="brand-mark" aria-hidden="true">✳</span> SRCA Staff</a>
   <% if (user) { %>

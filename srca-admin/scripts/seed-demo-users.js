@@ -1,6 +1,6 @@
-// Add the four demo accounts (admin@, editor@, field@, viewer@srca.test) to a
-// DEVELOPMENT database, so the one-click dev sign-in works there too.
-// Refuses to run when NODE_ENV=production.
+// Add the four demo accounts (admin@, editor@, field@, viewer@srca.test) to the
+// database, so the one-click demo sign-in works there too.
+// Refuses to run when demo sign-in has been turned off (DEV_LOGIN=off).
 // Usage: npm run db:demo-users
 
 require('../lib/env');
@@ -16,8 +16,8 @@ const DEMO = [
 ];
 
 (async () => {
-  if (process.env.NODE_ENV === 'production') {
-    console.error('Refusing to add demo accounts to a production database.');
+  if (process.env.DEV_LOGIN === 'off') {
+    console.error('Demo sign-in is turned off (DEV_LOGIN=off), so demo accounts are not added.');
     process.exit(1);
   }
   if (!db.configured) {

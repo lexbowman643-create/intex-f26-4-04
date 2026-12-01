@@ -74,6 +74,10 @@ Defined in `lib/permissions.js`, the single source of truth. The menu and the se
 
 Why there are four roles instead of three: most SRCA staff are field staff, who must record results without being able to publish or see donor data. None of the client's three roles fit them.
 
+## Demo sign-in (ON by default, turn it off before real use)
+
+The login page has one-click buttons for the four demo accounts, skipping password and MFA. **They are on everywhere, including the hosted site**, until the environment setting `DEV_LOGIN=off` is added (on Beanstalk: Configuration → Updates, monitoring, and logging → Environment properties). While it's on, anyone who finds the site can sign in as an admin, and every staff page shows a warning banner. Turn it off before real SRCA data is entered and before judging. To remove the demo accounts themselves, deactivate them on the Staff accounts page.
+
 ## Security features
 
 - Passwords hashed with scrypt; 12+ characters; temporary passwords must be replaced at first sign-in.
@@ -108,7 +112,7 @@ Settings come from environment variables, or from a `.env` file in development (
 | `db/owner-defaults.sql` | Run as `srca_owner` before schema.sql; assigns default table/sequence grants without changing roles or passwords |
 | `npm run db:setup` | Runs owner-defaults.sql then schema.sql in one transaction as `srca_owner`; safe to repeat |
 | `npm run db:admin -- "Full Name" email` | Creates the first real admin and prints a temporary password |
-| `npm run db:demo-users` | Development only: adds the four demo accounts |
+| `npm run db:demo-users` | Adds the four demo accounts (refused when `DEV_LOGIN=off`) |
 | `db/assumed-tables.sql` | Columns the dashboard and CRM export expect from the CRM tables (not built yet) |
 
 Database roles and grants:

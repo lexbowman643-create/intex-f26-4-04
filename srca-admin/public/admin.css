@@ -102,3 +102,5 @@ tr.inactive td { color: var(--muted); }
 .dev-buttons { display: flex; flex-wrap: wrap; gap: .5rem; }
 .dev-buttons form { margin: 0; }
 .shell--bare main { gap: 1rem; }
+.demo-banner { margin: 0; padding: .5rem clamp(1rem, 3vw, 2rem); background: var(--gold); color: var(--ink); font-size: .9rem; font-weight: 600; }
+.demo-banner code { background: #fff8; }
