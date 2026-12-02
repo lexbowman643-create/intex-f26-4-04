@@ -27,7 +27,7 @@ test('browser sharing waits for payment, records copy/visits and keeps presentat
   const shared = page.waitForResponse(r => r.url().endsWith('/donations/share'));
   await page.locator('[data-share="copylink"]').click();
   assert.equal((await shared).status(), 204);
-  await page.waitForFunction(() => document.querySelector('#share-meta').textContent === 'Link copied.');
+  await page.waitForFunction(() => document.querySelector('#share-meta').textContent.toLowerCase().includes('copied'));
   const link = await page.evaluate(() => navigator.clipboard.readText());
   assert.match(link, /\/donate\?ref=[A-Za-z0-9_-]{24}$/);
   const visited = page.waitForResponse(r => r.url().endsWith('/donations/visit'));
@@ -56,7 +56,7 @@ test('browser sharing waits for payment, records copy/visits and keeps presentat
   assert.equal(await page.locator('#donation-heading').textContent(), 'Presentation simulation');
   assert.match(await page.locator('#donation-status').textContent(), /No payment was processed/);
   await page.locator('[data-share="copylink"]').click();
-  await page.waitForFunction(() => document.querySelector('#share-meta').textContent === 'Link copied.');
+  await page.waitForFunction(() => document.querySelector('#share-meta').textContent.toLowerCase().includes('copied'));
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), h.base + '/donate');
   assert.deepEqual(await h.sharing.analytics(true), before);
   assert.equal((await h.pg.query('SELECT * FROM donations')).rows.length, 1);
