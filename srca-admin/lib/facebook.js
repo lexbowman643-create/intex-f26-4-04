@@ -11,7 +11,7 @@
 //
 // Settings (Beanstalk environment properties; the secret via Secrets Manager):
 //   FACEBOOK_APP_ID, FACEBOOK_APP_SECRET   from developers.facebook.com → your app
-//   PUBLIC_BASE_URL       optional, e.g. https://srca.4-04.is404.net (otherwise taken from the request)
+//   STAFF_BASE_URL        https://staff.4-04.is404.net (required in production)
 //   FACEBOOK_GRAPH_VERSION optional, e.g. v24.0 (otherwise the app's default version)
 
 const crypto = require('crypto');
@@ -29,7 +29,7 @@ const configured = Boolean(APP_ID && APP_SECRET);
 const PROVIDER = 'facebook';
 
 function baseUrl(req) {
-  return (process.env.PUBLIC_BASE_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
+  return require('./origins').origin('staff', req);
 }
 
 const redirectUri = req => `${baseUrl(req)}/auth/facebook/callback`;

@@ -32,7 +32,7 @@ const DESIGNATIONS = {
 const MIN_CENTS = 100; // $1
 const MAX_CENTS = 2500000; // $25,000 online; larger gifts are arranged with staff
 
-const baseUrl = req => (process.env.PUBLIC_BASE_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
+const baseUrl = req => require('./origins').origin('public', req);
 
 /** Clean the donate form, or { errors }. */
 function cleanGift(body) {

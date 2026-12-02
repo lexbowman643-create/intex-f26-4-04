@@ -19,6 +19,8 @@ const { SCREENS } = require('./lib/screens');
 const app = express();
 const production = process.env.NODE_ENV === 'production';
 let publicWebsite;
+const origins = require('./lib/origins');
+const sessionCookie = require('./lib/session-cookie');
 
 let secret = process.env.SESSION_SECRET;
 if (production && (!secret || !/^[a-f0-9]{64,}$/i.test(secret) || new Set(secret.toLowerCase()).size < 8)) {
@@ -38,10 +40,12 @@ app.set('views', path.join(__dirname, 'views'));
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
 
+app.use(origins.boundary);
+
 // HTTPS only. The load balancer terminates TLS and tells us the original
 // protocol in X-Forwarded-Proto; anything that arrived over HTTP is redirected.
 if (production) {
-  app.use((req, res, next) => (req.secure ? next() : res.redirect(301, `https://${req.headers.host}${req.originalUrl}`)));
+  app.use((req, res, next) => (req.secure ? next() : res.redirect(308, `${origins.origin(req.site || 'public', req)}${req.originalUrl}`)));
 }
 
 // Security headers. The content security policy allows only our own files,
@@ -66,8 +70,25 @@ app.use(
 const storyContent = require('./lib/content');
 const news = db.configured ? storyContent : undefined;
 
-// The imported public handler reserves staff/API paths and needs no session.
-app.use((req, res, next) => Promise.resolve(publicWebsite(req, res, next, news)).catch(next));
+// Recovery only accesses the browser's own offline storage.
+app.use(require('./routes/field-migration'));
+const publicApi = require('./routes/public-api');
+const publicRouter = express.Router();
+publicRouter.use('/api/public', express.urlencoded({ extended: false, limit: '20kb' }), publicApi);
+publicRouter.use((req, res, next) => /^\/(admin|admin-assets|app|auth|login|logout|account|dev-login)(\/|$)/i.test(req.path) ? res.sendStatus(404) : next());
+publicRouter.use((req, res, next) => Promise.resolve(publicWebsite(req, res, next, news)).catch(next));
+publicRouter.use((req, res) => res.sendStatus(404));
+app.use((req, res, next) => {
+  res.locals.publicBaseUrl = origins.split ? origins.origin('public', req) : '';
+  if (req.site === 'public') return publicRouter(req, res, next);
+  if (req.site === 'staff') {
+    res.set('X-Robots-Tag', 'noindex');
+    if (req.path === '/' && ['GET', 'HEAD'].includes(req.method)) return res.redirect('/admin');
+    if (/^\/api\/public(?:\/|$)/i.test(req.path)) return res.sendStatus(404);
+    return next();
+  }
+  Promise.resolve(publicWebsite(req, res, next, news)).catch(next);
+});
 
 // Small, cacheable stylesheet: the whole admin site's CSS is a few KB, in
 // keeping with the client's low-bandwidth goal.
@@ -92,13 +113,13 @@ app.use((req, res, next) => {
 // Public form endpoints and read-only data for the public site. Mounted
 // before sessions so visitors never get a session cookie; see the file for
 // how they are protected instead.
-app.use('/api/public', require('./routes/public-api'));
+app.use('/api/public', publicApi);
 // Facebook's servers post data-deletion requests here (no session or CSRF token).
 const facebookRoutes = require('./routes/facebook');
 app.use(facebookRoutes.deletion);
 
 // ── Sessions (the sign-in cookie) ───────────────────────────────────────────
-// The browser holds only a random session ID in a cookie named srca.sid. The
+// Production uses __Host-srca.sid; local HTTP uses srca.sid. The
 // cookie is HttpOnly (JavaScript can't read it), Secure in production (HTTPS
 // only) and SameSite=Lax (not sent on cross-site form posts).
 //
@@ -119,16 +140,27 @@ if (db.configured) {
 
 app.use(
   session({
-    name: 'srca.sid',
+    name: sessionCookie.name,
     secret,
     store,
     resave: false,
     saveUninitialized: false,
     rolling: true, // each click extends the session...
-    cookie: { httpOnly: true, secure: production, sameSite: 'lax', maxAge: 8 * 60 * 60 * 1000 }, // ...up to 8 idle hours
+    cookie: { ...sessionCookie.options, maxAge: 8 * 60 * 60 * 1000 }, // ...up to 8 idle hours
   }),
 );
 
+app.use((req, res, next) => {
+  if (origins.split && !['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+    const source = req.get('origin') || req.get('referer');
+    if (source) {
+      try { if (new URL(source).origin === origins.origin('staff', req)) return next(); } catch {}
+      if (req.path.startsWith('/api/')) return res.status(403).json({ error: 'origin' });
+      return res.status(403).send('Invalid staff request origin');
+    }
+  }
+  next();
+});
 app.use(loadUser);
 const readStoryForm = require('./lib/story-upload');
 app.post(['/admin/content/new', '/admin/content/:id(\\d+)'], (req, res, next) => {
@@ -172,6 +204,10 @@ app.use((req, res) => res.status(404).render('error', { title: 'Page not found',
 const DB_DOWN = ['ECONNREFUSED', 'ENOTFOUND', 'ETIMEDOUT', 'EAI_AGAIN', '57P01', '57P03'];
 app.use((err, req, res, next) => {
   if (res.headersSent) return next(err);
+  if (req.site === 'public') {
+    console.error('[public]', err.code || err.message);
+    return res.status(503).type('text').send('Temporarily unavailable');
+  }
   const dbDown = DB_DOWN.includes(err.code) || /timeout exceeded when trying to connect/i.test(err.message);
   // A table the code needs doesn't exist: the database is behind the code.
   if (err.code === '42P01' || err.code === '42703') {

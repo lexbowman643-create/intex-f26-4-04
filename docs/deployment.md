@@ -1,5 +1,9 @@
 # Production deployments
 
+Before deploying hostname separation, complete the DNS/certificate, origin-variable,
+provider-callback and device steps in [the rollout guide](hostname-separation.md).
+The workflow verifies both hostnames and rejects mixed routing after deployment.
+
 Normal password + MFA authentication is the production default. For explicitly
 authorized temporary testing, `MFA_TEST_MODE=on` skips MFA only after valid
 password verification. Remove it or set it to `off` before judging/client

@@ -2,7 +2,14 @@
 
 Project repository for Solomon Rise & Care Association.
 
-## Unified application
+## Shared deployment, separate websites
+
+Production serves the charity website at https://srca.4-04.is404.net and staff
+operations (including `/app/`) at https://staff.4-04.is404.net.
+See [hostname separation and field migration](docs/hostname-separation.md) before rollout.
+Both origins are required production environment properties; no new infrastructure or database is needed.
+
+## Local application
 
 Automatic production deployment and rollback: [deployment guide](docs/deployment.md).
 Pushes to main run tests, package the apps, and deploy to the existing Beanstalk

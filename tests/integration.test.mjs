@@ -1,3 +1,17 @@
+import { request as httpRequest } from 'node:http';
+// Node fetch may replace Host; raw HTTP is required to exercise virtual hosts.
+async function fetch(url, options = {}) {
+  if (!options.headers?.Host) return globalThis.fetch(url, options);
+  return new Promise((resolve, reject) => {
+    const req = httpRequest(url, { method: options.method || 'GET', headers: options.headers }, res => {
+      const chunks = [];
+      res.on('data', chunk => chunks.push(chunk));
+      res.on('end', () => resolve(new Response(options.method === 'HEAD' ? null : Buffer.concat(chunks), { status: res.statusCode, headers: res.headers })));
+    });
+    req.on('error', reject);
+    req.end(options.body == null ? undefined : String(options.body));
+  });
+}
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
@@ -57,10 +71,10 @@ writeFileSync(ca, rootCertificates[0]);
 test.after(() => rmSync(temp, { recursive: true, force: true }));
 function environment(extra = {}) {
   const env = { ...process.env };
-  for (const key of Object.keys(env)) if (/^(PG|RDS_|SESSION_SECRET|DEV_LOGIN|MFA_TEST_MODE|NODE_ENV|NODE_TLS_REJECT_UNAUTHORIZED|PHOTO_BUCKET)/.test(key)) delete env[key];
+  for (const key of Object.keys(env)) if (/^(PG|RDS_|SESSION_SECRET|DEV_LOGIN|MFA_TEST_MODE|NODE_ENV|NODE_TLS_REJECT_UNAUTHORIZED|PHOTO_BUCKET|PUBLIC_BASE_URL|STAFF_BASE_URL)/.test(key)) delete env[key];
   return { ...env, NODE_ENV: 'test', PORT: '0', ...extra };
 }
-const production = { NODE_ENV: 'production', PGHOST: '127.0.0.1', PGPORT: '1', PGDATABASE: 'intex', PGUSER: 'srca_app', PGSSLROOTCERT: ca, SESSION_SECRET: randomBytes(32).toString('hex') };
+const production = { PUBLIC_BASE_URL: 'https://srca.4-04.is404.net', STAFF_BASE_URL: 'https://staff.4-04.is404.net', NODE_ENV: 'production', PGHOST: '127.0.0.1', PGPORT: '1', PGDATABASE: 'intex', PGUSER: 'srca_app', PGSSLROOTCERT: ca, SESSION_SECRET: randomBytes(32).toString('hex') };
 async function start(t, extra = {}, entry = 'srca-admin/server.js') {
   const child = spawn(process.execPath, [entry], { env: environment(extra), stdio: ['ignore', 'pipe', 'pipe'] });
   t.after(() => { child.kill(); });
@@ -168,7 +182,7 @@ test('production uses one fixed PORT and serves all public images/fonts under un
   await new Promise(resolve => probe.close(resolve));
   const base = await start(t, { ...production, PORT: String(port) });
   assert.equal(new URL(base).port, String(port));
-  const headers = { 'X-Forwarded-Proto': 'https' };
+  const headers = { Host: 'srca.4-04.is404.net', 'X-Forwarded-Proto': 'https' };
   const images = new Set();
   for (const route of ['/', '/about', '/join', '/donate', '/contact']) {
     const res = await fetch(base + route, { headers });
@@ -208,13 +222,17 @@ test('production liveness and public pages survive unavailable database', async 
     assert.equal(health.headers.get('set-cookie'), null);
     assert.equal(health.headers.get('location'), null);
   }
-  assert.equal((await fetch(base, { redirect: 'manual' })).status, 301);
+  assert.equal((await fetch(base, { headers: { Host: 'srca.4-04.is404.net' }, redirect: 'manual' })).status, 308);
   for (const route of ['/', '/site.css', '/site.js', '/app/', '/app/sw.js', '/admin-assets/admin.css']) {
-    assert.equal((await fetch(base + route, { headers: { 'X-Forwarded-Proto': 'https' } })).status, 200, route);
+    assert.equal((await fetch(base + route, { headers: { Host: /^\/(app|admin-assets)/.test(route) ? 'staff.4-04.is404.net' : 'srca.4-04.is404.net', 'X-Forwarded-Proto': 'https' } })).status, 200, route);
   }
 });
 test('production rejects unsafe configuration', () => {
   for (const [overrides, expected] of [
+    [{ PUBLIC_BASE_URL: '' }, /PUBLIC_BASE_URL/],
+    [{ STAFF_BASE_URL: '' }, /STAFF_BASE_URL/],
+    [{ STAFF_BASE_URL: 'https://srca.4-04.is404.net' }, /distinct hosts/],
+    [{ STAFF_BASE_URL: 'http://staff.4-04.is404.net' }, /HTTPS origin/],
     [{ PGHOST: '' }, /demo mode is disabled/],
     [{ PGSSL: 'off' }, /TLS cannot be disabled/],
     [{ NODE_TLS_REJECT_UNAUTHORIZED: '0' }, /TLS verification cannot be disabled/],

@@ -55,7 +55,7 @@ function sameSite(req, res, next) {
   const origin = req.get('origin') || req.get('referer');
   if (!origin) return next(); // some privacy tools strip both; the honeypot and rate limit still apply
   try {
-    if (new URL(origin).host === req.get('host')) return next();
+    if (new URL(origin).origin === require('../lib/origins').origin('public', req)) return next();
   } catch {
     /* fall through */
   }
