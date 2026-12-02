@@ -85,7 +85,9 @@ router.post('/inquiries', sameSite, limiter(), needDatabase, async (req, res, ne
     const saved = await crm.createInquiry(inquiry);
     reply(req, res, 200, { ok: true });
     // Triage, auto-reply and staff notification happen after the visitor's "thank you".
-    crm.afterSubmission(saved, inquiry);
+    crm.afterSubmission(saved, inquiry).catch(err => {
+      console.error(`[crm] Inquiry ${saved.inquiryId}: post-submission processing failed (${err.code || err.name || 'Error'})`);
+    });
   } catch (err) {
     next(err);
   }

@@ -110,56 +110,74 @@ async function createInquiry(inquiry) {
   return saved;
 }
 
-/**
- * After a submission is saved: AI triage suggestion and a draft reply (both
- * wait for a staff member to approve), then the standard auto-reply and a
- * notification. Runs after the visitor already has their "thank you", so a
- * slow AI service never delays them. Errors are logged, never lost silently.
- */
+/** Run post-submission steps after the public response has been sent. */
 async function afterSubmission(saved, inquiry) {
-  try {
-    const suggestion = await ai.triage({
-      type: inquiry.type, message: inquiry.message, organization: inquiry.organization,
-      interests: inquiry.interests.join(', '), givingRange: inquiry.givingRange, supportType: inquiry.supportType,
-    });
-    // Suggest the least-busy staff member (the current owner, if there is one).
-    const staff = await owners();
-    const suggestedOwner = saved.ownerId || (staff.slice().sort((a, b) => a.open - b.open)[0] || {}).id || null;
-    // A suggestion only: the contact's type, pillar, owner and spam flag stay as
-    // they are until a staff member approves it on the contact page.
-    await query(
+  async function step(name, run) {
+    try {
+      return await run();
+    } catch (err) {
+      console.error(`[crm] Inquiry ${saved.inquiryId}: ${name} failed (${err.code || err.name || 'Error'})`);
+    }
+  }
+
+  async function sendEmail(message) {
+    const outcome = await mailer.send({ ...message, inquiryId: saved.inquiryId });
+    if (!['sent', 'duplicate'].includes(outcome.status)) {
+      console.warn(`[crm] Inquiry ${saved.inquiryId}: ${message.kind} email ${outcome.id ?? '(no outbox row)'}: ${outcome.status}`);
+    }
+  }
+
+  const triageInput = { ...inquiry, interests: inquiry.interests.join(', ') };
+  const suggestion = (await step('classification', () => ai.triage(triageInput))) || ai.triageRules(triageInput);
+  const recordSuggestion = async () => {
+    const staff = (await step('suggested owner lookup', owners)) || [];
+    const owner = saved.ownerId
+      ? staff.find(person => person.id === saved.ownerId)
+      : staff.sort((a, b) => a.open - b.open)[0];
+    await step('save category suggestion', () => query(
       `UPDATE inquiries SET ai_type = $2, ai_pillar_id = $3, ai_value = $4, ai_spam = $5, ai_owner_user_id = $6,
          ai_source = $7, ai_reason = $8, ai_review = 'pending' WHERE inquiry_id = $1`,
-      [saved.inquiryId, suggestion.type, suggestion.pillarId, suggestion.value, suggestion.spam, suggestedOwner, suggestion.source, suggestion.reason],
-    );
-    if (suggestion.spam) return; // likely spam: no emails and no draft until a person looks
+      [saved.inquiryId, suggestion.type, suggestion.pillarId, suggestion.value, suggestion.spam, saved.ownerId || owner?.id || null, suggestion.source, suggestion.reason],
+    ));
+    return owner?.name || 'The SRCA team';
+  };
 
-    // A first reply, drafted now so it's ready when staff open the inquiry.
-    // It waits for approval; nothing is sent from here.
-    const signer = suggestedOwner ? ((staff.find(s => s.id === suggestedOwner) || {}).name || 'The SRCA team') : 'The SRCA team';
-    const draft = await ai.draftReply({ name: inquiry.name, organization: inquiry.organization }, { type: suggestion.type, message: inquiry.message }, signer);
-    await saveDraft(saved.inquiryId, draft);
-
-    const values = await settings.all();
-    const first = inquiry.name.split(' ')[0];
-    await mailer.send({
-      kind: 'autoreply', to: inquiry.email, inquiryId: saved.inquiryId,
-      subject: values.autoreply_subject, body: values.autoreply_body.replace(/\{name\}/g, first),
-    });
-    // Notify the owner; with no owner yet, notify the admins.
-    const emails = saved.ownerId
-      ? (await query('SELECT email FROM staff_users WHERE user_id = $1 AND is_active', [saved.ownerId])).rows
-      : (await query(`SELECT email FROM staff_users WHERE is_active AND role_code = 'admin'`)).rows;
-    for (const r of emails) {
-      await mailer.send({
-        kind: 'notify', to: r.email, inquiryId: saved.inquiryId,
-        subject: `New ${TYPE_LABELS[inquiry.type].toLowerCase()} inquiry from ${inquiry.name}`,
-        body: `${inquiry.name}${inquiry.organization ? ` (${inquiry.organization})` : ''} sent an inquiry${saved.repeat ? ' (they have written before)' : ''}.\n\n${inquiry.message.slice(0, 500)}\n\nA suggested category and a draft reply are waiting for your approval in the SRCA staff site: /admin/inquiries/${saved.contactId}`,
-      });
-    }
-  } catch (err) {
-    console.error(`[crm] after-submission step failed for inquiry ${saved.inquiryId}: ${err.message}`);
+  if (suggestion.spam) {
+    console.info(`[crm] Inquiry ${saved.inquiryId}: automatic emails and draft skipped (likely spam, source: ${suggestion.source})`);
+    await recordSuggestion();
+    return;
   }
+
+  await Promise.all([
+    step('send confirmation', async () => {
+      const values = (await step('load confirmation settings', settings.all)) || settings.DEFAULTS;
+      await sendEmail({
+        kind: 'autoreply', to: inquiry.email, subject: values.autoreply_subject,
+        body: values.autoreply_body.replace(/\{name\}/g, () => inquiry.name.split(' ')[0]),
+      });
+    }),
+    step('notify staff', async () => {
+      const emails = saved.ownerId
+        ? (await query('SELECT email FROM staff_users WHERE user_id = $1 AND is_active', [saved.ownerId])).rows
+        : (await query(`SELECT email FROM staff_users WHERE is_active AND role_code = 'admin'`)).rows;
+      for (const { email } of emails) {
+        await step('send staff notification', () => sendEmail({
+          kind: 'notify', to: email,
+          subject: `New ${TYPE_LABELS[inquiry.type].toLowerCase()} inquiry from ${inquiry.name}`,
+          body: `${inquiry.name}${inquiry.organization ? ` (${inquiry.organization})` : ''} sent an inquiry${saved.repeat ? ' (they have written before)' : ''}.\n\n${inquiry.message.slice(0, 500)}\n\nReview this inquiry in the SRCA staff site: /admin/inquiries/${saved.contactId}`,
+        }));
+      }
+    }),
+    step('prepare draft', async () => {
+      const signer = await recordSuggestion();
+      const draft = await step('generate draft', () => ai.draftReply(
+        { name: inquiry.name, organization: inquiry.organization },
+        { type: suggestion.type, message: inquiry.message },
+        signer,
+      ));
+      if (draft) await step('save draft', () => saveDraft(saved.inquiryId, draft));
+    }),
+  ]);
 }
 
 // ── Lists and records for staff ─────────────────────────────────────────────

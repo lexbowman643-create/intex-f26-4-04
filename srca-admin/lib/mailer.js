@@ -8,7 +8,7 @@
 // The server's instance role needs ses:SendEmail. Without MAIL_FROM, messages
 // stay in the outbox with status "not_configured" and nothing is sent.
 
-const { query } = require('./db');
+const { query, transaction } = require('./db');
 
 const FROM = process.env.MAIL_FROM || null;
 let ses;
@@ -29,23 +29,33 @@ async function deliver(to, subject, body) {
  * can't lose an inquiry or block a staff action.
  */
 async function send({ kind, to, subject, body, inquiryId = null, userId = null }) {
-  const inserted = await query(
-    `INSERT INTO email_outbox (kind, to_address, subject, body, inquiry_id, created_by, status)
-     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING email_id`,
-    [kind, to, subject, body, inquiryId, userId, FROM ? 'queued' : 'not_configured'],
-  );
+  const params = [kind, to, subject, body, inquiryId, userId, FROM ? 'queued' : 'not_configured'];
+  const insert = `INSERT INTO email_outbox (kind, to_address, subject, body, inquiry_id, created_by, status)
+     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING email_id`;
+  const automatic = inquiryId != null && (kind === 'autoreply' || kind === 'notify');
+  // Serialize outbox claims for the same inquiry before calling SES.
+  const inserted = automatic ? await transaction(async client => {
+    const inquiry = await client.query('SELECT inquiry_id FROM inquiries WHERE inquiry_id = $1 FOR NO KEY UPDATE', [inquiryId]);
+    if (!inquiry.rows.length) return null;
+    const existing = await client.query(
+      'SELECT email_id FROM email_outbox WHERE inquiry_id = $1 AND kind = $2 AND lower(to_address) = lower($3) LIMIT 1',
+      [inquiryId, kind, to],
+    );
+    return existing.rows.length ? { duplicateId: existing.rows[0].email_id } : client.query(insert, params);
+  }) : await query(insert, params);
   if (!inserted) return { status: 'no_database' };
+  if (inserted.duplicateId) return { id: inserted.duplicateId, status: 'duplicate' };
   const id = inserted.rows[0].email_id;
   if (!FROM) return { id, status: 'not_configured' };
   try {
     await deliver(to, subject, body);
-    await query(`UPDATE email_outbox SET status = 'sent', sent_at = NOW() WHERE email_id = $1`, [id]);
-    return { id, status: 'sent' };
   } catch (err) {
     await query(`UPDATE email_outbox SET status = 'failed', error = $2 WHERE email_id = $1`, [id, String(err.message).slice(0, 500)]);
-    console.error(`[mail] Sending to ${to} failed: ${err.message}`);
+    console.error(`[mail] Outbox email ${id}: SES send failed (${err.code || err.name || 'Error'})`);
     return { id, status: 'failed' };
   }
+  await query(`UPDATE email_outbox SET status = 'sent', sent_at = NOW() WHERE email_id = $1`, [id]);
+  return { id, status: 'sent' };
 }
 
 module.exports = { send, configured: Boolean(FROM) };

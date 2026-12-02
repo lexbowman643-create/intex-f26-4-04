@@ -52,3 +52,109 @@ for (const status of ['sent', 'failed', 'not_configured']) {
     }
   });
 }
+
+const ai = require('./lib/ai');
+const settings = require('./lib/settings');
+const saved = { inquiryId: 42, contactId: 7, ownerId: null, repeat: false };
+const inquiry = {
+  name: 'Example Visitor', email: 'visitor@example.test', type: 'other',
+  message: 'I would like to learn about your education programs.', interests: [],
+};
+
+for (const failure of ['none', 'classification', 'save category', 'generate draft', 'save draft', 'confirmation', 'first notification', 'spam', 'spam fallback']) {
+  test(`Post-submission workflow: ${failure}`, async t => {
+    const errors = t.mock.method(console, 'error', () => {});
+    const info = t.mock.method(console, 'info', () => {});
+    const writes = [];
+    t.mock.method(db, 'query', async (sql, params) => {
+      if (sql.includes('SELECT u.user_id')) return { rows: [{ id: 9, name: 'Staff', open: 0 }] };
+      if (sql.includes('SELECT email')) return { rows: [{ email: 'one@example.test' }, { email: 'two@example.test' }] };
+      if (sql.includes('SET ai_type')) {
+        if (failure === 'save category') throw new Error('database error');
+        writes.push({ kind: 'category', params });
+      } else if (sql.includes('SET draft_subject')) {
+        if (failure === 'save draft') throw new Error('database error');
+        writes.push({ kind: 'draft', params });
+      } else assert.fail('Unexpected query');
+      return { rows: [] };
+    });
+    t.after(() => { delete require.cache[require.resolve('./lib/crm')]; });
+    t.mock.method(settings, 'all', async () => ({ autoreply_subject: 'Thank you', autoreply_body: 'Hi {name}' }));
+    t.mock.method(ai, 'triage', async () => {
+      if (failure === 'classification' || failure === 'spam fallback') throw new Error('classification unavailable');
+      return { type: 'other', spam: failure === 'spam', source: 'gemini' };
+    });
+    const draft = t.mock.method(ai, 'draftReply', async () => {
+      if (failure === 'generate draft') throw new Error('draft unavailable');
+      return { subject: 'Draft', body: 'Pending review', source: 'gemini' };
+    });
+    const mailer = require('./lib/mailer');
+    const emails = [];
+    t.mock.method(mailer, 'send', async mail => {
+      emails.push(mail);
+      if (failure === 'confirmation' && mail.kind === 'autoreply') throw new Error('outbox unavailable');
+      if (failure === 'first notification' && mail.to === 'one@example.test') throw new Error('outbox unavailable');
+      return { status: 'sent' };
+    });
+    const crm = require('./lib/crm');
+    await crm.afterSubmission(saved, failure === 'spam fallback' ? { ...inquiry, message: 'casino promotion offer' } : inquiry);
+
+    if (failure.startsWith('spam')) {
+      assert.equal(writes[0].params[4], true);
+      assert.equal(emails.length, 0);
+      assert.equal(draft.mock.callCount(), 0);
+      assert.match(info.mock.calls[0].arguments[0], /42.*skipped.*spam/);
+    } else {
+      assert.deepEqual(emails.map(({ kind, to }) => [kind, to]).sort(), [
+        ['autoreply', 'visitor@example.test'], ['notify', 'one@example.test'], ['notify', 'two@example.test'],
+      ]);
+      assert.equal(emails.find(mail => mail.kind === 'autoreply').body, 'Hi Example');
+      assert.ok(emails.every(mail => mail.inquiryId === 42));
+      assert.equal(writes.some(write => write.kind === 'draft'), !['generate draft', 'save draft'].includes(failure));
+      if (failure === 'classification') assert.equal(writes[0].params[6], 'rules');
+      if (failure !== 'none') assert.match(errors.mock.calls[0].arguments[0], /Inquiry 42: .*failed/);
+    }
+  });
+}
+
+test('Automatic emails claim the outbox once per inquiry, kind and recipient', async t => {
+  const sender = process.env.MAIL_FROM;
+  process.env.MAIL_FROM = 'sender@example.test';
+  t.after(() => {
+    if (sender === undefined) delete process.env.MAIL_FROM;
+    else process.env.MAIL_FROM = sender;
+    delete require.cache[require.resolve('./lib/mailer')];
+  });
+
+  const outbox = new Map();
+  let pending = Promise.resolve();
+  t.mock.method(db, 'transaction', work => {
+    const result = pending.then(() => work({
+      async query(sql, params) {
+        if (sql.includes('FOR NO KEY UPDATE')) return { rows: [{ inquiry_id: 42 }] };
+        if (sql.startsWith('SELECT email_id')) {
+          const existing = outbox.get(params.map(value => String(value).toLowerCase()).join('|'));
+          return { rows: existing ? [{ email_id: existing }] : [] };
+        }
+        assert.match(sql, /^INSERT INTO email_outbox/);
+        const [kind, to, , , id] = params;
+        const emailId = outbox.size + 1;
+        outbox.set([id, kind, to.toLowerCase()].join('|'), emailId);
+        return { rows: [{ email_id: emailId }] };
+      },
+    }));
+    pending = result;
+    return result;
+  });
+  t.mock.method(db, 'query', async sql => assert.match(sql, /status = 'sent'/));
+  const sent = t.mock.method(SESv2Client.prototype, 'send', async () => {});
+  delete require.cache[require.resolve('./lib/mailer')];
+  const mailer = require('./lib/mailer');
+  const message = { kind: 'autoreply', to: 'visitor@example.test', subject: 'Thank you', body: 'Hello', inquiryId: 42 };
+
+  const outcomes = await Promise.all([mailer.send(message), mailer.send({ ...message, to: message.to.toUpperCase() })]);
+  assert.deepEqual(outcomes, [{ id: 1, status: 'sent' }, { id: 1, status: 'duplicate' }]);
+  assert.equal((await mailer.send({ ...message, kind: 'notify' })).status, 'sent');
+  assert.equal((await mailer.send({ ...message, inquiryId: 43 })).status, 'sent');
+  assert.equal(sent.mock.callCount(), 3);
+});
