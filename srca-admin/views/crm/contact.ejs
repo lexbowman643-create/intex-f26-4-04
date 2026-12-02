@@ -142,7 +142,7 @@
     <% if (!contact.people.length) { %><p class="muted small">No one else yet.</p><% } %>
     <ul class="timeline">
       <% contact.people.forEach(p => { %><li><strong><%= p.full_name %></strong><%= p.role_title ? `, ${p.role_title}` : '' %><br><span class="small muted"><%= [p.email, p.phone].filter(Boolean).join(' · ') %></span>
-        <% if (editable) { %><form method="post" action="/admin/inquiries/<%= contact.id %>/people/<%= p.person_id %>/delete" data-confirm="Remove <%= p.full_name %> from this record?"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="link small" type="submit">Remove</button></form><% } %></li><% }) %>
+        <% if (can('records.hardDelete')) { %><form method="post" action="/admin/inquiries/<%= contact.id %>/people/<%= p.person_id %>/delete" data-confirm="Remove <%= p.full_name %> from this record?"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="link small" type="submit">Remove</button></form><% } %></li><% }) %>
     </ul>
     <% if (editable) { %>
     <form method="post" action="/admin/inquiries/<%= contact.id %>/people" class="form" style="margin-top: 1rem">

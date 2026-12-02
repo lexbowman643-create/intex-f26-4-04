@@ -8,17 +8,27 @@
   <fieldset>
     <legend>Role</legend>
     <% Object.entries(roles).forEach(([code, role]) => { %>
-      <label class="choice"><input type="radio" name="role" value="<%= code %>" <%= (values.role || 'editor') === code ? 'checked' : '' %> required>
+      <label class="choice"><input type="radio" name="role" value="<%= code %>" <%= (values.role || 'field') === code ? 'checked' : '' %> required>
         <span><strong><%= role.label %></strong> <span class="muted"><%= role.description %></span></span></label>
     <% }) %>
   </fieldset>
   <label data-pillar-field>Pillar (Staff role only)
     <select name="pillarId">
-      <option value="">Choose a pillar</option>
+      <option value="">Choose an assignment</option>
+      <option value="all" <%= values.pillarId === 'all' ? 'selected' : '' %>>All pillars</option>
       <% pillars.forEach(p => { %><option value="<%= p.id %>" <%= String(values.pillarId) === String(p.id) ? 'selected' : '' %>><%= p.name %></option><% }) %>
     </select>
   </label>
-  <p class="muted small">They’ll get a temporary password to replace at first sign-in, then set up two-step sign-in.</p>
+  <div class="password-fields">
+    <% for (const [name, label] of [['password', 'Password'], ['confirmPassword', 'Confirm password']]) { %>
+      <label for="staff-<%= name %>"><%= label %></label>
+      <div class="password-control">
+        <input id="staff-<%= name %>" name="<%= name %>" type="password" autocomplete="new-password" minlength="<%= minLength %>" maxlength="200" required>
+        <button type="button" class="link" data-password-toggle aria-controls="staff-<%= name %>" aria-pressed="false" aria-label="Show <%= label.toLowerCase() %>">Show</button>
+      </div>
+    <% } %>
+  </div>
+  <p class="muted small">Use at least <%= minLength %> characters. Staff replace this temporary password at first sign-in.</p>
   <button class="button" type="submit">Create account</button>
 </form>
 <%- include('../partials/foot') %>

@@ -10,15 +10,14 @@
 // row could silently grant access. The database stores only each user's role.
 //
 // Team decisions recorded here (Nov 30):
-//  - Managers may approve their own work (the team is too small to require two
-//    people); self-approvals are flagged in the audit log instead.
-//  - Staff see everything within their own pillar, nothing outside it.
+//  - A different reviewer approves reports submitted by a manager.
+//  - Staff see only explicitly assigned pillars.
 //  - University partners use the normal inquiry form (type "University").
 
 const ROLES = {
   admin: { label: 'Admin', description: 'Controls access, money, exports and deletion.' },
-  editor: { label: 'Manager', description: 'Runs the CRM, reviews field entries, publishes.' },
-  field: { label: 'Staff', description: 'Records results and stories for one pillar; cannot publish.' },
+  editor: { label: 'Manager', description: 'Manages inquiries, publishes content, and records and reviews field work.' },
+  field: { label: 'Staff', description: 'Records results and drafts stories for assigned pillars.' },
 };
 
 // Each permission lists the roles that hold it.
@@ -38,8 +37,8 @@ const PERMISSIONS = {
   'entries.view': ['admin', 'editor', 'field'], // field staff: own pillar only (see pillarScope)
   'entries.review': ['admin', 'editor'], // approve / reject / resolve sync conflicts
 
-  // Time clock: Staff clock in and out; Managers and Admins correct shifts
-  'time.clock': ['field'],
+  // Time clock: Staff and Managers clock in and out; Managers and Admins correct shifts
+  'time.clock': ['field', 'editor'],
   'time.manage': ['admin', 'editor'],
 
   // Site content (pages, pillar pages, business profiles, stories)
@@ -67,7 +66,16 @@ function can(user, permission) {
  * Use it in SQL: WHERE ($1::int IS NULL OR pillar_id = $1)
  */
 function pillarScope(user) {
-  return user && user.role === 'field' ? user.pillarId : null;
+  if (!user) return null; // public aggregates are global
+  if (user.role === 'admin' || user.role === 'editor') return null;
+  if (user.role === 'field' && user.allPillars === true && user.pillarId == null) return null;
+  const id = Number(user.pillarId);
+  return user.role === 'field' && Number.isSafeInteger(id) && id > 0 ? id : 0;
 }
 
-module.exports = { ROLES, PERMISSIONS, can, pillarScope };
+function canUsePillar(user, id) {
+  const scope = pillarScope(user);
+  return Boolean(user?.isActive) && (scope === null || scope === Number(id));
+}
+
+module.exports = { ROLES, PERMISSIONS, can, pillarScope, canUsePillar };

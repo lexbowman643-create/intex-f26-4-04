@@ -26,7 +26,8 @@
           <span data-pillar-field>
             <label class="sr-only" for="pillar-<%= s.id %>">Pillar for <%= s.name %></label>
             <select id="pillar-<%= s.id %>" name="pillarId">
-              <option value="">Pillar…</option>
+              <option value="">Choose an assignment</option>
+              <option value="all" <%= s.allPillars ? 'selected' : '' %>>All pillars</option>
               <% pillars.forEach(p => { %><option value="<%= p.id %>" <%= String(s.pillarId) === String(p.id) ? 'selected' : '' %>><%= p.name %></option><% }) %>
             </select>
           </span>

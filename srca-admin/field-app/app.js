@@ -170,9 +170,10 @@
         </svg>
       </section>
       <nav class="actions-list" aria-label="Main">
-        <a class="action action--primary" href="#/new">${icon('record')}<span><strong>Record work</strong><small>Business report for this month</small></span>${icon('chev', 'chev')}</a>
-        ${user.canClock ? `<a class="action ${openShift ? 'action--on' : ''}" href="#/clock">${icon('clock')}<span><strong>${openShift ? 'Clocked in' : 'Clock in'}</strong><small>${openShift ? `${esc(shiftBusiness(openShift))} · since ${esc(clockTime(openShift.clockIn))}` : 'Start your shift at a business'}</small></span>${icon('chev', 'chev')}</a>` : ''}
+        <a class="action action--primary" href="#/new">${icon('record')}<span><strong>Record work</strong><small>Project activity and supporting photos</small></span>${icon('chev', 'chev')}</a>
+        ${user.canClock ? `<a class="action ${openShift ? 'action--on' : ''}" href="#/clock">${icon('clock')}<span><strong>${openShift ? 'Clocked in' : 'Clock in'}</strong><small>${openShift ? `${esc(shiftBusiness(openShift))} · since ${esc(clockTime(openShift.clockIn))}` : 'Start your shift at a project'}</small></span>${icon('chev', 'chev')}</a>` : ''}
         <a class="action" href="#/entries">${icon('list')}<span><strong>My records</strong><small>${mine.length ? `${mine.length} on this phone` : 'Nothing recorded yet'}</small></span>${icon('chev', 'chev')}</a>
+        ${user.workspace === '/admin' ? '<a class="button button--quiet" href="/admin">Switch view · Management Dashboard</a>' : ''}
       </nav>
       <section class="sync ${waiting ? 'sync--wait' : ''}" aria-labelledby="sync-h">
         ${icon(waiting ? 'cloudUp' : 'cloudOk')}
@@ -190,7 +191,7 @@
       </section>
       <p class="footer-note">Signed in as ${esc(user.name)} · ${esc(user.roleLabel)}<br>
         <button class="link" type="button" data-signout>Sign out</button> · <a href="/field-migration">Move or back up field data</a> · <a href="/account">My account</a><br>
-        ${user.workspace === '/admin' ? '<a href="/admin">Management dashboard</a>' : '<a href="/admin">Reports and stories</a>'}</p>
+        ${user.workspace === '/admin' ? '' : '<a href="/admin">Reports and stories</a>'}</p>
     </div>`);
   }
 
@@ -350,7 +351,7 @@
           <label class="field">${icon('shop')}<span class="field-body"><span class="field-label">Business</span>
             <select id="clock-business">${businesses.map(b => `<option value="${b.id}" ${Number(last) === Number(b.id) ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></span></label>
           <button class="big-button" type="button" data-clock-in>${icon('clock')} Clock in</button>
-        </section>` : '<p class="alert">This phone doesn’t have the list of businesses yet. Connect once to download it.</p>'}
+        </section>` : '<p class="alert">This phone doesn’t have the list of projects yet. Connect once to download it.</p>'}
       <dl class="facts">
         <div><dt>This week</dt><dd>${esc(hoursText(week * 3600000))}</dd></div>
         <div><dt>This month</dt><dd>${esc(hoursText(month * 3600000))}</dd></div>
@@ -431,6 +432,11 @@
 
   // ── New / edit entry form ─────────────────────────────────────────────────
 
+  function projectOptions(pillarId, selected) {
+    return '<option value="">Choose a project</option>' + reference.businesses.filter(project => Number(project.pillarId) === Number(pillarId))
+      .map(project => `<option value="${project.id}" ${Number(selected) === Number(project.id) ? 'selected' : ''}>${esc(project.name)}${project.isDemo && !project.name.startsWith('Demo: ') ? ' · Demo' : ''}</option>`).join('');
+  }
+
   async function renderForm(clientId) {
     const seq = renderSeq;
     reference = (await S.getMeta('reference')) || reference;
@@ -451,16 +457,23 @@
       locate();
     }
     const d = draft.data;
-    const options = reference.businesses
-      .map(b => `<option value="${b.id}" ${Number(d.businessId) === Number(b.id) ? 'selected' : ''}>${esc(b.name)}${b.province ? ` (${esc(b.province)})` : ''}</option>`)
-      .join('');
+    // Older offline reference caches lack the pillar list. Derive it from the cached projects.
+    const names = { 1: 'Education', 2: 'Basic human needs', 3: 'Job creation' };
+    const pillars = reference.pillars || [...new Set(reference.businesses.map(p => p.pillarId))]
+      .map(id => ({ id, name: names[id] || 'Pillar ' + id }));
+    const restricted = user.pillarId != null && !user.allPillars;
+    const selectedPillar = reference.businesses.find(p => Number(p.id) === Number(d.businessId))?.pillarId
+      || (restricted ? user.pillarId : null);
+    const options = projectOptions(selectedPillar, d.businessId);
     if (seq !== renderSeq) return;
     paint(`${appBar(clientId ? 'Edit record' : 'Record work', clientId ? `#/entry/${clientId}` : '#/')}<div class="sheet">
-      <h2 class="sheet-title">How did the business do?</h2>
+      <h2 class="sheet-title">Record project activity</h2>
       <div id="form-errors" class="alert" role="alert" tabindex="-1" hidden></div>
       <form id="entry-form" class="form" novalidate>
-        <label class="field">${icon('shop')}<span class="field-body"><span class="field-label">Business</span>
-          <select name="businessId" required><option value="">Choose a business</option>${options}</select></span></label>
+        ${restricted ? '' : `<label class="field"><span class="field-body"><span class="field-label">Pillar</span>
+          <select data-report-pillar required><option value="">Choose a pillar</option>${pillars.map(p => `<option value="${p.id}" ${Number(p.id) === Number(selectedPillar) ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></span></label>`}
+        <label class="field">${icon('shop')}<span class="field-body"><span class="field-label">Project</span>
+          <select name="businessId" required ${selectedPillar ? '' : 'disabled'}>${options}</select></span></label>
         <label class="field">${icon('calendar')}<span class="field-body"><span class="field-label">Date</span>
           <input type="date" name="entryDate" value="${esc(d.entryDate)}" max="${today()}" required></span></label>
         <div class="field field--static">${icon('pin')}<span class="field-body"><span class="field-label">Location added automatically</span><span id="gps" aria-live="polite"></span></span></div>
@@ -473,7 +486,7 @@
           <p class="under">Only if the people in it agreed</p>
         </div>
 
-        <label class="field">${icon('note')}<span class="field-body"><span class="field-label">Note <span class="hint">(optional)</span></span>
+        <label class="field">${icon('note')}<span class="field-body"><span class="field-label">What did you do? <span class="hint">(optional)</span></span>
           <textarea name="note" rows="3" maxlength="1000">${esc(d.note)}</textarea></span></label>
 
         <button class="big-button" type="submit">Save ${icon('arrow')}</button>
@@ -601,7 +614,7 @@
   function problems() {
     const d = draft.data;
     const list = [];
-    if (!d.businessId) list.push('Choose a business.');
+    if (!d.businessId) list.push('Choose a project.');
     if (!d.entryDate) list.push('Enter the date.');
     draft.photos.forEach((p, i) => {
       const n = `Photo ${i + 1}`;
@@ -656,7 +669,11 @@
 
   view.addEventListener('change', event => {
     const t = event.target;
-    if (t.matches('[data-add-photo]')) {
+    if (t.matches('[data-report-pillar]')) {
+      const projects = t.form.elements.businessId;
+      projects.innerHTML = projectOptions(t.value);
+      projects.disabled = !t.value;
+    } else if (t.matches('[data-add-photo]')) {
       readForm();
       addPhotos([...t.files]);
       t.value = '';
@@ -782,7 +799,7 @@
   async function refreshIfIdle() {
     if (!user) return;
     const current = await S.getMeta('user');
-    if (!current || current.id !== user.id || current.role !== user.role || current.pillarId !== user.pillarId) {
+    if (!current || current.id !== user.id || current.role !== user.role || current.pillarId !== user.pillarId || current.allPillars !== user.allPillars) {
       return location.reload();
     }
     if (onFormScreen()) return; // never redraw a form someone is typing in

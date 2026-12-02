@@ -20,7 +20,7 @@
 
 const { query, transaction } = require('./db');
 const memory = require('./memory');
-const { can, pillarScope } = require('./permissions');
+const { can, pillarScope, canUsePillar } = require('./permissions');
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ENTRY_TYPES = ['business_metrics']; // visit, people_served and story come next
@@ -33,7 +33,7 @@ const MAX_MONTH_HOURS = 744; // 31 days × 24 hours
 async function listBusinesses(user) {
   const pillar = pillarScope(user);
   const result = await query(
-    `SELECT business_id AS id, business_name AS name, pillar_id AS "pillarId", province
+    `SELECT business_id AS id, business_name AS name, pillar_id AS "pillarId", province, is_demo AS "isDemo"
      FROM businesses WHERE is_active AND ($1::int IS NULL OR pillar_id = $1) ORDER BY business_name`,
     [pillar],
   );
@@ -48,15 +48,16 @@ async function listBusinesses(user) {
  */
 async function listWorkers(user) {
   const pillar = pillarScope(user);
+  if (pillar === 0) return [];
   const result = await query(
-    `SELECT user_id AS id, full_name AS name, pillar_id AS "pillarId" FROM staff_users
-     WHERE is_active AND role_code = 'field' AND ($1::int IS NULL OR pillar_id = $1) ORDER BY full_name`,
+    `SELECT user_id AS id, full_name AS name, pillar_id AS "pillarId", all_pillars AS "allPillars", role_code AS role FROM staff_users
+     WHERE is_active AND role_code IN ('field', 'editor') AND ($1::int IS NULL OR pillar_id = $1 OR all_pillars OR role_code = 'editor') ORDER BY full_name`,
     [pillar],
   );
   if (result) return result.rows;
   return memory.state.users
-    .filter(u => u.isActive && u.role === 'field' && (pillar === null || u.pillarId === pillar))
-    .map(u => ({ id: u.id, name: u.name, pillarId: u.pillarId }))
+    .filter(u => can(u, 'time.clock') && (pillar === null || canUsePillar(u, pillar)))
+    .map(u => ({ id: u.id, name: u.name, pillarId: u.pillarId, allPillars: u.allPillars, role: u.role }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
@@ -95,7 +96,7 @@ async function validate(input, user) {
   // Business: must exist and be one this user may record for.
   const business = (await listBusinesses(user)).find(b => Number(b.id) === Number(input.businessId));
   if (!business) errors.push('Choose a business.');
-  else Object.assign(entry, { businessId: Number(business.id), businessName: business.name, pillarId: Number(business.pillarId) });
+  else Object.assign(entry, { businessId: Number(business.id), businessName: business.name, pillarId: Number(business.pillarId), isDemo: Boolean(business.isDemo) });
 
   // Dates: the visit date and the month the numbers cover.
   entry.entryDate = /^\d{4}-\d{2}-\d{2}$/.test(input.entryDate) ? input.entryDate : null;
@@ -114,7 +115,7 @@ async function validate(input, user) {
     Object.assign(entry, { hoursFrom: 'clock', workers: null, employees: 0, hoursWorked: 0 }); // filled in when saved
   } else if (Array.isArray(input.workers)) {
     entry.hoursFrom = 'people';
-    const allowed = business ? (await listWorkers(user)).filter(w => Number(w.pillarId) === Number(business.pillarId)) : [];
+    const allowed = business ? (await listWorkers(user)).filter(w => canUsePillar({ ...w, isActive: true }, business.pillarId)) : [];
     const seen = new Set();
     entry.workers = [];
     for (const w of input.workers.slice(0, 200)) {
@@ -189,7 +190,7 @@ async function validate(input, user) {
 // ── Reading ─────────────────────────────────────────────────────────────────
 
 const ENTRY_COLUMNS = `
-  e.entry_id, e.client_id, e.entry_type, e.pillar_id, e.business_id, b.business_name,
+  e.entry_id, e.client_id, e.entry_type, e.pillar_id, e.business_id, b.business_name, b.is_demo,
   to_char(e.entry_date, 'YYYY-MM-DD') AS entry_date, to_char(e.period_month, 'YYYY-MM') AS period_month,
   e.latitude, e.longitude, e.gps_accuracy_m, e.employees, e.hours_worked, e.hours_from, e.monthly_revenue_sbd,
   e.note, e.recorded_by, u.full_name AS recorded_by_name, e.recorded_at, e.synced_at, e.updated_at,
@@ -201,6 +202,7 @@ function fromRow(row, photos = [], workers = []) {
     clientId: row.client_id,
     entryType: row.entry_type,
     pillarId: row.pillar_id,
+    isDemo: Boolean(row.is_demo),
     businessId: row.business_id,
     businessName: row.business_name,
     entryDate: row.entry_date,
@@ -285,7 +287,7 @@ function memoryView(entry) {
     const person = memory.state.users.find(u => u.id === w.userId);
     return { userId: w.userId, name: person ? person.name : w.name, hours: w.hours };
   });
-  return { ...entry, recordedByName: user ? user.name : null, reviewedByName: reviewer ? reviewer.name : null, photos: entry.photos.map(p => ({ ...p })), workers };
+  return { ...entry, isDemo: Boolean(memory.businesses.find(b => b.id === entry.businessId)?.isDemo), recordedByName: user ? user.name : null, reviewedByName: reviewer ? reviewer.name : null, photos: entry.photos.map(p => ({ ...p })), workers };
 }
 
 async function findByClientId(clientId) {
@@ -297,9 +299,9 @@ async function findByClientId(clientId) {
 
 /** Entries a person recorded (for "My entries" on the phone). */
 async function listMine(user) {
-  const rows = await selectEntries({ query }, 'WHERE e.recorded_by = $1', [user.id]);
+  const rows = await selectEntries({ query }, 'WHERE e.recorded_by = $1 AND ($2::int IS NULL OR e.pillar_id = $2)', [user.id, pillarScope(user)]);
   if (rows) return rows;
-  return memory.state.entries.filter(e => e.recordedBy === user.id).map(memoryView);
+  return memory.state.entries.filter(e => e.recordedBy === user.id && canUsePillar(user, e.pillarId)).map(memoryView);
 }
 
 /** Entries visible in the admin site: all, or one pillar for field staff. */
@@ -345,7 +347,7 @@ async function markPhotoComplete(photoId) {
 
 /** May this user change this existing entry from their phone? */
 function mayEdit(user, existing) {
-  return existing.recordedBy === user.id || can(user, 'entries.review');
+  return canUsePillar(user, existing.pillarId) && (existing.recordedBy === user.id || can(user, 'entries.review'));
 }
 
 /**
@@ -369,10 +371,11 @@ async function saveFromDevice(user, input) {
   return saveMemory(user, entry, changeId, baseVersion, input);
 }
 
-function decide(user, existing, changeId, baseVersion) {
+function decide(user, existing, entry, changeId, baseVersion) {
   if (!existing) return 'insert';
   if (!mayEdit(user, existing)) return 'forbidden';
   if (existing.lastChangeId === changeId) return 'repeat'; // same change sent again
+  if (Boolean(existing.isDemo) !== entry.isDemo) return 'demo-mismatch';
   if (existing.reviewStatus === 'approved') return 'locked';
   if (baseVersion === existing.version) return 'update';
   return 'conflict';
@@ -381,12 +384,13 @@ function decide(user, existing, changeId, baseVersion) {
 function saveMemory(user, entry, changeId, baseVersion, input) {
   const state = memory.state;
   const existing = state.entries.find(e => e.clientId === entry.clientId);
-  const action = decide(user, existing, changeId, baseVersion);
+  const action = decide(user, existing, entry, changeId, baseVersion);
   const now = new Date();
   const withUploads = (photos, old = []) =>
     photos.map(p => ({ ...p, complete: Boolean((old.find(o => o.photoId === p.photoId) || {}).complete) }));
 
   if (action === 'forbidden') return { result: 'forbidden' };
+  if (action === 'demo-mismatch') return { result: 'invalid', errors: ['A report cannot move between demo and real projects.'] };
   if (action === 'repeat') return { result: 'saved', entry: memoryView(existing) };
   if (action === 'locked') return { result: 'locked', entry: memoryView(existing) };
   if (action === 'conflict') {
@@ -409,15 +413,18 @@ function saveMemory(user, entry, changeId, baseVersion, input) {
 async function saveSql(client, user, entry, changeId, baseVersion, input) {
   // FOR UPDATE locks the row so two phones syncing at once can't both win.
   const found = await client.query(
-    `SELECT entry_id, recorded_by, version, last_change_id, review_status FROM field_entries WHERE client_id = $1 FOR UPDATE`,
+    `SELECT entry_id, recorded_by, version, last_change_id, review_status, pillar_id,
+       COALESCE((SELECT b.is_demo FROM businesses b WHERE b.business_id = field_entries.business_id), FALSE) AS is_demo
+     FROM field_entries WHERE client_id = $1 FOR UPDATE`,
     [entry.clientId],
   );
   const row = found.rows[0];
-  const existing = row && { recordedBy: row.recorded_by, version: row.version, lastChangeId: row.last_change_id, reviewStatus: row.review_status };
-  const action = decide(user, existing, changeId, baseVersion);
+  const existing = row && { recordedBy: row.recorded_by, pillarId: row.pillar_id, isDemo: row.is_demo, version: row.version, lastChangeId: row.last_change_id, reviewStatus: row.review_status };
+  const action = decide(user, existing, entry, changeId, baseVersion);
   const current = async () => (await selectEntries(client, 'WHERE e.client_id = $1', [entry.clientId]))[0];
 
   if (action === 'forbidden') return { result: 'forbidden' };
+  if (action === 'demo-mismatch') return { result: 'invalid', errors: ['A report cannot move between demo and real projects.'] };
   if (action === 'repeat') return { result: 'saved', entry: await current() };
   if (action === 'locked') return { result: 'locked', entry: await current() };
   if (action === 'conflict') {
@@ -516,15 +523,17 @@ async function keepServerVersion(user, clientId) {
  */
 async function review(user, clientId, decision, note) {
   if (!['approved', 'rejected', 'pending'].includes(decision)) throw new Error('Unknown decision');
+  if (!can(user, 'entries.review')) return null;
+  const separateReviewer = decision === 'approved' && user.role === 'editor';
   const cleanNote = String(note || '').trim().slice(0, 1000) || null;
   const result = await query(
     `UPDATE field_entries SET review_status = $2, review_note = $3, reviewed_by = $4, reviewed_at = NOW()
-     WHERE client_id = $1 AND ($5::int IS NULL OR pillar_id = $5) RETURNING client_id`,
-    [clientId, decision, cleanNote, user.id, pillarScope(user)],
+     WHERE client_id = $1 AND ($5::int IS NULL OR pillar_id = $5) AND (NOT $6::boolean OR recorded_by <> $4) RETURNING client_id`,
+    [clientId, decision, cleanNote, user.id, pillarScope(user), separateReviewer],
   );
   if (result) return result.rows[0] ? findByClientId(clientId) : null;
   const entry = memory.state.entries.find(e => e.clientId === clientId && (pillarScope(user) === null || e.pillarId === pillarScope(user)));
-  if (!entry) return null;
+  if (!entry || (separateReviewer && entry.recordedBy === user.id)) return null;
   Object.assign(entry, { reviewStatus: decision, reviewNote: cleanNote, reviewedBy: user.id, reviewedAt: new Date() });
   return memoryView(entry);
 }

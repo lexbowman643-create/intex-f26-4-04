@@ -2,8 +2,7 @@
 // business reports take each person's hours from these shifts.
 //
 // Rules (team decision, Dec 1):
-//  - Only accounts with the Staff role clock in, and only at businesses in
-//    their own pillar.
+//  - Staff and Managers clock in only at projects in their assigned pillars.
 //  - Staff can clock in and clock out, nothing else. Once a shift is sent, the
 //    phone can't change it. Managers and Admins fix mistakes (forgotten
 //    clock-outs, wrong business) on the Time clock screen; every change is in
@@ -18,7 +17,7 @@
 
 const { query, transaction } = require('./db');
 const memory = require('./memory');
-const { can } = require('./permissions');
+const { can, canUsePillar, pillarScope } = require('./permissions');
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TZ = 'Pacific/Guadalcanal';
@@ -48,13 +47,13 @@ const round2 = n => Math.round(n * 100) / 100;
 // ── Reading ─────────────────────────────────────────────────────────────────
 
 const SHIFT_COLUMNS = `
-  s.shift_id, s.client_id, s.user_id, u.full_name AS user_name, s.business_id, b.business_name, b.pillar_id,
+  s.shift_id, s.client_id, s.user_id, u.full_name AS user_name, s.business_id, b.business_name, b.pillar_id, b.is_demo,
   s.clock_in, s.clock_out, s.source, s.edited_by, ed.full_name AS edited_by_name, s.edited_at, s.created_at`;
 
 function fromRow(r) {
   return {
     id: r.shift_id, clientId: r.client_id, userId: r.user_id, userName: r.user_name,
-    businessId: r.business_id, businessName: r.business_name, pillarId: r.pillar_id,
+    businessId: r.business_id, businessName: r.business_name, pillarId: r.pillar_id, isDemo: Boolean(r.is_demo),
     clockIn: r.clock_in, clockOut: r.clock_out, hours: r.clock_out ? round2(hoursBetween(r.clock_in, r.clock_out)) : null,
     source: r.source, editedBy: r.edited_by, editedByName: r.edited_by_name, editedAt: r.edited_at, createdAt: r.created_at,
   };
@@ -83,16 +82,16 @@ function memoryView(s) {
   const editor = memory.state.users.find(u => u.id === s.editedBy);
   const business = (memory.businesses || []).find(b => Number(b.id) === Number(s.businessId));
   return { ...s, userName: person ? person.name : null, editedByName: editor ? editor.name : null,
-    businessName: business ? business.name : null, pillarId: business ? business.pillarId : null,
+    businessName: business ? business.name : null, pillarId: business ? business.pillarId : null, isDemo: Boolean(business?.isDemo),
     hours: s.clockOut ? round2(hoursBetween(s.clockIn, s.clockOut)) : null };
 }
 
 /** This person's shifts for the phone (recent ones, newest first). */
 async function listMine(user) {
   const since = new Date(Date.now() - HISTORY_DAYS * 86400000);
-  const rows = await select({ query }, 'WHERE s.user_id = $1 AND s.clock_in >= $2', [user.id, since]);
+  const rows = await select({ query }, 'WHERE s.user_id = $1 AND s.clock_in >= $2 AND ($3::int IS NULL OR b.pillar_id = $3)', [user.id, since, pillarScope(user)]);
   if (rows) return rows;
-  return memoryShifts().filter(s => s.userId === user.id && new Date(s.clockIn) >= since).sort((a, b) => new Date(b.clockIn) - new Date(a.clockIn)).map(memoryView);
+  return memoryShifts().filter(s => s.userId === user.id && new Date(s.clockIn) >= since).map(memoryView).filter(s => canUsePillar(user, s.pillarId)).sort((a, b) => new Date(b.clockIn) - new Date(a.clockIn));
 }
 
 /** Time clock screen: shifts for a month (Solomon time), optionally one business or person. */
@@ -118,15 +117,15 @@ async function get(id) {
 
 /** People who can clock in (for the Time clock screen's "add a shift"). */
 async function staffList() {
-  const result = await query(`SELECT user_id AS id, full_name AS name, pillar_id AS "pillarId" FROM staff_users WHERE is_active AND role_code = 'field' ORDER BY full_name`);
+  const result = await query(`SELECT user_id AS id, full_name AS name, pillar_id AS "pillarId", all_pillars AS "allPillars", role_code AS role FROM staff_users WHERE is_active AND role_code IN ('field', 'editor') ORDER BY full_name`);
   if (result) return result.rows;
-  return memory.state.users.filter(u => u.isActive && u.role === 'field').map(u => ({ id: u.id, name: u.name, pillarId: u.pillarId }));
+  return memory.state.users.filter(u => can(u, 'time.clock')).map(u => ({ id: u.id, name: u.name, pillarId: u.pillarId, allPillars: u.allPillars, role: u.role }));
 }
 
 async function businessList() {
-  const result = await query('SELECT business_id AS id, business_name AS name, pillar_id AS "pillarId" FROM businesses WHERE is_active ORDER BY business_name');
+  const result = await query('SELECT business_id AS id, business_name AS name, pillar_id AS "pillarId", is_demo AS "isDemo" FROM businesses WHERE is_active ORDER BY business_name');
   if (result) return result.rows;
-  return (memory.businesses || []).filter(b => b.isActive).map(b => ({ id: b.id, name: b.name, pillarId: b.pillarId }));
+  return (memory.businesses || []).filter(b => b.isActive).map(b => ({ id: b.id, name: b.name, pillarId: b.pillarId, isDemo: Boolean(b.isDemo) }));
 }
 
 // ── Recalculating report hours ──────────────────────────────────────────────
@@ -210,8 +209,8 @@ async function syncFromDevice(user, inputs, allowedBusinesses) {
     const clockOut = input.clockOut ? new Date(input.clockOut) : null;
     const latest = Date.now() + CLOCK_SKEW_MS;
     if (!UUID.test(clientId)) errors.push('Missing shift ID.');
-    if (!can(user, 'time.clock')) errors.push('Only Staff accounts clock in.');
-    if (!business) errors.push('That business isn’t in your pillar.');
+    if (!can(user, 'time.clock')) errors.push('This account cannot clock in.');
+    if (!business || !canUsePillar(user, business.pillarId)) errors.push('That project isn’t in your assigned pillars.');
     if (Number.isNaN(clockIn.getTime()) || clockIn.getTime() > latest) errors.push('The clock-in time isn’t valid. Check the phone’s date and time.');
     if (clockOut && (Number.isNaN(clockOut.getTime()) || clockOut <= clockIn || clockOut.getTime() > latest)) errors.push('The clock-out time isn’t valid. Check the phone’s date and time.');
     if (errors.length) {
@@ -233,6 +232,8 @@ async function saveSql(db, user, clientId, business, clockIn, clockOut) {
     action = 'insert';
   } else if (row.user_id !== user.id) {
     return { result: 'invalid', errors: ['That shift belongs to someone else.'] };
+  } else if (!row.edited_at && Number(row.business_id) !== Number(business.id)) {
+    return { result: 'invalid', errors: ['That shift belongs to a different project.'] };
   } else if (!row.edited_at && !row.clock_out && clockOut && clockOut > row.clock_in) {
     // The only change a phone may make: clocking out of an open shift.
     await db.query('UPDATE time_shifts SET clock_out = $2 WHERE shift_id = $1', [row.shift_id, clockOut]);
@@ -253,6 +254,8 @@ function saveMemory(user, clientId, business, clockIn, clockOut) {
     action = 'insert';
   } else if (s.userId !== user.id) {
     return { result: 'invalid', errors: ['That shift belongs to someone else.'] };
+  } else if (!s.editedAt && s.businessId !== Number(business.id)) {
+    return { result: 'invalid', errors: ['That shift belongs to a different project.'] };
   } else if (!s.editedAt && !s.clockOut && clockOut && clockOut > new Date(s.clockIn)) {
     s.clockOut = clockOut;
     action = 'clockOut';
@@ -272,11 +275,13 @@ async function checkManagerInput(input, existing) {
   const businesses = await businessList();
   const business = businesses.find(b => Number(b.id) === Number(input.businessId));
   const staff = await staffList();
-  const person = existing ? { id: existing.userId } : staff.find(s => Number(s.id) === Number(input.userId));
+  const person = existing ? await require('./users').findById(existing.userId) : staff.find(s => Number(s.id) === Number(input.userId));
   const clockIn = fromLocalInput(input.clockIn);
   const clockOut = input.clockOut ? fromLocalInput(input.clockOut) : null;
   if (!person) errors.push('Choose who worked.');
-  if (!business) errors.push('Choose a business.');
+  if (!business) errors.push('Choose a project.');
+  else if (existing && Boolean(existing.isDemo) !== Boolean(business.isDemo)) errors.push('A shift cannot move between demo and real projects.');
+  else if ((!existing || existing.businessId !== Number(business.id)) && person && !canUsePillar({ ...person, isActive: true }, business.pillarId)) errors.push('That project isn’t in the worker’s assigned pillars.');
   if (!clockIn) errors.push('Enter the clock-in date and time.');
   if (input.clockOut && !clockOut) errors.push('Enter a valid clock-out date and time, or leave it empty if they are still working.');
   if (clockIn && clockOut && clockOut <= clockIn) errors.push('Clock-out must be after clock-in.');

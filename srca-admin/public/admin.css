@@ -380,3 +380,9 @@ tr.overdue td:first-child { box-shadow: inset 4px 0 0 var(--danger); }
 .top .brand { display: flex; align-items: center; gap: .5rem; }
 .workspace .brand-mark { height: 2.5rem; padding: .25rem; object-fit: contain; background: var(--leaf); }
 .workspace .side .field-workspace-link { background: var(--leaf); font-weight: 650; margin-bottom: 1rem; }
+
+.password-fields { display: grid; gap: .4rem; }
+.password-fields > label { font-weight: 600; }
+.password-control { display: flex; align-items: center; gap: .65rem; }
+.password-control input { min-width: 0; }
+.password-control button { min-width: 3rem; }

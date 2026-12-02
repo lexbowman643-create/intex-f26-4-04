@@ -7,7 +7,7 @@ const { query } = require('./db');
 const memory = require('./memory');
 
 const SELECT_USER = `
-  SELECT u.user_id, u.email, u.full_name, u.role_code, u.pillar_id, p.pillar_name,
+  SELECT u.user_id, u.email, u.full_name, u.role_code, u.pillar_id, u.all_pillars, p.pillar_name,
          u.password_hash, u.mfa_secret, u.mfa_enabled, u.mfa_last_counter,
          u.must_change_password, u.is_active, u.last_login_at, u.created_at
   FROM staff_users u
@@ -21,7 +21,8 @@ function fromRow(row) {
     name: row.full_name,
     role: row.role_code,
     pillarId: row.pillar_id,
-    pillarName: row.pillar_name,
+    pillarName: row.all_pillars ? 'All pillars' : row.pillar_name,
+    allPillars: row.all_pillars,
     passwordHash: row.password_hash,
     mfaSecret: row.mfa_secret,
     mfaEnabled: row.mfa_enabled,
@@ -36,7 +37,7 @@ function fromRow(row) {
 function withPillarName(user) {
   if (!user) return null;
   const pillar = memory.pillars.find(p => p.id === user.pillarId);
-  return { ...user, pillarName: pillar ? pillar.name : null };
+  return { ...user, pillarName: user.allPillars ? 'All pillars' : pillar?.name || null };
 }
 
 const normalizeEmail = email => String(email || '').trim().toLowerCase();
@@ -66,11 +67,11 @@ async function listPillars() {
   return result ? result.rows : memory.pillars;
 }
 
-async function create({ email, name, role, pillarId, passwordHash }) {
+async function create({ email, name, role, pillarId, allPillars = false, passwordHash }) {
   const result = await query(
-    `INSERT INTO staff_users (email, full_name, role_code, pillar_id, password_hash, must_change_password)
-     VALUES ($1, $2, $3, $4, $5, TRUE) RETURNING user_id`,
-    [normalizeEmail(email), name, role, pillarId, passwordHash],
+    `INSERT INTO staff_users (email, full_name, role_code, pillar_id, all_pillars, password_hash, must_change_password)
+     VALUES ($1, $2, $3, $4, $5, $6, TRUE) RETURNING user_id`,
+    [normalizeEmail(email), name, role, pillarId, allPillars, passwordHash],
   );
   if (result) return result.rows[0].user_id;
   const user = {
@@ -79,6 +80,7 @@ async function create({ email, name, role, pillarId, passwordHash }) {
     name,
     role,
     pillarId,
+    allPillars,
     passwordHash,
     mfaSecret: null,
     mfaEnabled: false,
@@ -98,6 +100,7 @@ const COLUMNS = {
   name: 'full_name',
   role: 'role_code',
   pillarId: 'pillar_id',
+  allPillars: 'all_pillars',
   passwordHash: 'password_hash',
   mfaSecret: 'mfa_secret',
   mfaEnabled: 'mfa_enabled',

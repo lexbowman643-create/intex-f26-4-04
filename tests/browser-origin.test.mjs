@@ -100,9 +100,30 @@ test('real HTTPS browser forms retain provenance, CSRF, MFA and hostname boundar
   await page.goto(staff + '/admin/users/new');
   await page.locator('[name=name]').fill('Browser Regression');
   await page.locator('[name=email]').fill('browser-regression@example.invalid');
+  assert.equal(await page.locator('[name=pillarId]').inputValue(), 'all');
+  const temporary = 'test-only-tide-coral-7268';
+  await page.locator('[name=password]').fill(temporary);
+  await page.getByRole('button', { name: 'Show password', exact: true }).click();
+  assert.equal(await page.locator('[name=password]').getAttribute('type'), 'text');
+  await page.locator('[name=confirmPassword]').fill(temporary);
   assert.equal((await submit(page, 'form[action="/admin/users/new"] button', '/admin/users/new')).status(), 302);
   await page.waitForURL(staff + '/admin/users');
   assert.match(await page.locator('main').innerText(), /Browser Regression/);
+  assert.doesNotMatch(await page.locator('main').innerText(), /test-only-tide-coral-7268/);
+  const firstTime = await browser.newContext({ ignoreHTTPSErrors: true });
+  const employee = await firstTime.newPage();
+  await employee.goto(staff + '/login');
+  await employee.locator('[name=email]').fill('browser-regression@example.invalid');
+  await employee.locator('[name=password]').fill(temporary);
+  assert.equal((await submit(employee, 'form[action="/login"] button', '/login')).status(), 302);
+  await employee.waitForURL(staff + '/login/password');
+  assert.equal(await employee.evaluate(async () => (await fetch('/api/app/session')).status), 401);
+  const replacement = 'test-only-fresh-password-1368';
+  await employee.locator('input[type=password]').first().fill(replacement);
+  await employee.locator('input[type=password]').last().fill(replacement);
+  assert.equal((await submit(employee, 'form[action="/login/password"] button', '/login/password')).status(), 302);
+  await employee.waitForURL(staff + '/login/mfa-setup');
+  await firstTime.close();
   const csrf = await page.locator('form[action="/logout"] [name=_csrf]').inputValue();
 
   // Valid stolen token + sibling-origin cookie must still fail the origin check.

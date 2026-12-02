@@ -31,7 +31,7 @@
     <tbody>
     <% list.forEach(item => { const id = isBusiness ? item.business_id : item.project_id; const name = isBusiness ? item.business_name : item.project_name; const formId = `${kind}-${id}`; %>
       <tr>
-        <td><input form="<%= formId %>" name="name" value="<%= name %>" aria-label="Name" required><% if (isBusiness) { %><br><span class="small muted"><%= item.entries %> field entries</span><% } %></td>
+        <td><input form="<%= formId %>" name="name" value="<%= name %>" aria-label="Name" required><% if (isBusiness) { %><br><span class="small muted"><%= item.entries %> field entries</span><% if (item.is_demo) { %> <span class="tag">Demo</span><% } %><% } %></td>
         <td><select form="<%= formId %>" name="pillarId" aria-label="Pillar"><% pillars.forEach(p => { %><option value="<%= p.id %>" <%= item.pillar_id === Number(p.id) ? 'selected' : '' %>><%= p.name %></option><% }) %></select></td>
         <td><input form="<%= formId %>" name="province" value="<%= item.province || '' %>" aria-label="Province"></td>
         <td><input form="<%= formId %>" name="latitude" value="<%= item.latitude ?? '' %>" aria-label="Latitude" placeholder="lat" inputmode="decimal" size="8"> <input form="<%= formId %>" name="longitude" value="<%= item.longitude ?? '' %>" aria-label="Longitude" placeholder="long" inputmode="decimal" size="8"></td>
@@ -55,8 +55,8 @@
   </form>
 <% } %>
 
-<h2 class="h3" id="businesses">SRCA businesses</h2>
-<p class="small muted">The list field staff choose from in the app. Map locations feed the public impact map. Deactivate instead of deleting so past entries keep their business.</p>
+<h2 class="h3" id="businesses">Field reporting projects</h2>
+<p class="small muted">The list field staff choose from in the app. Real project locations feed the public impact map. Deactivate a project to remove it from the field picker and retain its reports.</p>
 <% rows('businesses', businesses, true) %>
 
 <h2 class="h3" id="projects">Projects</h2>

@@ -8,7 +8,7 @@ const entries = require('../lib/entries');
 const photos = require('../lib/photos');
 const timeclock = require('../lib/timeclock');
 const audit = require('../lib/audit');
-const { can } = require('../lib/permissions');
+const { can, canUsePillar, pillarScope } = require('../lib/permissions');
 const { ROLES } = require('../lib/permissions');
 const { staffHome } = require('../lib/screens');
 
@@ -31,7 +31,7 @@ router.get('/session', (req, res) => {
   const locked = (req.headers.cookie || '').split(';').some(value => value.trim() === cookie.offlineLock + '=1');
   if (locked) res.clearCookie(cookie.offlineLock, { ...cookie.options, httpOnly: false });
   res.json({
-    user: { id: u.id, name: u.name, role: u.role, roleLabel: ROLES[u.role].label, pillarId: u.pillarId, pillarName: u.pillarName, canClock: can(u, 'time.clock'), workspace: staffHome(u) },
+    user: { id: u.id, name: u.name, role: u.role, roleLabel: ROLES[u.role].label, pillarId: u.pillarId, pillarScope: pillarScope(u), allPillars: u.allPillars, pillarName: u.pillarName, canClock: can(u, 'time.clock'), workspace: staffHome(u) },
     csrfToken: req.session.csrfToken,
   });
 });
@@ -39,8 +39,8 @@ router.get('/session', (req, res) => {
 /** Lists the phone keeps for offline use (the business dropdown). */
 router.get('/reference', async (req, res, next) => {
   try {
-    const [businesses, staff] = await Promise.all([entries.listBusinesses(req.user), entries.listWorkers(req.user)]);
-    res.json({ businesses, staff, asOf: new Date().toISOString() });
+    const [businesses, staff, pillars] = await Promise.all([entries.listBusinesses(req.user), entries.listWorkers(req.user), require('../lib/users').listPillars()]);
+    res.json({ businesses, staff, pillars: pillars.filter(p => canUsePillar(req.user, p.id)), asOf: new Date().toISOString() });
   } catch (err) {
     next(err);
   }
@@ -125,7 +125,7 @@ async function loadPhoto(req, res, next) {
     if (!entries.UUID.test(req.params.photoId)) return res.status(400).json({ error: 'bad-id' });
     const photo = await entries.findPhoto(req.params.photoId);
     // The entry must be synced before its photos, so an unknown photo means "send the entry first".
-    if (!photo) return res.status(404).json({ error: 'entry-not-synced' });
+    if (!photo || !canUsePillar(req.user, photo.pillarId)) return res.status(404).json({ error: 'entry-not-synced' });
     if (photo.recordedBy !== req.user.id && !can(req.user, 'entries.review')) return res.status(403).json({ error: 'not-yours' });
     req.photo = photo;
     next();

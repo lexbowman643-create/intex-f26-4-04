@@ -8,6 +8,7 @@
     "start": "node server.js",
     "dev": "DEV_LOGIN=on node --watch server.js",
     "db:setup": "node scripts/db-setup.js",
+    "db:demo-projects": "node scripts/seed-demo-projects.js",
     "db:demo-users": "node scripts/seed-demo-users.js",
     "db:admin": "node scripts/create-admin.js"
   },

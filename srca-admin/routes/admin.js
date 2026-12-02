@@ -62,6 +62,13 @@ router.post('/entries/:clientId/review', requirePermission('entries.review'), as
   try {
     const decision = req.body.decision;
     const note = field(req.body.note, 1000);
+    if (decision === 'approved' && req.user.role === 'editor') {
+      const report = await entries.findByClientId(req.params.clientId);
+      if (report?.recordedBy === req.user.id) {
+        flash(req, 'error', 'Another reviewer must approve your report.');
+        return res.redirect('/admin/entries');
+      }
+    }
     if (decision === 'rejected' && !note) {
       flash(req, 'error', 'Add a short reason when rejecting. The field worker sees it on their phone.');
       return res.redirect(`/admin/entries#entry-${req.params.clientId}`);

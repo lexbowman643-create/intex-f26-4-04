@@ -27,6 +27,12 @@ const businesses = [
   { id: 4, name: 'Tulagi Boat Repair', pillarId: 3, province: 'Central', isActive: true },
 ];
 
+for (const [pillar, names] of require('./demo-projects')) {
+  const { id: pillarId } = pillars.find(p => p.name === pillar);
+  for (const name of names) businesses.push({ id: businesses.length + 1, name: 'Demo: ' + name, pillarId, isActive: true, isDemo: true });
+}
+for (const business of businesses) business.isDemo = true;
+
 const state = {
   users: [], // filled in by seed()
   entries: [], // field entries synced from phones

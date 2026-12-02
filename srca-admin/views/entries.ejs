@@ -18,7 +18,7 @@
   <tbody>
   <% entries.forEach(e => { %>
     <tr id="entry-<%= e.clientId %>">
-      <td><strong><%= e.businessName %></strong> <span class="small muted">#<%= e.id %></span><br><span class="small muted"><%= new Date(e.periodMonth + '-01T12:00:00').toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) %></span>
+      <td><strong><%= e.businessName %></strong><% if (e.isDemo) { %> <span class="tag">Demo</span><% } %> <span class="small muted">#<%= e.id %></span><br><span class="small muted"><%= new Date(e.periodMonth + '-01T12:00:00').toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) %></span>
         <% if (e.note) { %><br><span class="small"><%= e.note %></span><% } %></td>
       <td><%= e.employees %>
         <% if (e.workers && e.workers.length) { %><ul class="plain small muted"><% e.workers.forEach(w => { %><li><%= w.name %> · <%= Number(w.hours).toLocaleString('en-US') %> h</li><% }) %></ul><% } else if (e.employees != null) { %><br><span class="small muted">total typed in</span><% } %></td>
@@ -48,7 +48,7 @@
               <label class="sr-only" for="note-<%= e.clientId %>">Note for the field worker</label>
               <input id="note-<%= e.clientId %>" name="note" placeholder="Note (required to reject)" maxlength="1000">
               <div class="row">
-                <button class="button button--small" type="submit" name="decision" value="approved">Approve</button>
+                <% if (user.role !== 'editor' || e.recordedBy !== user.id) { %><button class="button button--small" type="submit" name="decision" value="approved">Approve</button><% } else { %><p class="muted small">Requires another reviewer</p><% } %>
                 <button class="button button--small button--quiet" type="submit" name="decision" value="rejected">Reject</button>
               </div>
             <% } else { %>

@@ -45,7 +45,7 @@ function cleanGift(body) {
   return { gift };
 }
 
-const label = gift => `Donation to SRCA: ${DESIGNATIONS[gift.designation]}${gift.frequency === 'monthly' ? ' (monthly)' : ''}`;
+const label = gift => `Support SRCA in the Solomon Islands · ${DESIGNATIONS[gift.designation]}${gift.frequency === 'monthly' ? ' (monthly)' : ''}`;
 
 /**
  * Start a donation. Records it as pending, then returns where to send the
@@ -73,6 +73,7 @@ async function startCheckout(req, gift) {
     'line_items[0][price_data][currency]': 'usd',
     'line_items[0][price_data][unit_amount]': String(gift.cents),
     'line_items[0][price_data][product_data][name]': label(gift),
+    'line_items[0][price_data][product_data][description]': 'Help families in the Solomon Islands through education, basic needs, and local livelihoods.',
     success_url: `${base}/donate/thanks?session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: `${base}/donate?cancelled=1`,
     client_reference_id: String(id),

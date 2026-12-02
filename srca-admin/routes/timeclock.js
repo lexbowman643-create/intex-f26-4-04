@@ -84,7 +84,7 @@ router.post('/:id(new|\\d+)', async (req, res, next) => {
   }
 });
 
-router.post('/:id(\\d+)/delete', async (req, res, next) => {
+router.post('/:id(\\d+)/delete', requirePermission('records.hardDelete'), async (req, res, next) => {
   try {
     const reason = field(req.body.reason, 300);
     if (!reason) {

@@ -38,20 +38,20 @@ async function totals(user) {
   const pillar = pillarScope(user);
   const [peopleServed, activeBusinesses, employees, approvedEntries] = await Promise.all([
     count(
-      `SELECT COALESCE(SUM(people_served), 0) AS n FROM field_entries
-       WHERE review_status = 'approved' AND ($1::int IS NULL OR pillar_id = $1)`,
+      `SELECT COALESCE(SUM(people_served), 0) AS n FROM field_entries e
+       WHERE review_status = 'approved' AND NOT EXISTS (SELECT 1 FROM businesses b WHERE b.business_id = e.business_id AND b.is_demo) AND ($1::int IS NULL OR pillar_id = $1)`,
       [pillar],
     ),
-    count(`SELECT COUNT(*) AS n FROM businesses WHERE is_active AND ($1::int IS NULL OR pillar_id = $1)`, [pillar]),
+    count(`SELECT COUNT(*) AS n FROM businesses WHERE is_active AND NOT is_demo AND ($1::int IS NULL OR pillar_id = $1)`, [pillar]),
     count(
       // Latest approved employee count for each business.
       `SELECT COALESCE(SUM(employees), 0) AS n FROM (
-         SELECT DISTINCT ON (business_id) employees FROM field_entries
-         WHERE review_status = 'approved' AND employees IS NOT NULL AND ($1::int IS NULL OR pillar_id = $1)
+         SELECT DISTINCT ON (business_id) employees FROM field_entries e
+         WHERE review_status = 'approved' AND NOT EXISTS (SELECT 1 FROM businesses b WHERE b.business_id = e.business_id AND b.is_demo) AND employees IS NOT NULL AND ($1::int IS NULL OR pillar_id = $1)
          ORDER BY business_id, entry_date DESC) latest`,
       [pillar],
     ),
-    count(`SELECT COUNT(*) AS n FROM field_entries WHERE review_status = 'approved' AND ($1::int IS NULL OR pillar_id = $1)`, [pillar]),
+    count(`SELECT COUNT(*) AS n FROM field_entries e WHERE review_status = 'approved' AND NOT EXISTS (SELECT 1 FROM businesses b WHERE b.business_id = e.business_id AND b.is_demo) AND ($1::int IS NULL OR pillar_id = $1)`, [pillar]),
   ]);
   if (configured) return { peopleServed, activeBusinesses, employees, approvedEntries };
   return memoryTotals(pillar);
@@ -60,7 +60,7 @@ async function totals(user) {
 // Same numbers from the in-memory demo data, so the dashboard reflects what
 // the field app synced even before PostgreSQL is connected.
 function memoryTotals(pillar) {
-  const inScope = e => pillar === null || e.pillarId === pillar;
+  const inScope = e => (pillar === null || e.pillarId === pillar) && !memory.businesses.find(b => b.id === e.businessId)?.isDemo;
   const approved = memory.state.entries.filter(e => e.reviewStatus === 'approved' && inScope(e));
   const latest = new Map();
   for (const e of approved) {
@@ -69,7 +69,7 @@ function memoryTotals(pillar) {
   }
   return {
     peopleServed: approved.reduce((sum, e) => sum + (e.peopleServed || 0), 0),
-    activeBusinesses: memory.businesses.filter(b => b.isActive && (pillar === null || b.pillarId === pillar)).length,
+    activeBusinesses: memory.businesses.filter(b => b.isActive && !b.isDemo && (pillar === null || b.pillarId === pillar)).length,
     employees: [...latest.values()].reduce((sum, e) => sum + (e.employees || 0), 0),
     approvedEntries: approved.length,
   };
@@ -82,9 +82,9 @@ async function workQueue(user) {
   const queue = {
     pendingEntries:
       (await count(
-        `SELECT COUNT(*) AS n FROM field_entries WHERE review_status = 'pending' AND ($1::int IS NULL OR pillar_id = $1)`,
+        `SELECT COUNT(*) AS n FROM field_entries e WHERE review_status = 'pending' AND NOT EXISTS (SELECT 1 FROM businesses b WHERE b.business_id = e.business_id AND b.is_demo) AND ($1::int IS NULL OR pillar_id = $1)`,
         [pillar],
-      )) ?? (configured ? null : memory.state.entries.filter(e => e.reviewStatus === 'pending' && (pillar === null || e.pillarId === pillar)).length),
+      )) ?? (configured ? null : memory.state.entries.filter(e => e.reviewStatus === 'pending' && !memory.businesses.find(b => b.id === e.businessId)?.isDemo && (pillar === null || e.pillarId === pillar)).length),
     openInquiries: null,
     overdueInquiries: null,
     myInquiries: null,

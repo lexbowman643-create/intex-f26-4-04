@@ -36,6 +36,16 @@ CREATE TABLE IF NOT EXISTS staff_users (
   CONSTRAINT field_staff_have_pillar CHECK ((role_code = 'field') = (pillar_id IS NOT NULL))
 );
 
+ALTER TABLE staff_users ADD COLUMN IF NOT EXISTS all_pillars BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE staff_users DROP CONSTRAINT IF EXISTS field_staff_have_pillar;
+DO $$ BEGIN
+  ALTER TABLE staff_users ADD CONSTRAINT staff_pillar_assignment CHECK (
+    (role_code = 'field' AND ((pillar_id IS NOT NULL) <> all_pillars))
+    OR (role_code <> 'field' AND pillar_id IS NULL AND NOT all_pillars)
+  );
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
 CREATE TABLE IF NOT EXISTS audit_log (
   audit_id    BIGSERIAL PRIMARY KEY,
   user_id     INT REFERENCES staff_users (user_id),   -- NULL for failed sign-ins by unknown emails
@@ -80,6 +90,15 @@ CREATE TABLE IF NOT EXISTS businesses (
   start_date    DATE,
   is_active     BOOLEAN NOT NULL DEFAULT TRUE
 );
+
+ALTER TABLE businesses ADD COLUMN IF NOT EXISTS is_demo BOOLEAN NOT NULL DEFAULT FALSE;
+-- Mark the four exact fictional examples inserted by the previous schema.
+UPDATE businesses b SET is_demo = TRUE FROM pillars p
+WHERE p.pillar_id = b.pillar_id AND p.pillar_name = 'Job creation'
+  AND (b.business_name, b.province) IN (
+    ('Auki Poultry Co-op', 'Malaita'), ('Gizo Sewing Works', 'Western'),
+    ('Honiara Coconut Oil', 'Guadalcanal'), ('Tulagi Boat Repair', 'Central')
+  );
 
 CREATE TABLE IF NOT EXISTS field_entries (
   entry_id            SERIAL PRIMARY KEY,
@@ -146,9 +165,9 @@ CREATE TABLE IF NOT EXISTS entry_conflicts (
 );
 
 -- Sample businesses for testing (invented). Replace with SRCA's real list.
-INSERT INTO businesses (business_name, pillar_id, province) VALUES
-  ('Auki Poultry Co-op', 3, 'Malaita'), ('Gizo Sewing Works', 3, 'Western'),
-  ('Honiara Coconut Oil', 3, 'Guadalcanal'), ('Tulagi Boat Repair', 3, 'Central')
+INSERT INTO businesses (business_name, pillar_id, province, is_demo) VALUES
+  ('Auki Poultry Co-op', 3, 'Malaita', TRUE), ('Gizo Sewing Works', 3, 'Western', TRUE),
+  ('Honiara Coconut Oil', 3, 'Guadalcanal', TRUE), ('Tulagi Boat Repair', 3, 'Central', TRUE)
   ON CONFLICT (business_name) DO NOTHING;
 
 -- The audit log is append-only for the app: it may add entries, never change or
