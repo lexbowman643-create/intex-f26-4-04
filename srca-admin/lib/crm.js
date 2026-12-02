@@ -333,6 +333,11 @@ async function logOverride(inquiryId, fieldName, aiValue, staffValue, userId) {
 async function updateContact(id, changes, user) {
   const current = await getContact(id);
   if (!current) return null;
+  if (changes.status === 'Completed' && current.status !== 'Completed') {
+    const err = new Error('Use the completion action and add a resolution note before marking this inquiry Completed.');
+    err.code = 'COMPLETION_ACTION_REQUIRED';
+    throw err;
+  }
   const latest = current.inquiries[0];
   const type = TYPES.includes(changes.type) ? changes.type : current.type;
   const status = STATUSES.includes(changes.status) ? changes.status : current.status;
@@ -439,6 +444,11 @@ async function completeContact(id, note, user) {
   }
   const contact = await getContact(id);
   if (!contact) return null;
+  if (!contact.inquiries.some(inquiry => !inquiry.is_spam)) {
+    const err = new Error('This contact has no non-spam inquiry to complete.');
+    err.code = 'NO_QUALIFYING_INQUIRY';
+    throw err;
+  }
   const cleaned = text(note, 5000);
   await query(
     `UPDATE contacts SET status = 'Completed', completed_at = NOW(), completed_by_user_id = $2, completion_note = $3, updated_at = NOW()
@@ -448,52 +458,43 @@ async function completeContact(id, note, user) {
   return { id, completedAt: new Date().toISOString(), note: cleaned };
 }
 
-/** Completion metrics for the dashboard (total / new / in-progress / completed,
- *  completion rate, average business-day time to completion, and weekly /
- *  monthly completed counts). */
+/** Completion metrics count eligible contacts once, regardless of repeat inquiries.
+ *  The duration is elapsed calendar days from the first non-spam inquiry to completion. */
 async function completionMetrics() {
-  const active = "archived_at IS NULL";
   const result = await query(`
     SELECT
-      (SELECT COUNT(*)::int FROM contacts WHERE ${active}) AS total,
-      (SELECT COUNT(*)::int FROM contacts WHERE ${active} AND status = 'New') AS fresh,
-      (SELECT COUNT(*)::int FROM contacts WHERE ${active} AND status IN ('Contacted', 'In conversation', 'Partner/Donor')) AS in_progress,
-      (SELECT COUNT(*)::int FROM contacts WHERE ${active} AND status = 'Completed') AS completed,
-      (SELECT COUNT(*)::int FROM contacts WHERE ${active} AND status = 'Completed' AND completion_note IS NOT NULL) AS completed_with_note
+      COUNT(*)::int AS total,
+      COUNT(*) FILTER (WHERE c.status = 'New')::int AS fresh,
+      COUNT(*) FILTER (WHERE c.status IN ('Contacted', 'In conversation', 'Partner/Donor'))::int AS in_progress,
+      COUNT(*) FILTER (WHERE c.status = 'Completed')::int AS completed,
+      COUNT(*) FILTER (WHERE c.status = 'Completed' AND c.completion_note IS NOT NULL)::int AS completed_with_note,
+      COALESCE(AVG(EXTRACT(EPOCH FROM (c.completed_at - (
+        SELECT MIN(i.received_at) FROM inquiries i
+        WHERE i.contact_id = c.contact_id AND i.is_spam = FALSE
+      ))) / 86400.0) FILTER (WHERE c.completed_at IS NOT NULL), 0)::float AS avg_days,
+      COUNT(*) FILTER (WHERE c.completed_at >= date_trunc('week', NOW()))::int AS completed_this_week,
+      COUNT(*) FILTER (WHERE c.completed_at >= date_trunc('month', NOW()))::int AS completed_this_month
+    FROM contacts c
+    WHERE c.archived_at IS NULL
+      AND EXISTS (
+        SELECT 1 FROM inquiries i
+        WHERE i.contact_id = c.contact_id AND i.is_spam = FALSE
+      )
   `);
-  const base = result.rows[0];
-  const rateRow = await optionalCount(
-    `SELECT (SELECT COUNT(*) FROM contacts WHERE ${active} AND status = 'Completed')
-       FILTER (WHERE TRUE) AS done_global`);
-  const total = base.total || 0;
-  const completed = base.completed || 0;
-  // Average time to completion in whole business days, using the completion
-  // timestamp and the contact's creation time.
-  const avgRow = await optionalCount(
-    `SELECT COALESCE(AVG(EXTRACT(EPOCH FROM (completed_at - created_at)) / 86400.0), 0)::float AS avg_days
-       FROM contacts WHERE ${active} AND completed_at IS NOT NULL`);
-  const weekRow = await optionalCount(
-    `SELECT COUNT(*)::int AS n FROM contacts WHERE ${active} AND completed_at IS NOT NULL
-       AND completed_at >= date_trunc('week', NOW())`);
-  const monthRow = await optionalCount(
-    `SELECT COUNT(*)::int AS n FROM contacts WHERE ${active} AND completed_at IS NOT NULL
-       AND completed_at >= date_trunc('month', NOW())`);
+  const row = result.rows[0];
+  const total = row.total || 0;
+  const completed = row.completed || 0;
   return {
     total,
-    fresh: base.fresh || 0,
-    inProgress: base.in_progress || 0,
+    fresh: row.fresh || 0,
+    inProgress: row.in_progress || 0,
     completed,
-    completedWithNote: base.completed_with_note || 0,
+    completedWithNote: row.completed_with_note || 0,
     completionRate: total ? (completed / total) : 0,
-    avgDaysToComplete: avgRow ? Number(avgRow.avg_days || 0) : null,
-    completedThisWeek: weekRow ? Number(weekRow.n || 0) : null,
-    completedThisMonth: monthRow ? Number(monthRow.n || 0) : null,
+    avgDaysToComplete: Number(row.avg_days || 0),
+    completedThisWeek: row.completed_this_week || 0,
+    completedThisMonth: row.completed_this_month || 0,
   };
-}
-
-function optionalCount(...args) {
-  try { return require('./db').query(...args).then(r => r.rows[0] || null).catch(() => null); }
-  catch { return Promise.resolve(null); }
 }
 
 module.exports = {

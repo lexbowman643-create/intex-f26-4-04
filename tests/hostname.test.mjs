@@ -68,7 +68,9 @@ test('Facebook and Stripe generate separate canonical URLs despite hostile reque
 async function start(t, production = false) {
   const env = { ...process.env };
   for (const key of Object.keys(env)) if (/^(PG|RDS_|PHOTO_BUCKET|FACEBOOK_|STRIPE_)/.test(key)) delete env[key];
-  Object.assign(env, { NODE_ENV: 'test', DEV_LOGIN: 'on', PORT: '0', PUBLIC_BASE_URL: `https://${publicHost}`, STAFF_BASE_URL: `https://${staffHost}` });
+  // Empty values prevent lib/env.js from loading database settings from a
+  // developer's ignored .env file, keeping the unavailable-database checks deterministic.
+  Object.assign(env, { NODE_ENV: 'test', DEV_LOGIN: 'on', PORT: '0', PGHOST: '', PGDATABASE: '', PGUSER: '', PUBLIC_BASE_URL: `https://${publicHost}`, STAFF_BASE_URL: `https://${staffHost}` });
   if (production) Object.assign(env, { NODE_ENV: 'production', SESSION_SECRET: randomBytes(32).toString('hex') });
   const child = spawn(process.execPath, [production ? 'tests/fixtures/hostname-production.cjs' : 'srca-admin/server.js'], { env, stdio: ['ignore', 'pipe', 'pipe'] });
   t.after(() => child.kill());

@@ -70,6 +70,10 @@ router.post('/:id(\\d+)', edit, async (req, res, next) => {
     flash(req, 'success', `Saved.${result.overrides.length ? ` Your change to the AI’s suggested ${result.overrides.join(' and ')} was logged for the accuracy report.` : ''}`);
     back(res, contactId(req));
   } catch (err) {
+    if (err.code === 'COMPLETION_ACTION_REQUIRED') {
+      flash(req, 'error', err.message);
+      return back(res, contactId(req), '#completion');
+    }
     next(err);
   }
 });
@@ -228,7 +232,7 @@ router.post('/:id(\\d+)/complete', edit, async (req, res, next) => {
     flash(req, 'success', 'Marked as Completed. The resolution note and completion time were recorded.');
     back(res, contactId(req), '#completion');
   } catch (err) {
-    if (err.code === 'NO_COMPLETION_NOTE') {
+    if (err.code === 'NO_COMPLETION_NOTE' || err.code === 'NO_QUALIFYING_INQUIRY') {
       flash(req, 'error', err.message);
       return back(res, contactId(req), '#completion');
     }
