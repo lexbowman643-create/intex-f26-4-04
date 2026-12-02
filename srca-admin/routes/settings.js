@@ -18,7 +18,7 @@ router.get('/', async (req, res, next) => {
     const [businesses, projects, values, pillars] = await Promise.all([catalog.businesses(), catalog.projects(), settings.all(), users.listPillars()]);
     res.render('settings', {
       title: 'Settings', businesses, projects, values, pillars,
-      status: { payments: (d => d.provider === 'demo' ? 'Demo mode: Stripe not connected (set STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET)' : d.testMode ? 'Stripe connected in TEST mode' : 'Stripe connected: LIVE payments')(require('../lib/donations')), aiKey: Boolean(ai.provider()), aiName: ai.PROVIDER_LABELS[ai.provider()], aiModel: ai.MODEL, mail: mailer.configured, mailFrom: process.env.MAIL_FROM || null },
+      status: { payments: (d => d.provider() === 'demo' ? 'Demo mode: Stripe not connected (set STRIPE_SECRET_ARN / STRIPE_SECRET_KEY and the webhook secret)' : d.testMode() ? 'Stripe connected in TEST mode' : 'Stripe connected: LIVE payments')(require('../lib/donations')), aiKey: Boolean(ai.provider()), aiName: ai.PROVIDER_LABELS[ai.provider()], aiModel: ai.MODEL, mail: mailer.configured, mailFrom: process.env.MAIL_FROM || null },
     });
   } catch (err) {
     next(err);

@@ -441,3 +441,44 @@ CREATE TABLE IF NOT EXISTS donation_events (
   event_type  VARCHAR(80) NOT NULL,
   received_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- ── Referral tracking & community-outreach analytics (unified with donations) ──
+-- Added by the donations reconciliation: keeps the donor's shareable referral
+-- token, records referral landings and donor sharing actions. No donor PII in
+-- referral URLs (tokens are random and opaque).
+
+-- One row per unique, opaque referral token, created for a successful donation so
+-- the donor can share a tracked link (/donate?ref=<token>).
+CREATE TABLE IF NOT EXISTS donation_referrals (
+  referral_id SERIAL PRIMARY KEY,
+  token       VARCHAR(40) NOT NULL UNIQUE,          -- random base64url, ~24 chars
+  created_by_donation_id INT REFERENCES donations (donation_id) ON DELETE SET NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS donation_referrals_created_by ON donation_referrals (created_by_donation_id);
+
+-- A visitor landing on /donate?ref=<token>. One row per landing (best-effort; a
+-- share click or landing does not prove a social post was published).
+CREATE TABLE IF NOT EXISTS referral_visits (
+  visit_id    SERIAL PRIMARY KEY,
+  referral_id INT NOT NULL REFERENCES donation_referrals (referral_id) ON DELETE CASCADE,
+  visited_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS referral_visits_referral ON referral_visits (referral_id, visited_at DESC);
+
+-- A donor sharing action (Facebook / Instagram / X / copy-link buttons).
+-- Label these as actions initiated, not proof of published posts.
+CREATE TABLE IF NOT EXISTS share_actions (
+  share_id    SERIAL PRIMARY KEY,
+  referral_id INT NOT NULL REFERENCES donation_referrals (referral_id) ON DELETE CASCADE,
+  platform    VARCHAR(12) NOT NULL CHECK (platform IN ('facebook', 'instagram', 'x', 'copylink')),
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS share_actions_referral ON share_actions (referral_id, created_at DESC);
+
+-- Referral attribution on a donation. Must come AFTER donation_referrals exists.
+ALTER TABLE donations ADD COLUMN IF NOT EXISTS referral_id INT REFERENCES donation_referrals (referral_id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS donations_referral_id ON donations (referral_id);
+
+-- Marks the celebration as shown (exactly once per donation).
+ALTER TABLE donations ADD COLUMN IF NOT EXISTS success_viewed_at TIMESTAMPTZ;
