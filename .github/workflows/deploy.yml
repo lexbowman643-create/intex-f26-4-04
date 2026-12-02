@@ -100,6 +100,22 @@ jobs:
           done
           echo 'HTTPS /health did not return 200 with body ok.' >&2
           exit 1
+      - name: Verify hostname boundaries
+        run: |
+          set -euo pipefail
+          check() {
+            code=$(curl --proto '=https' --silent --show-error --connect-timeout 10 --max-time 20 --output /dev/null --write-out '%{http_code}' "$1")
+            [ "$code" = "$2" ] || { echo "Unexpected status $code for $1 (wanted $2)" >&2; return 1; }
+          }
+          check https://srca.4-04.is404.net/ 200
+          check https://srca.4-04.is404.net/login 404
+          check https://srca.4-04.is404.net/app/ 404
+          check https://srca.4-04.is404.net/api/app/session 404
+          check https://staff.4-04.is404.net/health 200
+          check https://staff.4-04.is404.net/login 200
+          check https://staff.4-04.is404.net/app/ 200
+          check https://staff.4-04.is404.net/api/app/session 401
+          check https://staff.4-04.is404.net/api/public/results 404
       - name: Report deployment events on failure
         if: failure() && steps.aws.outcome == 'success'
         run: |

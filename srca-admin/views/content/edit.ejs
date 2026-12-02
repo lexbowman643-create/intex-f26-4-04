@@ -3,7 +3,7 @@
 <p><a href="/admin/content">← Site content</a></p>
 <div class="heading-row"><h1><%= v.title || item.slug %></h1><span class="badge"><%= types[item.item_type] %></span></div>
 <% if (flash) { %><p class="alert alert--<%= flash.type %>" role="<%= flash.type === 'error' ? 'alert' : 'status' %>"><%= flash.message %></p><% } %>
-<p class="small muted">Web address: <% if (item.item_type === 'story') { %><% if (item.live && item.canShowStory) { %><a href="/post/<%= item.slug %>">View live story</a><% } else { %><code>/post/<%= item.slug %></code><% } %><% } else if (item.section) { %><a href="<%= item.section.photo ? '/about' : '/' %>">View public page</a><% } else { %><code>/<%= item.slug %></code><% } %><%= item.pillar_name ? ` · ${item.pillar_name}` : '' %><%= item.business_name ? ` · ${item.business_name}` : '' %> ·
+<p class="small muted">Web address: <% if (item.item_type === 'story') { %><% if (item.live && item.canShowStory) { %><a href="<%= publicBaseUrl %>/post/<%= item.slug %>">View live story</a><% } else { %><code>/post/<%= item.slug %></code><% } %><% } else if (item.section) { %><a href="<%= publicBaseUrl %><%= item.section.photo ? '/about' : '/' %>">View public page</a><% } else { %><code>/<%= item.slug %></code><% } %><%= item.pillar_name ? ` · ${item.pillar_name}` : '' %><%= item.business_name ? ` · ${item.business_name}` : '' %> ·
   <% if (item.withdrawn_at) { %><span class="badge badge--warn">Consent withdrawn <%= when(item.withdrawn_at) %> by <%= item.withdrawn_by_name %></span>
   <% } else if (item.live) { %><span class="badge badge--ok">Live: version from <%= when(item.live.created_at) %></span><% } else { %><span class="badge">Not on the public site</span><% } %></p>
 

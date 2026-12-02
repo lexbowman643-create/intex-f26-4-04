@@ -167,12 +167,12 @@ Staff can sign in with "Continue with Facebook" instead of their password. The 6
 
 Setup (someone with a Facebook account; about 15 minutes):
 1. developers.facebook.com → **Create app** → use case "Authenticate and request data from users with Facebook Login". Name it e.g. "SRCA Staff".
-2. **Facebook Login → Settings → Valid OAuth Redirect URIs:** `https://srca.4-04.is404.net/auth/facebook/callback` (and `http://localhost:3001/auth/facebook/callback` for local testing).
+2. **Facebook Login → Settings → Valid OAuth Redirect URIs:** `https://staff.4-04.is404.net/auth/facebook/callback` (and `http://localhost:3001/auth/facebook/callback` for local testing).
 3. **App settings → Basic:**
    - Privacy Policy URL: `https://srca.4-04.is404.net/privacy-policy`
-   - User data deletion: callback URL `https://srca.4-04.is404.net/auth/facebook/data-deletion`
+   - User data deletion: callback URL `https://staff.4-04.is404.net/auth/facebook/data-deletion`
    - App icon, and a contact email.
-4. Copy the **App ID** and **App Secret** into the Beanstalk environment properties `FACEBOOK_APP_ID` and `FACEBOOK_APP_SECRET` (keep the secret in Secrets Manager). Optionally set `PUBLIC_BASE_URL=https://srca.4-04.is404.net`.
+4. Copy the **App ID** and **App Secret** into the Beanstalk environment properties `FACEBOOK_APP_ID` and `FACEBOOK_APP_SECRET` (keep the secret in Secrets Manager). Set `PUBLIC_BASE_URL=https://srca.4-04.is404.net` and `STAFF_BASE_URL=https://staff.4-04.is404.net`.
 5. While the app is in **Development** mode, only people added under **App roles** (developers and testers) can use it. That's enough for the team and the demo. Publishing it for all staff means switching it to Live, which Meta allows for `public_profile` without review.
 
 Without `FACEBOOK_APP_ID`/`FACEBOOK_APP_SECRET`, the Facebook buttons don't appear.

@@ -253,7 +253,8 @@ router.post('/login/mfa', attemptLimiter, requirePending, async (req, res, next)
 router.post('/logout', async (req, res) => {
   if (req.user) await audit.record(req, 'auth.logout', { type: 'staff_user', id: req.user.id });
   req.session.destroy(() => {
-    res.clearCookie('srca.sid');
+    const cookie = require('../lib/session-cookie');
+    res.clearCookie(cookie.name, cookie.options);
     res.redirect('/login');
   });
 });
