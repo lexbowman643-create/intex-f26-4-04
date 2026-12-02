@@ -99,6 +99,16 @@ if (donationForm) {
   });
 }
 
+// Presentation demo form: custom amount clears the preset radio choices (and
+// the $0 preset). Simulated only; submits to the server-gated presentation path.
+const presentationForm = document.querySelector('[data-presentation-form]');
+if (presentationForm) {
+  const pCustom = presentationForm.querySelector('[name="customAmount"]');
+  const pChoices = presentationForm.querySelectorAll('input[name="amount"]');
+  if (pCustom) pCustom.addEventListener('input', () => { if (pCustom.value) pChoices.forEach(c => { c.checked = false; }); });
+  pChoices.forEach(c => c.addEventListener('change', () => { if (pCustom) pCustom.value = ''; }));
+}
+
 // ── Referral capture + "Pass the Impact Forward" celebration ───────────────
 // When a visitor lands on /donate?ref=<token>, carry the token through checkout
 // (so a successful gift is attributed to the sharing donor) and log the visit.
@@ -109,12 +119,21 @@ if (refParam && donationForm) {
   if (refInput) refInput.value = refParam.slice(0, 64);
   fetch(`/api/public/donations/visit?ref=${encodeURIComponent(refParam.slice(0, 64))}`, { keepalive: true });
 }
-// On /donate/thanks (after a confirmed payment), confirm via the verified
-// webhook, mint the donor's referral token, play the celebration ONCE, and
-// wire up the tracked sharing buttons.
+// On /donate/thanks, show the "Pass the Impact Forward" celebration.
+//  - Real donation (?session_id=...): confirm via the verified webhook, mint
+//    the referral token, play the celebration ONCE, wire tracked sharing.
+//  - Presentation demo (?demo=1): server-side-gated simulated donation, no DB
+//    record and no Stripe; show the same celebration + sharing immediately but
+//    clearly labelled simulated, and do not log share actions.
 if (document.querySelector('#share-meta')) {
   const sessionId = q.get('session_id');
+  const isDemo = q.get('demo') === '1';
   (async () => {
+    if (isDemo) {
+      playConfetti();
+      setupPassItForward({ referralUrl: window.location.origin + '/donate', token: null, demo: true });
+      return;
+    }
     if (!sessionId) return;
     let data;
     try {
@@ -139,7 +158,11 @@ function setupPassItForward(data) {
   document.querySelectorAll('[data-share]').forEach(btn => {
     btn.addEventListener('click', () => {
       const kind = btn.getAttribute('data-share');
-      fetch(`/api/public/donations/share?platform=${kind}&ref=${encodeURIComponent(data.token)}`, { keepalive: true }).catch(() => {});
+      // No share-action log for the simulated demo path (nothing to attribute);
+      // real donations do log share analytics via the referral token.
+      if (!data.demo && data.token) {
+        fetch(`/api/public/donations/share?platform=${kind}&ref=${encodeURIComponent(data.token)}`, { keepalive: true }).catch(() => {});
+      }
       if (kind === 'facebook') window.open(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`, '_blank', 'noopener');
       if (kind === 'x') window.open(`https://twitter.com/intent/tweet?text=${intent}`, '_blank', 'noopener');
       if (kind === 'instagram') {

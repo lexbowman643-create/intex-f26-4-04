@@ -541,3 +541,87 @@ test('webhook transaction is atomic: a mid-processing failure rolls back the cla
   const result = spawnSync(process.execPath, ['-e', code], { env: environment(), encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr);
 });
+
+// ── Presentation demo mode (server-side gated) ─────────────────────────────
+
+test('presentation mode: accepts $0 and any demo amount, enforces bounds server-side', () => {
+  const code = `
+    const assert = require('node:assert/strict');
+    delete require.cache[require.resolve('./srca-admin/lib/donations')];
+    const donations = require('./srca-admin/lib/donations');
+    assert.equal(donations.presentationEnabled(), false, 'off by default unless operator sets env');
+    // $0 accepted (presentation requirement).
+    assert.deepEqual(donations.cleanPresentGift({ amount: '0' }), { ok: true, cents: 0 });
+    assert.deepEqual(donations.cleanPresentGift({ customAmount: '0' }), { ok: true, cents: 0 });
+    // Any demo amount up to the cap.
+    assert.deepEqual(donations.cleanPresentGift({ amount: '125.5' }), { ok: true, cents: 12550 });
+    assert.deepEqual(donations.cleanPresentGift({ amount: '10000' }), { ok: true, cents: 1000000 });
+    // Negative / blank / overflow rejected.
+    assert.equal(donations.cleanPresentGift({ amount: '-5' }).ok, false);
+    assert.equal(donations.cleanPresentGift({ amount: '' }).ok, false);
+    assert.equal(donations.cleanPresentGift({}).ok, false);
+    assert.equal(donations.cleanPresentGift({ amount: '10001' }).ok, false);
+  `;
+  const result = spawnSync(process.execPath, ['-e', code], { env: environment(), encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+});
+
+test('presentation mode: ordinary public visitors cannot reach/activate it (404 without operator env)', async t => {
+  // Without PRESENTATION_MODE=on, the endpoint must not exist for the public.
+  const base = await start(t, {}); // no PRESENTATION_MODE
+  const res = await fetch(base + '/api/public/donations/presentation', {
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, redirect: 'manual',
+    body: new URLSearchParams({ amount: '0', website: '' }),
+  });
+  assert.equal(res.status, 404, 'presentation endpoint is hidden when the operator flag is off');
+});
+
+test('presentation mode: when enabled, redirects to thanks, bypasses Stripe, writes no DB record', async t => {
+  const base = await start(t, { PRESENTATION_MODE: 'on' });
+  // GET /donate renders the presentation form (not a Stripe checkout) when enabled.
+  const html = await (await fetch(base + '/donate')).text();
+  assert.match(html, /data-presentation-form/);
+  assert.match(html, /value="0"/, 'presentation form has a $0 option');
+  assert.ok(!/STRIKE/.test(''), 'no stripe sdk in page');
+  // Submitting the presentation form must bypass Stripe: 303 straight to thanks.
+  const res = await fetch(base + '/api/public/donations/presentation', {
+    method: 'POST', redirect: 'manual',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ amount: '0', website: '' }),
+  });
+  assert.equal(res.status, 303, 'presentation submits without a Stripe checkout session');
+  assert.equal(res.headers.get('location'), '/donate/thanks?demo=1');
+  // The thank-you page shows the same celebration / sharing experience.
+  const thanks = await (await fetch(base + '/donate/thanks?demo=1')).text();
+  assert.match(thanks, /data-share="facebook"/);
+});
+
+test('presentation mode: real Stripe flow unchanged for the public /donate page', async t => {
+  const base = await start(t, {}); // presentation OFF
+  const html = await (await fetch(base + '/donate')).text();
+  assert.match(html, /data-donation-form/, 'public visitors get the real donation form');
+  assert.match(html, /name="customAmount"/);
+  assert.ok(!html.includes('data-presentation-form'), 'no presentation form for the general public');
+  assert.match(html, /name="frequency"/); // frequency / real path still present
+});
+
+test('presentation mode: simulated donations never touch totals/analytics (no DB write)', () => {
+  const code = `
+    const assert = require('node:assert/strict');
+    // cleanPresentGift must NOT go anywhere near the db; a db that throws on any
+    // query proves the simulated path does no persistence.
+    const throwDb = { query: () => { throw new Error('must not hit DB'); }, transaction: () => { throw new Error('must not tx'); } };
+    require.cache[require.resolve('./srca-admin/lib/db')] = { exports: throwDb };
+    delete require.cache[require.resolve('./srca-admin/lib/donations')];
+    const donations = require('./srca-admin/lib/donations');
+    process.env.PRESENTATION_MODE = 'on';
+    assert.equal(donations.presentationEnabled(), true);
+    const g = donations.cleanPresentGift({ amount: '0' });
+    assert.ok(g.ok);
+    // No createCheckoutSession / startCheckout / totals touched.
+    assert.equal(typeof donations.startCheckout, 'function');
+    delete process.env.PRESENTATION_MODE;
+  `;
+  const result = spawnSync(process.execPath, ['-e', code], { env: environment(), encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+});

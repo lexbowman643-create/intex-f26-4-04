@@ -50,6 +50,30 @@ async function configure() {
 }
 const isConfigured = () => !!_stripe;
 
+// Presentation demo mode: a server-side-gated, fully simulated donation used
+// ONLY for Daniel's presentations. It is switched on by the OPERATOR via the
+// PRESENTATION_MODE=on environment property — never by a URL parameter or any
+// client-side value — so ordinary public visitors cannot activate it. In this
+// mode we bypass Stripe entirely, write no donor info against the form, create
+// NO database donation record, and change no totals or analytics.
+const presentationEnabled = () => process.env.PRESENTATION_MODE === 'on';
+
+/**
+ * Validate a presentation-demo amount. Accepts $0 or any positive amount up to
+ * MAX_CENTS; used only when presentation mode is server-side enabled. Returns
+ * { cents, ok:true } or { ok:false, errors:[...] }. Performs no DB or Stripe
+ * work, so simulated donations never touch totals or analytics.
+ */
+function cleanPresentGift(body) {
+  const raw = String(body.customAmount != null && body.customAmount !== '' ? body.customAmount : body.amount).trim();
+  if (raw === '' || raw == null) return { ok: false, errors: ['Choose a demonstration amount (can be $0).'] };
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 0) return { ok: false, errors: ['Enter a non-negative demonstration amount.'] };
+  const cents = Math.round(n * 100);
+  if (cents > MAX_CENTS) return { ok: false, errors: ['Keep the demonstration amount at or under $10,000.'] };
+  return { ok: true, cents };
+}
+
 /** Clean the donate form, or { errors }. */
 function cleanGift(body) {
   const dollars = Number(body.customAmount || body.amount);
@@ -318,7 +342,7 @@ module.exports = {
   provider: () => _provider,
   testMode: () => _testMode,
   configure, isConfigured,
-  DESIGNATIONS, cleanGift, label, startCheckout,
+  DESIGNATIONS, cleanGift, cleanPresentGift, presentationEnabled, label, startCheckout,
   findByToken, completeDemo, cancelDemo,
   constructEvent, handleEvent, webhookConfigured,
   issueReferralToken, recordReferralVisit, markCelebrationViewed, recentDonationBySession,

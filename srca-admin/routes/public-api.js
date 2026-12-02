@@ -109,6 +109,26 @@ router.post('/inquiries', sameSite, limiter(), needDatabase, async (req, res, ne
   }
 });
 
+// ── Presentation demo mode (server-side gated) ─────────────────────────────
+// For Daniel's presentations ONLY. Turned on by the OPERATOR setting the
+// PRESENTATION_MODE=on environment property; it is never enable-able by a URL
+// parameter or any client-side value. When the property is off this endpoint
+// 404s, so ordinary public visitors cannot activate or reach it. It bypasses
+// Stripe entirely and creates NO database donation record, and no totals or
+// analytics change.
+const presentationLimiter = rateLimit({ windowMs: 10*60*1000, limit: 5, standardHeaders: 'draft-7', legacyHeaders: false });
+router.post('/donations/presentation', sameSite, presentationLimiter, (req, res, next) => {
+  try {
+    if (!donations.presentationEnabled()) return res.sendStatus(404);
+    if (req.body.website) return reply(req, res, 200, { ok: true }); // honeypot
+    const { ok, cents, errors } = donations.cleanPresentGift(req.body);
+    if (!ok) return reply(req, res, 400, { ok: false, errors });
+    // Simulated: immediate redirect to the shared thank-you page. No Stripe
+    // transaction, no DB row, no totals change.
+    return res.redirect(303, '/donate/thanks?demo=1');
+  } catch (err) { next(err); }
+});
+
 // ── Donations ───────────────────────────────────────────────────────────────
 
 router.post('/donations/checkout', sameSite, limiter(), needDatabase, async (req, res, next) => {
