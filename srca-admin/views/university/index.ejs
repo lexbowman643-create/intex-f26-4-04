@@ -1,0 +1,72 @@
+<%- include('../partials/head') %>
+<% const usd = n => n == null ? '—' : 'US$' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 0 }); %>
+<h1>University projects</h1>
+<% if (flash) { %><p class="alert alert--<%= flash.type %>" role="<%= flash.type === 'error' ? 'alert' : 'status' %>"><%= flash.message %></p><% } %>
+<p class="muted small">Open problems for university student teams. Applications arrive through the public API or are added here from a university inquiry. Score them against the rubric, approve, and release funding milestone by milestone after each progress report (Admins release money).</p>
+
+<h2 class="h3">Applications</h2>
+<% if (!applications.length) { %><p class="note">No applications yet. Add one below from a university inquiry, or teams can apply through <code>POST /api/public/university-applications</code>.</p><% } else { %>
+<div class="table-wrap">
+<table>
+  <thead><tr><th scope="col">Team</th><th scope="col">Problem</th><th scope="col">Score</th><th scope="col">Requested</th><th scope="col">Released</th><th scope="col">Status</th></tr></thead>
+  <tbody>
+  <% applications.forEach(a => { %>
+    <tr><td><a href="/admin/university/applications/<%= a.application_id %>"><strong><%= a.team_name %></strong></a><br><span class="small muted"><%= a.university %></span></td>
+      <td class="small"><%= a.problem_title %></td>
+      <td><%= a.avg_score == null ? '—' : `${Number(a.avg_score)} / ${a.max_total}` %><% if (a.reviewers) { %><br><span class="small muted"><%= a.reviewers %> reviewer<%= a.reviewers === 1 ? '' : 's' %></span><% } %></td>
+      <td><%= usd(a.requested_usd) %></td><td><%= usd(a.released_usd) %></td>
+      <td><span class="badge <%= a.status === 'approved' ? 'badge--ok' : a.status === 'rejected' ? 'badge--warn' : 'badge--gold' %>"><%= a.status %></span></td></tr>
+  <% }) %>
+  </tbody>
+</table>
+</div>
+<% } %>
+
+<% const d = draft || {}; const openProblems = problems.filter(p => p.status === 'open'); %>
+<details class="card" id="add-application" <%= draft ? 'open' : '' %>>
+  <summary><strong>Add an application</strong><%= d.inquiryId ? ' from an inquiry' : '' %></summary>
+  <% if (existing) { %><p class="alert alert--error" role="note">This inquiry is already on the board: <a href="/admin/university/applications/<%= existing %>">see its application</a>.</p><% } %>
+  <% if (!openProblems.length) { %><p class="note">Post an open problem first (below); every application answers one.</p><% } else { %>
+  <form method="post" action="/admin/university/applications/new" class="form" style="margin-top: 1rem">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <% if (d.inquiryId) { %><input type="hidden" name="inquiryId" value="<%= d.inquiryId %>"><% } %>
+    <label>Problem <select name="problemId" required><option value="">Choose a problem…</option><% openProblems.forEach(p => { %><option value="<%= p.problem_id %>" <%= Number(d.problemId) === p.problem_id ? 'selected' : '' %>><%= p.title %></option><% }) %></select></label>
+    <label>Team name <input name="teamName" required maxlength="120" value="<%= d.teamName || '' %>"></label>
+    <label>University <input name="university" required maxlength="160" value="<%= d.university || '' %>"></label>
+    <label>Contact name <input name="contactName" required maxlength="120" value="<%= d.contactName || '' %>"></label>
+    <label>Contact email <input name="contactEmail" type="email" required maxlength="254" value="<%= d.contactEmail || '' %>"></label>
+    <label>Proposal <textarea name="proposal" rows="5" required maxlength="8000"><%= d.proposal || '' %></textarea></label>
+    <label>Requested funding (US$, optional) <input type="number" name="requestedUsd" min="0" step="1" value="<%= d.requestedUsd == null ? '' : d.requestedUsd %>"></label>
+    <button class="button" type="submit">Add application</button>
+  </form>
+  <% } %>
+</details>
+
+<h2 class="h3">Problems</h2>
+<% problems.forEach(p => { %>
+<details class="card">
+  <summary><strong><%= p.title %></strong> · <span class="badge <%= p.status === 'open' ? 'badge--ok' : '' %>"><%= p.status %></span> · <%= p.applications %> application<%= p.applications === 1 ? '' : 's' %><%= p.pillar_name ? ` · ${p.pillar_name}` : '' %> · budget <%= usd(p.budget_usd) %></summary>
+  <form method="post" action="/admin/university/problems/<%= p.problem_id %>" class="form" style="margin-top: 1rem">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <label>Title <input name="title" value="<%= p.title %>" required></label>
+    <label>Description <textarea name="description" rows="5" required><%= p.description %></textarea></label>
+    <label>Pillar <select name="pillarId"><option value="">None</option><% pillars.forEach(pl => { %><option value="<%= pl.id %>" <%= p.pillar_id === Number(pl.id) ? 'selected' : '' %>><%= pl.name %></option><% }) %></select></label>
+    <label>Budget (US$) <input type="number" name="budgetUsd" min="0" step="1" value="<%= p.budget_usd == null ? '' : Number(p.budget_usd) %>"></label>
+    <label>Status <select name="status"><option value="open" <%= p.status === 'open' ? 'selected' : '' %>>Open for applications</option><option value="closed" <%= p.status === 'closed' ? 'selected' : '' %>>Closed</option></select></label>
+    <button class="button button--small" type="submit">Save</button>
+  </form>
+</details>
+<% }) %>
+<details class="card" <%= problems.length ? '' : 'open' %>>
+  <summary><strong>Post a new problem</strong></summary>
+  <form method="post" action="/admin/university/problems/new" class="form" style="margin-top: 1rem">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <label>Title <input name="title" required maxlength="160"></label>
+    <label>Description <span class="hint">What the problem is, who it affects, what a good solution looks like.</span><textarea name="description" rows="5" required></textarea></label>
+    <label>Pillar <select name="pillarId"><option value="">None</option><% pillars.forEach(pl => { %><option value="<%= pl.id %>"><%= pl.name %></option><% }) %></select></label>
+    <label>Budget (US$) <input type="number" name="budgetUsd" min="0" step="1"></label>
+    <input type="hidden" name="status" value="open">
+    <button class="button" type="submit">Post problem</button>
+  </form>
+</details>
+<%- include('../partials/foot') %>

@@ -27,8 +27,8 @@
       <% } else { %>
         <span><%= user.name %> · <%= roles[user.role].label %><% if (user.pillarName) { %> · <%= user.pillarName %><% } %></span>
       <% } %>
-      <a href="/account">My account</a>
-      <form method="post" action="/logout" data-staff-logout><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="link" type="submit">Sign out</button></form>
+      <a class="top-button" href="/account"<%- path === '/account' ? ' aria-current="page"' : '' %>><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg>My account</a>
+      <form method="post" action="/logout" data-staff-logout><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="top-button top-button--signout" type="submit"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M10 8l-4 4 4 4M6 12h10"/></svg>Sign out</button></form>
     </div>
   <% } %>
 </header>

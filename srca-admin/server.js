@@ -202,6 +202,7 @@ app.use('/admin/time', require('./routes/timeclock'));
 app.use('/admin/inquiries', require('./routes/crm'));
 app.use('/admin/content', require('./routes/content'));
 app.use('/admin/media', require('./routes/media'));
+app.use('/admin/university', require('./routes/university'));
 app.use('/admin/donations', require('./routes/donations'));
 app.use('/admin/settings', require('./routes/settings'));
 app.use('/admin', require('./routes/admin'));

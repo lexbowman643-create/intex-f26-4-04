@@ -490,8 +490,7 @@ FROM effective_access WHERE granted <> allowed
 UNION ALL
 SELECT 'retired table retained', 'table', relname, 'review separately', 'present'
 FROM relations WHERE relkind IN ('r','p')
-  AND relname IN ('milestones', 'application_scores', 'rubric_criteria',
-                  'university_applications', 'university_problems', 'donor_updates')
+  AND relname IN ('donor_updates')
 ORDER BY 1, 2, 3;
 
 COMMIT;

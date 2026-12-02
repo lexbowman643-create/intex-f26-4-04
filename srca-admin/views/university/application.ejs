@@ -1,0 +1,88 @@
+<%- include('../partials/head') %>
+<% const usd = n => n == null ? '—' : 'US$' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 }); const day = d => d ? new Date(d).toLocaleDateString('en-US', { dateStyle: 'medium' }) : '—';
+   const mine = Object.fromEntries(app.scores.filter(s => s.reviewer_user_id === user.id).map(s => [s.criterion_id, s]));
+   const byReviewer = {}; app.scores.forEach(s => { (byReviewer[s.reviewer_name] = byReviewer[s.reviewer_name] || []).push(s); });
+   const maxTotal = criteria.reduce((sum, c) => sum + c.max_points, 0); %>
+<p><a href="/admin/university">← University projects</a></p>
+<div class="heading-row"><h1><%= app.team_name %></h1><span class="badge <%= app.status === 'approved' ? 'badge--ok' : app.status === 'rejected' ? 'badge--warn' : 'badge--gold' %>"><%= app.status %></span></div>
+<% if (flash) { %><p class="alert alert--<%= flash.type %>" role="<%= flash.type === 'error' ? 'alert' : 'status' %>"><%= flash.message %></p><% } %>
+
+<div class="grid-2">
+<div class="stack">
+  <section class="card">
+    <h2 class="h3" style="margin-top: 0">Proposal for “<%= app.problem_title %>”</h2>
+    <dl class="facts small"><dt>University</dt><dd><%= app.university %></dd><dt>Contact</dt><dd><%= app.contact_name %> · <a href="mailto:<%= app.contact_email %>"><%= app.contact_email %></a></dd><dt>Requested</dt><dd><%= usd(app.requested_usd) %> (problem budget <%= usd(app.budget_usd) %>)</dd><dt>Applied</dt><dd><%= day(app.created_at) %></dd></dl>
+    <div class="message"><%= app.proposal %></div>
+  </section>
+
+  <section class="card" id="scores">
+    <h2 class="h3" style="margin-top: 0">Rubric</h2>
+    <% Object.entries(byReviewer).forEach(([name, list]) => { %>
+      <p class="small"><strong><%= name %>:</strong> <%= list.reduce((s, x) => s + x.points, 0) %> / <%= maxTotal %></p>
+    <% }) %>
+    <form method="post" action="/admin/university/applications/<%= app.application_id %>/scores" class="form">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <p class="small muted">Your scores</p>
+      <% criteria.forEach(c => { const s = mine[c.criterion_id] || {}; %>
+        <fieldset><legend><%= c.criterion_name %> (0–<%= c.max_points %>)</legend>
+          <p class="small muted"><%= c.description %></p>
+          <label>Points <input type="number" name="points_<%= c.criterion_id %>" min="0" max="<%= c.max_points %>" step="1" value="<%= s.points ?? '' %>" required></label>
+          <label>Comment <input name="comment_<%= c.criterion_id %>" value="<%= s.comment || '' %>" maxlength="500"></label>
+        </fieldset>
+      <% }) %>
+      <button class="button button--small" type="submit">Save my scores</button>
+    </form>
+  </section>
+</div>
+
+<aside class="stack">
+  <section class="card">
+    <h2 class="h3" style="margin-top: 0">Decision</h2>
+    <% if (app.decided_at) { %><p class="small muted"><%= app.status %> by <%= app.decided_by_name %> on <%= day(app.decided_at) %></p><% } %>
+    <form method="post" action="/admin/university/applications/<%= app.application_id %>/decision" class="form-inline">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <% if (app.status !== 'approved') { %><button class="button button--small" name="status" value="approved" type="submit">Approve</button><% } %>
+      <% if (app.status !== 'rejected') { %><button class="button button--small button--quiet" name="status" value="rejected" type="submit">Reject</button><% } %>
+      <% if (app.status !== 'submitted') { %><button class="link small" name="status" value="submitted" type="submit">Reopen</button><% } %>
+    </form>
+  </section>
+
+  <section class="card" id="milestones">
+    <h2 class="h3" style="margin-top: 0">Milestones & funding</h2>
+    <% if (!app.milestones.length) { %><p class="small muted">None yet<%= app.status === 'approved' ? '' : ' (approve the application first)' %>.</p><% } %>
+    <ul class="timeline">
+    <% app.milestones.forEach(m => { %>
+      <li>
+        <p><strong><%= m.title %></strong> · <%= usd(m.amount_usd) %><%= m.due_date ? ` · due ${day(m.due_date)}` : '' %></p>
+        <% if (m.status === 'pending') { %>
+          <form method="post" action="/admin/university/applications/<%= app.application_id %>/milestones/<%= m.milestone_id %>/report" class="form">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <label>Progress report <textarea name="report" rows="3" required></textarea></label>
+            <button class="button button--small button--quiet" type="submit">Record report</button>
+          </form>
+        <% } else if (m.status === 'report_received') { %>
+          <p class="small"><span class="badge badge--gold">Report received <%= day(m.report_at) %></span></p><div class="message small"><%= m.report_text %></div>
+          <% if (can('university.releaseFunds')) { %>
+          <form method="post" action="/admin/university/applications/<%= app.application_id %>/milestones/<%= m.milestone_id %>/release" data-confirm="Release <%= usd(m.amount_usd) %> to <%= app.team_name %>? This is recorded in the audit log.">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="button button--small" type="submit">Release <%= usd(m.amount_usd) %></button>
+          </form>
+          <% } else { %><p class="small muted">Ready for an Admin to release <%= usd(m.amount_usd) %>.</p><% } %>
+        <% } else { %>
+          <p class="small"><span class="badge badge--ok">Released <%= day(m.released_at) %> by <%= m.released_by_name %></span></p>
+        <% } %>
+      </li>
+    <% }) %>
+    </ul>
+    <% if (app.status === 'approved') { %>
+    <form method="post" action="/admin/university/applications/<%= app.application_id %>/milestones" class="form" style="margin-top: 1rem">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <label>Milestone <input name="title" required maxlength="160" placeholder="e.g. Prototype tested in Auki"></label>
+      <label>Due date <input type="date" name="dueDate"></label>
+      <label>Amount (US$) <input type="number" name="amountUsd" min="0" step="0.01" required></label>
+      <button class="button button--small button--quiet" type="submit">Add milestone</button>
+    </form>
+    <% } %>
+  </section>
+</aside>
+</div>
+<%- include('../partials/foot') %>

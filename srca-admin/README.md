@@ -10,6 +10,7 @@ One Node server for Solomon Rise & Care Association staff:
   - **Time clock:** every shift Staff clocked in the field app, hours by person, and corrections (Managers and Admins; each change needs a reason and is audited).
   - **Site content:** drafts, publishing and version history.
   - **Photos & consent:** consent records and withdrawal.
+  - **University projects:** problems for student teams, applications scored on a rubric, and milestone funding.
   - **Admin tools:** staff accounts, exports, audit log and settings.
 
 Both use the same sign-in, roles and audit log.
@@ -123,7 +124,8 @@ The CRM, content, consent, donations and settings screens store their data only 
 | Inquiries & contacts | Manager, Admin | One contact per email (repeat submitters merged). Inquiries come from the public form. Filters: type, status, pillar, owner, search. Status pipeline New → Contacted → In conversation → Partner/Donor → Closed. Notes, extra people, owner, a flag after 5 business days with no reply, spam view, archive. AI category suggestion (type, pillar, likely value, spam, owner) and a draft reply, both waiting for staff approval; changes to the suggestion are logged in `triage_overrides` for the accuracy report. Admins: CSV export (Exports) and permanent delete (type the email to confirm). |
 | Field entries | Manager, Admin review; Staff view their pillar | Approve, or reject with a note the field worker sees in the app. Self-approval allowed and flagged in the audit log. Sync conflicts screen: both versions side by side. |
 | Site content | Manager, Admin publish; Staff draft stories only | Pages, pillar pages, business profiles, stories. Every save is a new version; publish any version; restore old versions as drafts; take off the public site. Stories need recorded consent before publishing. |
-| Photos & consent | Manager, Admin | Every photo and story with who consented and when; children view; withdraw (off the public site immediately) and restore. |
+| Photos & consent | Manager, Admin | Every photo and story with who consented and when; children view; withdraw (off the public site immediately) and restore. Paged, with small copies of each photo. |
+| University projects | Manager, Admin; only Admins release money | Post problems for student teams. Applications come from the public API or are added from a "University or student project" inquiry (button on the inquiry). Each reviewer scores the rubric; approve or reject; plan milestones; record each progress report; an Admin then releases that milestone's money (audited). |
 | Settings | Admin | Businesses and projects (with map locations) that the field app lists; auto-reply text; AI on/off; shows whether AI and email are configured. |
 
 ### Public endpoints (for the public website)
@@ -136,6 +138,8 @@ Mounted before sessions, so visitors get no cookie. Protected by a same-site Ori
 | `GET /api/public/results` | Headline results from **approved** entries only, with an `asOf` date, plus each business's latest numbers and map location |
 | `GET /api/public/content/:slug` | Published text for a page / pillar / business / story (withdrawn or consent-less stories return 404) |
 | `GET /api/public/photos/:id` | A photo from an approved entry with consent intact (withdrawn → 404) |
+| `GET /api/public/university-problems` | Open problems for student teams |
+| `POST /api/public/university-applications` | A student team's application to an open problem |
 
 ### AI (documented for the client)
 
