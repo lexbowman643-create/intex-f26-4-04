@@ -4,6 +4,10 @@ This change keeps the existing Beanstalk application, PostgreSQL database, and
 public/staff hostname boundaries. It does not enable live payments or provision
 infrastructure. Do not deploy before the additive database migration is applied.
 
+PR #6's referral/sharing and presentation features have been reconciled into
+PR #8. See [the reconciliation record](donation-pr-reconciliation.md) for the
+incorporation map, security changes, test mapping and intentional exclusions.
+
 ## What changed
 
 - Both `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` are required for Stripe
@@ -45,8 +49,9 @@ README, run from this checkout:
 psql -W -v ON_ERROR_STOP=1 --single-transaction -f srca-admin/db/owner-defaults.sql -f srca-admin/db/donation-upgrade.sql
 ```
 
-This adds invoice/refund/subscription columns and two payment/refund mapping
-tables. The normal full `schema.sql` and `migrate-production.sql` also include the
+This adds invoice/refund/subscription columns, two payment/refund mapping tables,
+and referral, visit and sharing-action tables with test/live classification.
+The normal full `schema.sql` and `migrate-production.sql` also include the
 upgrade. Owner default grants must be established BEFORE creating the tables.
 No database reset or data deletion is required. Re-running the upgrade is safe.
 Legacy invoice IDs are copied into the invoice column; the old column is retained

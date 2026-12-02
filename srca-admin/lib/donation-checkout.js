@@ -39,6 +39,7 @@ function cleanGift(body) {
     frequency: body.frequency === 'monthly' ? 'monthly' : 'one_time',
     designation: DESIGNATIONS[body.designation] ? body.designation : 'where_needed',
     phone: String(body.phone || '').trim().slice(0, 40) || null,
+    ref: require('./donation-sharing').validToken(body.ref) ? body.ref : null,
   };
   if (!Number.isFinite(dollars) || cents < MIN_CENTS) return { errors: ['Please choose an amount of at least $1.'] };
   if (cents > MAX_CENTS) return { errors: ['For gifts over $25,000, please contact us so we can arrange it with you.'] };
@@ -52,12 +53,14 @@ const label = gift => `Donation to SRCA: ${DESIGNATIONS[gift.designation]}${gift
  * donor: Stripe's checkout page, or the demo checkout.
  */
 async function startCheckout(req, gift) {
+  if (require('./donation-sharing').presentationEnabled()) throw new Error('Checkout is disabled during presentation mode');
   if (provider === 'unavailable') throw new Error('Both Stripe credentials are required before checkout');
   const token = crypto.randomBytes(18).toString('hex');
+  const referralId = await require('./donation-sharing').resolveReferral(gift.ref);
   const inserted = await query(
-    `INSERT INTO donations (provider, public_token, amount_cents, currency, frequency, designation, donor_phone, is_test)
-     VALUES ($1, $2, $3, 'usd', $4, $5, $6, $7) RETURNING donation_id`,
-    [provider, token, gift.cents, gift.frequency, gift.designation, gift.phone, testMode],
+    `INSERT INTO donations (provider, public_token, amount_cents, currency, frequency, designation, donor_phone, is_test, referral_id)
+     VALUES ($1, $2, $3, 'usd', $4, $5, $6, $7, $8) RETURNING donation_id`,
+    [provider, token, gift.cents, gift.frequency, gift.designation, gift.phone, testMode, referralId],
   );
   const id = inserted.rows[0].donation_id;
   if (provider === 'demo') return { url: `/api/public/donations/demo/${token}` };

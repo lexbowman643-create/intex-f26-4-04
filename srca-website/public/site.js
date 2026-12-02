@@ -99,6 +99,99 @@ if (donationForm) {
   });
 }
 
+// Presentation is enabled by server-rendered markup, never by a URL flag.
+const presentationForm = document.querySelector('[data-presentation-form]');
+if (presentationForm) {
+  const custom = presentationForm.querySelector('[name="customAmount"]');
+  const choices = presentationForm.querySelectorAll('[name="amount"]');
+  custom.addEventListener('input', () => { if (custom.value) choices.forEach(c => { c.checked = false; }); });
+  choices.forEach(c => c.addEventListener('change', () => { custom.value = ''; }));
+}
+const donationQuery = new URLSearchParams(window.location.search);
+const sendDonationAction = (action, body) => fetch('/api/public/donations/' + action, {
+  method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+  body: JSON.stringify(body), cache: 'no-store', keepalive: true,
+});
+if (donationForm) {
+  const ref = donationForm.querySelector('[name="ref"]')?.value;
+  if (ref) sendDonationAction('visit', { ref }).catch(() => {});
+}
+const shareCard = document.querySelector('#share-card');
+const checkDonation = document.querySelector('#check-donation');
+let shareReady = false;
+if (shareCard?.dataset.presentation === 'true') {
+  setupPassItForward({ referralUrl: window.location.origin + '/donate', presentation: true });
+  playConfetti();
+} else if (checkDonation) {
+  const check = async () => {
+    checkDonation.disabled = true;
+    const status = document.querySelector('#donation-status');
+    const session_id = donationQuery.get('session_id');
+    const demo_token = donationQuery.get('demo_token');
+    try {
+      if (!session_id && !demo_token) throw new Error('missing');
+      const response = await sendDonationAction('status', { session_id, demo_token });
+      if (!response.ok) throw new Error('unconfirmed');
+      const data = await response.json();
+      if (!data.ok || data.status !== 'paid') {
+        document.querySelector('#donation-heading').textContent = data.status === 'refunded' ? 'Donation refunded' : 'Payment not confirmed';
+        status.textContent = data.status === 'refunded' ? 'This donation has been refunded.' : 'We have not confirmed a payment. You can check again shortly.';
+        shareCard.hidden = true;
+        return;
+      }
+      document.querySelector('#donation-heading').textContent = data.isTest ? (data.isDemo ? 'Demo gift recorded — no money charged' : 'Sandbox payment confirmed — no real money') : 'Thank you for your donation';
+      status.textContent = data.isTest ? 'This is a test gift, excluded from real donation totals.' : 'SRCA has received payment confirmation.';
+      checkDonation.hidden = true;
+      setupPassItForward(data);
+      if (data.celebration) playConfetti();
+    } catch {
+      status.textContent = 'We could not confirm a payment yet. Please check again shortly or contact SRCA.';
+      shareCard.hidden = true;
+    } finally { checkDonation.disabled = false; }
+  };
+  checkDonation.addEventListener('click', check);
+  check();
+}
+function setupPassItForward(data) {
+  if (!data.referralUrl || shareReady) return;
+  shareReady = true;
+  shareCard.hidden = false;
+  const shareUrl = data.referralUrl;
+  const caption = data.presentation ? 'Explore SRCA and its work in the Solomon Islands.'
+    : data.isTest ? 'I tried SRCA’s sandbox giving experience. Learn about its work in the Solomon Islands.'
+    : 'I just joined SRCA in supporting communities in the Solomon Islands. Join me!';
+  const meta = document.querySelector('#share-meta');
+  document.querySelectorAll('[data-share]').forEach(button => button.addEventListener('click', async () => {
+    const kind = button.dataset.share;
+    if (data.token && !data.presentation) sendDonationAction('share', { ref: data.token, platform: kind }).catch(() => {});
+    if (kind === 'facebook') window.open('https://www.facebook.com/sharer/sharer.php?u=' + encodeURIComponent(shareUrl), '_blank', 'noopener,noreferrer');
+    if (kind === 'x') window.open('https://twitter.com/intent/tweet?text=' + encodeURIComponent(caption + ' ' + shareUrl), '_blank', 'noopener,noreferrer');
+    if (kind === 'instagram' || kind === 'copylink') {
+      try {
+        await navigator.clipboard.writeText(kind === 'instagram' ? caption + ' ' + shareUrl : shareUrl);
+        meta.textContent = kind === 'instagram' ? 'Caption and link copied. Paste them into Instagram.' : 'Link copied.';
+      } catch { meta.textContent = 'Copy this link to share: ' + shareUrl; }
+    }
+  }));
+}
+
+// Brief celebration, respecting reduced-motion preferences.
+function playConfetti() {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const colors = ['#214B3B', '#C6A15D', '#F4EBDD', '#3e7d68', '#D7B46A'];
+  for (let i = 0; i < 60; i++) {
+    const piece = document.createElement('span');
+    piece.className = 'confetti-piece';
+    piece.setAttribute('aria-hidden', 'true');
+    piece.style.left = `${Math.random() * 100}%`;
+    piece.style.background = colors[Math.floor(Math.random() * colors.length)];
+    piece.style.animationDuration = `${1.2 + Math.random() * 1.2}s`;
+    piece.style.setProperty('--drift', `${Math.random() * 160 - 80}px`);
+    shareCard.appendChild(piece);
+    setTimeout(() => piece.remove(), 3000);
+  }
+}
+
 /* ── Impact map ────────────────────────────────────────────────────────────
    Self-contained SVG map of the Solomon Islands. No tile server, no external
    libraries and no third-party requests: the coastline comes from the

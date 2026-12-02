@@ -131,12 +131,12 @@ async function applyInvoice(client, event, info) {
   if (!donation) {
     donation = (await client.query(
       `INSERT INTO donations (provider, public_token, provider_invoice_id, provider_subscription_id,
-         amount_cents, currency, frequency, designation, donor_email, donor_name, contact_id, is_test, renewal_of)
-       VALUES ('stripe', $1, $2, $3, $4, $5, 'monthly', $6, $7, $8, $9, $10, $11) RETURNING *`,
+         amount_cents, currency, frequency, designation, donor_email, donor_name, contact_id, is_test, renewal_of, referral_id)
+       VALUES ('stripe', $1, $2, $3, $4, $5, 'monthly', $6, $7, $8, $9, $10, $11, $12) RETURNING *`,
       [crypto.randomBytes(18).toString('hex'), invoice.id, info.subscription,
         invoice.amount_paid || invoice.amount_due, invoice.currency, root.designation,
         invoice.customer_email || root.donor_email, invoice.customer_name || root.donor_name,
-        root.contact_id, root.is_test, root.donation_id],
+        root.contact_id, root.is_test, root.donation_id, root.referral_id],
     )).rows[0];
   }
   if (donation.is_test !== !event.livemode || donation.provider_subscription_id !== info.subscription) throw new Error('Invoice ownership mismatch');

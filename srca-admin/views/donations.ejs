@@ -16,6 +16,16 @@
   <div><dt>Gifts</dt><dd><%= totals.gifts %></dd></div>
   <div><dt>Active monthly subscriptions</dt><dd><%= totals.monthly_donors %></dd></div>
 </dl>
+<section aria-label="Sharing analytics">
+  <h2><%= test ? 'Test' : 'Real' %> referral activity</h2>
+  <p>Sharing actions initiated are not proof of published posts. Visits count landings, not unique people. Referral links expire after 30 days.</p>
+  <dl class="tiles">
+    <div><dt>Referral visits</dt><dd><%= sharing.visits %></dd></div>
+    <div><dt>Sharing actions initiated</dt><dd><%= sharing.shares %></dd></div>
+    <div><dt>Confirmed referred gifts</dt><dd><%= sharing.gifts %></dd></div>
+    <div><dt>Referred net total, including renewals</dt><dd><%= usd(sharing.net_cents) %></dd></div>
+  </dl>
+</section>
 <nav class="filters" aria-label="Filter by status">
   <a href="/admin/donations?view=<%= test ? 'test' : 'live' %>"<%- !status ? ' aria-current="true"' : '' %>>All</a>
   <% statuses.forEach(s => { %><a href="/admin/donations?view=<%= test ? 'test' : 'live' %>&status=<%= s %>"<%- status === s ? ' aria-current="true"' : '' %>><%= s[0].toUpperCase() + s.slice(1) %></a><% }) %>

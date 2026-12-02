@@ -7,11 +7,21 @@ production by this change.
 
 ## Safety and compatibility review
 
-The migration adds four columns, two tables and indexes. It does not drop columns,
+The combined migration adds six donation columns, five tables and indexes, plus
+mode classification on the three referral/analytics tables. It does not drop columns,
 delete records, change donation IDs, rewrite webhook receipts, or change test/live
 flags. Legacy invoice identifiers are copied, leaving the old identifier intact.
 Previously recorded full refunds receive their original amount as the refunded
 balance; reconcile historical partial refunds from Stripe after deployment.
+
+It includes PR #6's referral tables and PR #8's payment accounting in ONE
+`donation-upgrade.sql`; the canonical schema and full production migration include
+the same block. If the earlier PR #8 migration was already applied, rerun this
+combined file. Existing referral tokens, visits, shares and attribution are kept.
+The new source-donation unique index aborts safely if old duplicate tokens exist.
+Referral mode is backfilled from the source donation. Legacy anonymous visits and
+shares have no trustworthy execution-mode provenance, so they default to test and
+are excluded from real reporting. They are preserved, not silently counted as real.
 
 Old application code can still use the expanded schema. The new application also
 recognizes legacy renewal rows written after migration. Avoid deliberately running
@@ -46,6 +56,21 @@ backup procedure before beginning.
    ```
 
    Stop if the database/user differ from `intex`/`srca_owner`, or duplicates appear.
+   Check `SELECT to_regclass('public.donation_referrals');`. If it is non-null,
+   also run and save the following existing-referral preflight (skip it if absent):
+
+   ```sql
+   SELECT created_by_donation_id, array_agg(referral_id), count(*)
+   FROM public.donation_referrals WHERE created_by_donation_id IS NOT NULL
+   GROUP BY created_by_donation_id HAVING count(*) > 1;
+   SELECT count(*) AS referral_tokens FROM public.donation_referrals;
+   SELECT count(*) AS referral_visits FROM public.referral_visits;
+   SELECT count(*) AS sharing_actions FROM public.share_actions;
+   ```
+
+   Stop if duplicate source donations appear. Preserve all rows and investigate
+   their attribution before a separately reviewed correction; this migration
+   intentionally does not choose or delete duplicate tokens.
 3. Start an explicit transaction. Execute this exact block:
 
    ```sql
@@ -70,9 +95,13 @@ backup procedure before beginning.
 
    ```sql
    GRANT SELECT, INSERT, UPDATE, DELETE ON public.donation_payments,
-     public.donation_charge_refunds TO srca_app;
+     public.donation_charge_refunds, public.donation_referrals,
+     public.referral_visits, public.share_actions TO srca_app;
    GRANT SELECT ON public.donation_payments,
-     public.donation_charge_refunds TO srca_readonly;
+     public.donation_charge_refunds, public.donation_referrals,
+     public.referral_visits, public.share_actions TO srca_readonly;
+   GRANT USAGE, SELECT ON SEQUENCE public.donation_referrals_referral_id_seq,
+     public.referral_visits_visit_id_seq, public.share_actions_share_id_seq TO srca_app;
    SELECT count(*) AS donations, sum(amount_cents) AS gross_cents,
           count(*) FILTER (WHERE is_test) AS test_rows FROM public.donations;
    SELECT count(*) AS event_receipts FROM public.donation_events;
@@ -80,19 +109,34 @@ backup procedure before beginning.
    FROM information_schema.columns
    WHERE table_schema = 'public' AND table_name = 'donations'
      AND column_name IN ('provider_invoice_id', 'refunded_cents',
-       'subscription_status', 'subscription_event_created');
+       'subscription_status', 'subscription_event_created', 'referral_id', 'success_viewed_at');
    SELECT indexname, indexdef FROM pg_indexes
-   WHERE schemaname = 'public' AND indexname = 'donations_invoice_unique';
-   SELECT has_table_privilege('srca_app', 'public.donation_payments',
-     'SELECT,INSERT,UPDATE,DELETE') AS payments_access,
-     has_table_privilege('srca_app', 'public.donation_charge_refunds',
-     'SELECT,INSERT,UPDATE,DELETE') AS refunds_access;
+   WHERE schemaname = 'public' AND indexname IN
+     ('donations_invoice_unique', 'donation_referrals_source_unique');
+   SELECT name, has_table_privilege('srca_app', name, 'SELECT')
+     AND has_table_privilege('srca_app', name, 'INSERT')
+     AND has_table_privilege('srca_app', name, 'UPDATE')
+     AND has_table_privilege('srca_app', name, 'DELETE') AS app_access,
+     has_table_privilege('srca_readonly', name, 'SELECT') AS reporting_access
+   FROM (VALUES ('public.donation_payments'), ('public.donation_charge_refunds'),
+     ('public.donation_referrals'), ('public.referral_visits'), ('public.share_actions')) objects(name);
+   SELECT name, has_sequence_privilege('srca_app', name, 'USAGE')
+     AND has_sequence_privilege('srca_app', name, 'SELECT') AS sequence_access
+   FROM (VALUES ('public.donation_referrals_referral_id_seq'),
+     ('public.referral_visits_visit_id_seq'), ('public.share_actions_share_id_seq')) objects(name);
+   SELECT count(*) AS referral_tokens FROM public.donation_referrals;
+   SELECT count(*) AS referral_visits FROM public.referral_visits;
+   SELECT count(*) AS sharing_actions FROM public.share_actions;
+   SELECT r.referral_id FROM public.donation_referrals r
+   JOIN public.donations d ON d.donation_id = r.created_by_donation_id
+   WHERE r.is_test IS DISTINCT FROM d.is_test;
    SELECT donation_id, provider_payment_id, provider_invoice_id
    FROM public.donations WHERE left(provider_payment_id, 3) = 'in_';
    ```
 
-   Confirm all four columns and the unique index exist, both permission checks
-   are true, and copied invoice identifiers match. Counts and gross cents must
+   Confirm all six donation columns and both unique indexes exist, all permission
+   checks are true, mode-mismatch query is empty, referral counts are preserved,
+   and copied invoice identifiers match. Counts and gross cents must
    not decrease; concurrent old-application traffic may increase counts before
    the migration acquires its locks. Investigate unexpected differences.
 6. If every statement succeeded and checks pass, execute `COMMIT;` immediately.
@@ -113,7 +157,8 @@ Beanstalk application version for application rollback; no infrastructure change
 is required.
 
 1. Confirm CI passes, the migration is committed, and both Stripe secrets remain
-   sandbox credentials. Never paste credentials into PRs or logs.
+   sandbox credentials. Leave `PRESENTATION_MODE` unset or `off`. Never paste
+   credentials into PRs or logs.
 2. After approved deployment, verify the requested version and healthy environment
    in the existing deployment workflow. Both hosts' `/health` must return `200 ok`.
    Public `/login`, `/app/` and `/api/app/session` must return 404. Staff `/login`
@@ -129,6 +174,11 @@ is required.
    the first monthly invoice creates only one gift. Redeliver a webhook and verify
    no duplicate record. Exercise renewal, failed-then-paid invoice, partial/full
    refund and subscription cancellation using Stripe sandbox tools only.
+   Confirm pending/unknown/refunded sessions never show payment success or sharing.
+   After a confirmed sandbox payment, open two tabs: both must show the same referral
+   link and only one should celebrate. Copy/share the link, visit it, and complete
+   another sandbox gift. Only Test referral activity should increase. Check that
+   share counts are labeled actions initiated, not published posts.
 5. Inspect application errors and failed Stripe deliveries. A Checkout redirect
    alone is not evidence of persistence. Reconcile earlier affected sandbox gifts
    with the documented helper, preserving original event receipts. If verification

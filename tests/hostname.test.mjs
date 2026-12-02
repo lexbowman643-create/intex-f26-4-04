@@ -143,7 +143,7 @@ test('host boundaries reject wrong-host routes, spoofed hosts and API writes', a
   assert.equal((await call(port, publicHost, '/api/public/inquiries', form)).status, 503, 'Reaches database guard');
   assert.equal((await call(port, publicHost, '/api/public/donations/checkout', form)).status, 503);
   assert.equal((await call(port, publicHost, '/api/public/inquiries', { ...form, headers: { ...form.headers, Origin: `https://${staffHost}` } })).status, 403);
-  assert.equal((await call(port, publicHost, '/api/public/stripe/webhook', form)).status, 400, 'Signature required, no session or CSRF required');
+  assert.equal((await call(port, publicHost, '/api/public/stripe/webhook', form)).status, 503, 'Unconfigured webhook is retryable; no session or CSRF required');
   assert.equal((await call(port, staffHost, '/auth/facebook/data-deletion', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'signed_request=invalid' })).status, 400);
 });
 test('staff authentication, CSRF and field synchronization survive the split', async t => {

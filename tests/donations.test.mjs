@@ -129,6 +129,36 @@ test('Checkout requires both credentials and sends sandbox/canonical URLs with m
   assert.equal((await donations.list({ test: false })).length, 0);
 });
 
+test('referral attribution travels through Checkout, monthly invoices and refunds without duplicating conversions', async () => {
+  const sharing = require('../srca-admin/lib/donation-sharing');
+  const source = await gift();
+  await donations.handleEvent(event('checkout.session.completed', session(source)));
+  const { token } = await sharing.status({ sessionId: session(source).id });
+  fetchHandler = async () => ({ ok: true, json: async () => ({ id: 'cs_test_referred', url: 'https://checkout.stripe.com/c/pay/cs_test_referred', livemode: false }) });
+  await donations.startCheckout({}, donations.cleanGift({ amount: 25, frequency: 'monthly', ref: token }).gift);
+  const referred = (await pg.query("SELECT * FROM donations WHERE provider_session_id = 'cs_test_referred'")).rows[0];
+  assert.ok(referred.referral_id);
+  assert.equal((await sharing.analytics(true)).gifts, 0, 'pending checkout is not a conversion');
+  await donations.handleEvent(event('invoice.paid', invoice(referred, 'in_referred')));
+  await donations.handleEvent(event('invoice.paid', invoice(referred, 'in_referred_renewal', 'subscription_cycle')));
+  const renewal = (await pg.query("SELECT * FROM donations WHERE provider_invoice_id = 'in_referred_renewal'")).rows[0];
+  assert.equal(renewal.referral_id, referred.referral_id);
+  assert.equal((await sharing.analytics(true)).gifts, 1);
+  assert.equal(Number((await sharing.analytics(true)).net_cents), 5000);
+  await donations.handleEvent(event('charge.refunded', { id: 'ch_referred', payment_intent: 'pi_in_referred', amount: 2500, amount_refunded: 500, currency: 'usd' }));
+  assert.equal(Number((await sharing.analytics(true)).net_cents), 4500);
+  assert.equal(Number((await sharing.analytics(false)).net_cents), 0);
+});
+
+test('donation validation retains existing amount limits and defaults while accepting opaque referrals', () => {
+  assert.ok(donations.cleanGift({ amount: '0.99' }).errors);
+  assert.ok(donations.cleanGift({ amount: '25001' }).errors);
+  assert.equal(donations.cleanGift({ amount: '25000' }).gift.cents, 2500000);
+  assert.deepEqual(donations.cleanGift({ amount: '50', designation: 'education' }).gift,
+    { cents: 5000, frequency: 'one_time', designation: 'education', phone: null, ref: null });
+  assert.equal(donations.cleanGift({ amount: 25, ref: '<script>' }).gift.ref, null);
+});
+
 test('event, paid donation and CRM link roll back together and retry once', async () => {
   const d = await gift(); const e = event('checkout.session.completed', session(d));
   fault = sql => sql.includes('INSERT INTO contacts');

@@ -19,6 +19,7 @@ const { UUID } = require('../lib/entries');
 const { EMAIL } = require('../lib/web');
 
 const donations = require('../lib/donations');
+const sharing = require('../lib/donation-sharing');
 
 const router = express.Router();
 
@@ -26,6 +27,7 @@ const router = express.Router();
 // is registered before the JSON parser below.
 router.post('/stripe/webhook', express.raw({ type: 'application/json', limit: '256kb' }), async (req, res, next) => {
   try {
+    if (!require('../lib/stripe').WEBHOOK_SECRET) return res.status(503).json({ error: 'webhook not configured' });
     const event = donations.verifyWebhook(req.body.toString('utf8'), req.get('stripe-signature'));
     if (!event) return res.status(400).json({ error: 'invalid signature' });
     const outcome = await donations.handleEvent(event);
@@ -37,7 +39,7 @@ router.post('/stripe/webhook', express.raw({ type: 'application/json', limit: '2
 
 router.use(express.json({ limit: '20kb' }));
 router.use((req, res, next) => {
-  res.set('Cache-Control', req.method === 'GET' ? 'public, max-age=300' : 'no-store');
+  res.set('Cache-Control', req.method === 'GET' && !req.path.startsWith('/donations/') ? 'public, max-age=300' : 'no-store');
   next();
 });
 
@@ -91,6 +93,7 @@ router.post('/inquiries', sameSite, limiter(), needDatabase, async (req, res, ne
 
 router.post('/donations/checkout', sameSite, limiter(), needDatabase, async (req, res, next) => {
   try {
+    if (sharing.presentationEnabled()) return res.status(409).json({ ok: false, errors: ['Presentation mode does not process payments.'] });
     if (donations.provider === 'unavailable') return reply(req, res, 503, { ok: false, errors: ['Online donations are temporarily unavailable. Please try again later.'] });
     const { gift, errors } = donations.cleanGift(req.body);
     if (errors) return reply(req, res, 400, { ok: false, errors });
@@ -103,12 +106,40 @@ router.post('/donations/checkout', sameSite, limiter(), needDatabase, async (req
   }
 });
 
+// Presentation mode is operator-controlled, disabled by default, and never
+// writes a donation or analytics event or calls Stripe.
+router.post('/donations/presentation', (req, res, next) => sharing.presentationEnabled() ? next() : res.sendStatus(404), sameSite, limiter(), (req, res) => {
+  const result = sharing.cleanPresentGift(req.body);
+  if (!result.ok) return reply(req, res, 400, result);
+  res.redirect(303, '/donate/thanks?demo=1');
+});
+
+const analyticsLimiter = rateLimit({ windowMs: 10 * 60 * 1000, limit: 30, standardHeaders: 'draft-7', legacyHeaders: false });
+const statusLimiter = rateLimit({ windowMs: 60 * 1000, limit: 30, standardHeaders: 'draft-7', legacyHeaders: false });
+const noPresentation = (req, res, next) => sharing.presentationEnabled() ? res.sendStatus(404) : next();
+// These operations write state: POST + browser-origin validation, no cached GET
+// side effects. Separate limits keep status checks from consuming form quotas.
+router.post('/donations/status', noPresentation, sameSite, statusLimiter, needDatabase, async (req, res, next) => {
+  try {
+    const result = await sharing.status({ sessionId: req.body.session_id, demoToken: req.body.demo_token });
+    if (!result) return res.status(404).json({ ok: false, status: 'unconfirmed' });
+    const referralUrl = result.token ? `${require('../lib/origins').origin('public', req)}/donate?ref=${encodeURIComponent(result.token)}` : null;
+    res.json({ ok: true, ...result, referralUrl });
+  } catch (err) { next(err); }
+});
+router.post('/donations/visit', noPresentation, sameSite, analyticsLimiter, needDatabase, async (req, res, next) => {
+  try { await sharing.recordReferralVisit(req.body.ref); res.sendStatus(204); } catch (err) { next(err); }
+});
+router.post('/donations/share', noPresentation, sameSite, analyticsLimiter, needDatabase, async (req, res, next) => {
+  try { await sharing.recordShare(req.body.ref, req.body.platform); res.sendStatus(204); } catch (err) { next(err); }
+});
+
 // Demo checkout: used only while no Stripe keys are set. No card fields and
 // nothing is charged; it lets the full flow be demonstrated and tested.
 const page = (title, body) => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>
 <body style="font:1.05rem/1.6 system-ui,sans-serif;max-width:32rem;margin:3rem auto;padding:0 1rem;color:#153d32;background:#faf8ef">${body}</body></html>`;
 
-router.get('/donations/demo/:token', async (req, res, next) => {
+router.get('/donations/demo/:token', noPresentation, async (req, res, next) => {
   try {
     const d = await donations.findByToken(req.params.token);
     if (!d || d.provider !== 'demo' || d.status !== 'pending') return res.status(404).type('html').send(page('Not found', '<p>This demo checkout has expired. <a href="/donate">Back to Donate</a></p>'));
@@ -129,18 +160,18 @@ router.get('/donations/demo/:token', async (req, res, next) => {
   }
 });
 
-router.post('/donations/demo/:token/complete', async (req, res, next) => {
+router.post('/donations/demo/:token/complete', noPresentation, sameSite, limiter(), async (req, res, next) => {
   try {
     const email = String(req.body.email || '').trim().toLowerCase();
     if (!EMAIL.test(email)) return res.redirect(303, `/api/public/donations/demo/${encodeURIComponent(req.params.token)}`);
-    await donations.completeDemo(req.params.token, email, String(req.body.name || '').trim().slice(0, 120));
-    res.redirect(303, '/donate/thanks');
+    const id = await donations.completeDemo(req.params.token, email, String(req.body.name || '').trim().slice(0, 120));
+    res.redirect(303, id ? `/donate/thanks?demo_token=${encodeURIComponent(req.params.token)}` : '/donate/thanks');
   } catch (err) {
     next(err);
   }
 });
 
-router.post('/donations/demo/:token/cancel', async (req, res, next) => {
+router.post('/donations/demo/:token/cancel', noPresentation, sameSite, limiter(), async (req, res, next) => {
   try {
     await donations.cancelDemo(req.params.token);
     res.redirect(303, '/donate?cancelled=1');
