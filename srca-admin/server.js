@@ -52,6 +52,9 @@ if (production) {
 // plus data: images for the MFA QR code. There is no inline JavaScript at all.
 app.use(
   helmet({
+    // Preserve same-origin form provenance; do not disclose staff paths to
+    // external sites. Helmet's no-referrer default makes native POSTs opaque.
+    referrerPolicy: { policy: 'same-origin' },
     contentSecurityPolicy: {
       directives: {
         defaultSrc: ["'self'"],
@@ -76,7 +79,7 @@ const publicApi = require('./routes/public-api');
 const publicRouter = express.Router();
 publicRouter.use('/api/public', express.urlencoded({ extended: false, limit: '20kb' }), publicApi);
 publicRouter.use((req, res, next) => /^\/(admin|admin-assets|app|auth|login|logout|account|dev-login)(\/|$)/i.test(req.path) ? res.sendStatus(404) : next());
-publicRouter.use((req, res, next) => Promise.resolve(publicWebsite(req, res, next, news)).catch(next));
+publicRouter.use((req, res, next) => Promise.resolve(publicWebsite(req, res, next, news, require('./lib/donations'))).catch(next));
 publicRouter.use((req, res) => res.sendStatus(404));
 app.use((req, res, next) => {
   res.locals.publicBaseUrl = origins.split ? origins.origin('public', req) : '';
@@ -87,7 +90,7 @@ app.use((req, res, next) => {
     if (/^\/api\/public(?:\/|$)/i.test(req.path)) return res.sendStatus(404);
     return next();
   }
-  Promise.resolve(publicWebsite(req, res, next, news)).catch(next);
+  Promise.resolve(publicWebsite(req, res, next, news, require('./lib/donations'))).catch(next);
 });
 
 // Small, cacheable stylesheet: the whole admin site's CSS is a few KB, in
@@ -152,9 +155,7 @@ app.use(
 
 app.use((req, res, next) => {
   if (origins.split && !['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
-    const source = req.get('origin') || req.get('referer');
-    if (source) {
-      try { if (new URL(source).origin === origins.origin('staff', req)) return next(); } catch {}
+    if (!require('./lib/request-origin').isSameOrigin(req, origins.origin('staff', req))) {
       if (req.path.startsWith('/api/')) return res.status(403).json({ error: 'origin' });
       return res.status(403).send('Invalid staff request origin');
     }

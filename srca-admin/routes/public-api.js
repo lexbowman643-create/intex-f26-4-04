@@ -52,13 +52,7 @@ const limiter = () => rateLimit({
 
 /** Only accept form posts made from a page on this site. */
 function sameSite(req, res, next) {
-  const origin = req.get('origin') || req.get('referer');
-  if (!origin) return next(); // some privacy tools strip both; the honeypot and rate limit still apply
-  try {
-    if (new URL(origin).origin === require('../lib/origins').origin('public', req)) return next();
-  } catch {
-    /* fall through */
-  }
+  if (require('../lib/request-origin').isSameOrigin(req, require('../lib/origins').origin('public', req))) return next();
   return reply(req, res, 403, { ok: false, errors: ['Submissions must come from the SRCA website.'] });
 }
 
@@ -97,6 +91,7 @@ router.post('/inquiries', sameSite, limiter(), needDatabase, async (req, res, ne
 
 router.post('/donations/checkout', sameSite, limiter(), needDatabase, async (req, res, next) => {
   try {
+    if (donations.provider === 'unavailable') return reply(req, res, 503, { ok: false, errors: ['Online donations are temporarily unavailable. Please try again later.'] });
     const { gift, errors } = donations.cleanGift(req.body);
     if (errors) return reply(req, res, 400, { ok: false, errors });
     const { url } = await donations.startCheckout(req, gift);

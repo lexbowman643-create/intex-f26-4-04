@@ -41,7 +41,9 @@ jobs:
       - name: Install locked dependencies
         run: npm ci
       - name: Run all automated tests
-        run: npm test
+        run: |
+          npx playwright install --with-deps chromium
+          npm test
       - name: Package and verify runtime bundle
         shell: pwsh
         run: ./scripts/package-deployment.ps1

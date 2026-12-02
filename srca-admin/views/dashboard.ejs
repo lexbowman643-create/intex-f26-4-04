@@ -1,6 +1,15 @@
 <%- include('partials/head') %>
 <% const show = n => n === null || n === undefined ? '—' : Number(n).toLocaleString('en-US'); %>
 <h1>Dashboard</h1>
+<% if (typeof donationSummary !== 'undefined' && donationSummary) { %>
+<section aria-label="Donation totals">
+  <h2>Donations</h2>
+  <dl class="tiles">
+    <div><dt>Real gifts, net of refunds</dt><dd>$<%= (Number(donationSummary.live.all_time) / 100).toFixed(2) %></dd><a href="/admin/donations?view=live">View real gifts</a></div>
+    <div><dt>Test gifts — no real money</dt><dd>$<%= (Number(donationSummary.test.all_time) / 100).toFixed(2) %></dd><a href="/admin/donations?view=test">View test gifts</a></div>
+  </dl>
+</section>
+<% } %>
 <p class="muted">Results as of <%= new Date().toLocaleDateString('en-US', { dateStyle: 'long' }) %>, from approved field entries<% if (user.role === 'field') { %> in <%= user.pillarName %><% } %>.</p>
 
 <section aria-labelledby="totals-h">

@@ -3,8 +3,27 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { request } from 'node:http';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
 const publicHost = 'srca.4-04.is404.net';
 const staffHost = 'staff.4-04.is404.net';
+test('origin validation rejects opaque cross-origin and unproven requests', () => {
+  const { isSameOrigin } = require('../srca-admin/lib/request-origin');
+  const expected = `https://${staffHost}`;
+  const check = headers => isSameOrigin({ get: name => headers[name] }, expected);
+  assert.equal(check({ origin: expected }), true);
+  assert.equal(check({ origin: 'null', 'sec-fetch-site': 'same-origin' }), true);
+  assert.equal(check({ referer: expected + '/login' }), true);
+  assert.equal(check({ 'sec-fetch-site': 'same-origin' }), true);
+  for (const headers of [
+    {}, { origin: 'null' }, { origin: 'null', referer: expected + '/login' },
+    { origin: 'null', 'sec-fetch-site': 'same-site' },
+    { origin: 'null', 'sec-fetch-site': 'cross-site' },
+    { origin: 'https://evil.test', 'sec-fetch-site': 'same-origin' },
+    { origin: 'malformed', referer: expected + '/login' },
+    { referer: 'https://evil.test', 'sec-fetch-site': 'same-origin' },
+  ]) assert.equal(check(headers), false, JSON.stringify(headers));
+});
 test('Facebook and Stripe generate separate canonical URLs despite hostile request headers', () => {
   const result = spawnSync(process.execPath, ['-e', `
     const assert = require('node:assert/strict');
@@ -88,7 +107,7 @@ test('production uses canonical HTTPS redirects and a host-only secure cookie', 
   for (const flag of ['Path=/', 'HttpOnly', 'Secure', 'SameSite=Lax']) assert.ok(cookie.includes(flag));
   assert.doesNotMatch(cookie, /Domain=/i);
   const csrf = login.text.match(/name="_csrf" value="([^"]+)"/)[1];
-  const logout = await call(port, staffHost, '/logout', { method: 'POST', headers: { ...headers, Cookie: cookie.split(';')[0], 'x-csrf-token': csrf } });
+  const logout = await call(port, staffHost, '/logout', { method: 'POST', headers: { ...headers, Origin: `https://${staffHost}`, Cookie: cookie.split(';')[0], 'x-csrf-token': csrf } });
   assert.equal(logout.status, 302);
   assert.match(logout.headers['set-cookie'][0], /^__Host-srca\.sid=;/);
   assert.match(logout.headers['set-cookie'][0], /Secure/);
@@ -131,7 +150,7 @@ test('staff authentication, CSRF and field synchronization survive the split', a
   const port = await start(t);
   let cookie = '';
   async function staff(path, options = {}) {
-    const res = await call(port, staffHost, path, { ...options, headers: { Cookie: cookie, ...options.headers } });
+    const res = await call(port, staffHost, path, { ...options, headers: { Cookie: cookie, Origin: `https://${staffHost}`, ...options.headers } });
     if (res.headers['set-cookie']) cookie = res.headers['set-cookie'][0].split(';')[0];
     return res;
   }

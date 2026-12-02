@@ -23,6 +23,7 @@ jobs:
             package-lock.json
             srca-admin/package-lock.json
       - run: npm ci
+      - run: npx playwright install --with-deps chromium
       - run: npm test
       - name: Verify deployment bundle
         shell: pwsh

@@ -5,17 +5,16 @@
 </div>
 <p class="note">
   <% if (provider === 'demo') { %><strong>Demo mode.</strong> Stripe isn’t connected, so the Donate button opens a demo checkout and nothing is charged. Connect Stripe by setting <code>STRIPE_SECRET_KEY</code> and <code>STRIPE_WEBHOOK_SECRET</code> (see the README).
-  <% } else if (testMode) { %><strong>Stripe test mode.</strong> Payments use Stripe’s test cards; no real money moves. Switch to live keys when SRCA is ready.
+  <% } else if (provider === 'unavailable') { %><strong>Checkout unavailable.</strong> Both Stripe credentials are required.
+  <% } else if (testMode) { %><strong>Stripe test mode.</strong> Payments use Stripe’s test cards; no real money moves. These gifts are excluded from real donation totals.
   <% } else { %><strong>Stripe live.</strong> Real payments. Donors pay on Stripe’s page; card details never reach this server.<% } %>
 </p>
-<% if (provider === 'stripe' && !testMode) { %>
 <nav class="filters" aria-label="Real or test gifts"><a href="/admin/donations?view=live"<%- !test ? ' aria-current="true"' : '' %>>Real gifts</a><a href="/admin/donations?view=test"<%- test ? ' aria-current="true"' : '' %>>Test gifts</a></nav>
-<% } %>
 <dl class="tiles">
-  <div><dt>Given this month</dt><dd><%= usd(totals.this_month) %></dd></div>
-  <div><dt>Given in total</dt><dd><%= usd(totals.all_time) %></dd></div>
+  <div><dt><%= test ? 'Test gifts' : 'Real gifts' %> this month, net of refunds</dt><dd><%= usd(totals.this_month) %></dd></div>
+  <div><dt>Net total after refunds</dt><dd><%= usd(totals.all_time) %></dd></div>
   <div><dt>Gifts</dt><dd><%= totals.gifts %></dd></div>
-  <div><dt>Monthly donors</dt><dd><%= totals.monthly_donors %></dd></div>
+  <div><dt>Active monthly subscriptions</dt><dd><%= totals.monthly_donors %></dd></div>
 </dl>
 <nav class="filters" aria-label="Filter by status">
   <a href="/admin/donations?view=<%= test ? 'test' : 'live' %>"<%- !status ? ' aria-current="true"' : '' %>>All</a>
@@ -30,7 +29,7 @@
     <tr>
       <td class="small"><%= day(d.paid_at || d.created_at) %></td>
       <td><% if (d.contact_id) { %><a href="/admin/inquiries/<%= d.contact_id %>"><%= d.donor_name || d.contact_name || d.donor_email %></a><% } else { %><%= d.donor_name || d.donor_email || '—' %><% } %><br><span class="small muted"><%= d.donor_email || '' %></span></td>
-      <td><strong><%= usd(d.amount_cents) %></strong><%= d.frequency === 'monthly' ? ' / month' : '' %><%= d.renewal_of ? ' (renewal)' : '' %></td>
+      <td><strong><%= usd(d.amount_cents) %></strong><%= d.frequency === 'monthly' ? ' / month' : '' %><%= d.renewal_of ? ' (renewal)' : '' %><% if (d.refunded_cents > 0) { %><br><span class="small">Refunded: <%= usd(d.refunded_cents) %> ? Net: <%= usd(d.amount_cents - d.refunded_cents) %></span><% } %></td>
       <td class="small"><%= designations[d.designation] %></td>
       <td><span class="badge <%= d.status === 'paid' ? 'badge--ok' : d.status === 'failed' || d.status === 'refunded' ? 'badge--warn' : '' %>"><%= d.status %></span><%= d.is_test ? ' ' : '' %><% if (d.is_test) { %><span class="badge badge--gold">test</span><% } %></td>
     </tr>
