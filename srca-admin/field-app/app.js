@@ -8,7 +8,6 @@
 
   const S = window.SrcaSync;
   const view = document.getElementById('view');
-  const netStatus = document.getElementById('net-status');
   const toastBox = document.getElementById('toast');
 
   let user = null;
@@ -21,7 +20,40 @@
     String(value == null ? '' : value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const today = () => new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD in local time
   const thisMonth = () => today().slice(0, 7);
-  const monthName = ym => (ym ? new Date(`${ym}-01T12:00:00`).toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) : '');
+  const shortDate = ymd => (ymd ? new Date(`${ymd}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '');
+
+  // Line icons (24×24, drawn with the text color). Inline so the app needs no
+  // extra downloads and works offline.
+  const PATHS = {
+    record: '<path d="M9 4h6v3H9z"/><path d="M15 5h2a2 2 0 0 1 2 2v4"/><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4"/><path d="M8.5 11h5M8.5 15h3"/><path d="m14 21 1-3.5 4.6-4.6a1.6 1.6 0 0 1 2.3 2.3L17.3 19.8z"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
+    list: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>',
+    chev: '<path d="m9 5 7 7-7 7"/>',
+    back: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
+    cloudOk: '<path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 8.5a4.75 4.75 0 0 1-.5 9.5z"/><path d="m9.5 13.5 2 2 3.5-3.5"/>',
+    cloudUp: '<path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 8.5a4.75 4.75 0 0 1-.5 9.5"/><path d="M12 20v-7M9 15.5l3-3 3 3"/>',
+    check: '<circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.8 2.8L16.5 9.5"/>',
+    tick: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+    calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+    pin: '<path d="M12 21s-6.5-6.1-6.5-11a6.5 6.5 0 0 1 13 0c0 4.9-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/>',
+    camera: '<path d="M4 8h3l1.5-2.5h7L17 8h3a1 1 0 0 1 1 1v9.5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.6"/>',
+    shop: '<path d="M4 10v10h16V10"/><path d="M3 10l1.6-5.5h14.8L21 10z"/><path d="M3 10a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0"/><path d="M10 20v-5h4v5"/>',
+    people: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.6"/><path d="M15.5 14.2A5 5 0 0 1 21 19"/>',
+    note: '<path d="M5 4h10l4 4v12H5z"/><path d="M15 4v4h4M8.5 12h7M8.5 16h5"/>',
+    arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    alert: '<path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4.5M12 17.2v.1"/>',
+  };
+  const icon = (name, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${PATHS[name]}</svg>`;
+
+  /** Green bar with a back arrow, used by every screen except home and "Saved!". */
+  const appBar = (title, back = '#/') =>
+    `<header class="appbar"><a class="appbar-back" href="${back}" aria-label="Back">${icon('back')}</a><h1>${esc(title)}</h1><span class="net" data-net></span></header>`;
+
+  function greeting() {
+    const h = new Date().getHours();
+    return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+  }
 
   function ago(iso) {
     if (!iso) return 'never';
@@ -47,20 +79,22 @@
 
   /** The words and color shown for an entry's state. */
   function stateLabel(entry) {
-    if (entry.state === 'queued') return ['On this phone, waiting to send', 'wait'];
+    if (entry.state === 'queued') return ['On this phone, waiting to upload', 'wait'];
     if (entry.state === 'conflict') return ['Needs your choice', 'warn'];
     if (entry.state === 'invalid') return ['Needs fixing', 'warn'];
     const review = entry.server && entry.server.reviewStatus;
     if (review === 'approved') return ['Approved', 'ok'];
     if (review === 'rejected') return ['Not approved', 'warn'];
-    return ['Sent · waiting for review', 'sent'];
+    return ['Uploaded · waiting for review', 'sent'];
   }
 
   // ── Connection indicator ──────────────────────────────────────────────────
 
   function showNet() {
-    netStatus.textContent = navigator.onLine ? 'Online' : 'Offline';
-    netStatus.className = navigator.onLine ? 'net net--on' : 'net net--off';
+    document.querySelectorAll('[data-net]').forEach(el => {
+      el.textContent = navigator.onLine ? 'Online' : 'Offline';
+      el.className = navigator.onLine ? 'net net--on' : 'net net--off';
+    });
   }
 
   // ── Router (#/, #/new, #/entries, #/entry/ID, #/edit/ID, #/conflict/ID) ───
@@ -73,18 +107,21 @@
   async function route() {
     renderSeq++;
     const [, page, id] = location.hash.replace(/^#/, '').split('/');
-    const clockTab = document.querySelector('.tabs a[data-tab="clock"]');
-    if (clockTab) clockTab.hidden = !(user && user.canClock);
-    document.querySelectorAll('.tabs a').forEach(a => a.removeAttribute('aria-current'));
-    const tab = document.querySelector(`.tabs a[data-tab="${page || 'home'}"]`);
-    if (tab) tab.setAttribute('aria-current', 'page');
+    window.scrollTo(0, 0);
     if (page === 'new') return renderForm(null);
+    if (page === 'saved') return renderSaved(id);
     if (page === 'edit') return renderForm(id);
     if (page === 'entries') return renderList();
     if (page === 'entry') return renderDetail(id);
     if (page === 'conflict') return renderConflict(id);
     if (page === 'clock') return renderClock();
     return renderHome();
+  }
+
+  /** Paint a screen and refresh the Online/Offline pill in it. */
+  function paint(html) {
+    view.innerHTML = html;
+    showNet();
   }
 
   function onFormScreen() {
@@ -99,34 +136,64 @@
     const lastSync = await S.getMeta('lastSync');
     const signedOut = await S.getMeta('signedOut');
     const problem = await S.getMeta('lastProblem');
-    const recent = (await S.getAll('entries')).filter(e => e.ownerId === user.id).sort((a, b) => (b.createdAt > a.createdAt ? 1 : -1)).slice(0, 3);
+    const mine = (await S.getAll('entries')).filter(e => e.ownerId === user.id);
     const waiting = sum.queued + sum.photosWaiting + sum.shiftsWaiting;
     const openShift = user.canClock ? (await myShifts()).find(s => !s.clockOut) : null;
+    const parts = [
+      sum.queued && `${sum.queued} ${sum.queued === 1 ? 'record' : 'records'}`,
+      sum.photosWaiting && `${sum.photosWaiting} ${sum.photosWaiting === 1 ? 'photo' : 'photos'}`,
+      sum.shiftsWaiting && `${sum.shiftsWaiting} clock ${sum.shiftsWaiting === 1 ? 'time' : 'times'}`,
+    ].filter(Boolean);
+    const day = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
 
     if (seq !== renderSeq) return;
-    view.innerHTML = `
-      <h1>Hello, ${esc(user.name.split(' ')[0])}</h1>
-      ${user.canClock ? `<a class="clock-status ${openShift ? 'clock-status--on' : ''}" href="#/clock">${openShift ? `Clocked in at ${esc(shiftBusiness(openShift))} since ${esc(clockTime(openShift.clockIn))}` : 'Not clocked in · Clock in'}</a>` : ''}
-      <a class="big-button" href="#/new">＋ New business report</a>
-      <section class="card sync-card" aria-labelledby="sync-h">
-        <h2 id="sync-h">Sending</h2>
-        ${waiting ? `<p><strong>${sum.queued} ${sum.queued === 1 ? 'entry' : 'entries'}</strong>, <strong>${sum.photosWaiting} ${sum.photosWaiting === 1 ? 'photo' : 'photos'}</strong>${sum.shiftsWaiting ? ` and <strong>${sum.shiftsWaiting} clock ${sum.shiftsWaiting === 1 ? 'time' : 'times'}</strong>` : ''} waiting to send.</p>` : '<p>Everything is sent.</p>'}
-        ${sum.conflicts ? `<p class="warn-text">${sum.conflicts} ${sum.conflicts === 1 ? 'entry needs' : 'entries need'} your choice. <a href="#/entries">See entries</a></p>` : ''}
-        ${sum.invalid ? `<p class="warn-text">${sum.invalid} ${sum.invalid === 1 ? 'entry needs' : 'entries need'} fixing. <a href="#/entries">See entries</a></p>` : ''}
-        ${problem && waiting ? `<p class="warn-text">${esc(problem)}</p>` : ''}
-        <p class="muted">Last synced ${esc(ago(lastSync))}. Entries send automatically when there is signal.</p>
-        ${signedOut ? `<p class="warn-text">Your sign-in has expired. Your entries are safe on this phone.</p><a class="button" href="/login?next=/app/">Sign in to send</a>` : `<button class="button button--quiet" type="button" data-sync>Sync now</button>`}
+    paint(`<div class="home">
+      <header class="home-top">
+        <a class="brand" href="#/"><img src="/app/emblem.png" alt="" width="112" height="85">SRCA Field</a>
+        <span class="net" data-net></span>
+      </header>
+      <section class="hello">
+        <div class="hello-text">
+          <h1>${greeting()}, ${esc(user.name.split(' ')[0])}</h1>
+          <p>${esc(day)}${user.pillarName ? ` · ${esc(user.pillarName)}` : ''}</p>
+        </div>
+        <svg viewBox="0 0 360 92" aria-hidden="true" focusable="false">
+          <circle cx="300" cy="34" r="13" fill="#e2bd62"/>
+          <path d="M0 70c40-22 82-26 130-12 40 12 74 10 112-6 44-18 82-16 118 0v40H0z" fill="#c9dcc0"/>
+          <path d="M0 82c56-14 112-14 170-2 58 12 120 10 190-6v18H0z" fill="#a8c79e"/>
+          <path d="M214 54h44v22h-44z" fill="#f3ead6"/><path d="M208 56l28-18 28 18z" fill="#a9603d"/><path d="M231 64h9v12h-9z" fill="#7b5a3d"/>
+          <path d="M64 76V58" stroke="#6b5136" stroke-width="3"/><circle cx="64" cy="50" r="13" fill="#7fa88b"/><circle cx="54" cy="57" r="8" fill="#8fb698"/>
+        </svg>
       </section>
-      ${recent.length ? `<h2>Recent</h2><ul class="entry-list">${recent.map(entryItem).join('')}</ul>` : ''}
-      <p class="signed-in muted">Signed in as ${esc(user.name)} · ${esc(user.roleLabel)}${user.pillarName ? ` · ${esc(user.pillarName)}` : ''}<br>
-        <button class="link" type="button" data-signout>Sign out</button></p>`;
+      <nav class="actions-list" aria-label="Main">
+        <a class="action action--primary" href="#/new">${icon('record')}<span><strong>Record work</strong><small>Business report for this month</small></span>${icon('chev', 'chev')}</a>
+        ${user.canClock ? `<a class="action ${openShift ? 'action--on' : ''}" href="#/clock">${icon('clock')}<span><strong>${openShift ? 'Clocked in' : 'Clock in'}</strong><small>${openShift ? `${esc(shiftBusiness(openShift))} · since ${esc(clockTime(openShift.clockIn))}` : 'Start your shift at a business'}</small></span>${icon('chev', 'chev')}</a>` : ''}
+        <a class="action" href="#/entries">${icon('list')}<span><strong>My records</strong><small>${mine.length ? `${mine.length} on this phone` : 'Nothing recorded yet'}</small></span>${icon('chev', 'chev')}</a>
+      </nav>
+      <section class="sync ${waiting ? 'sync--wait' : ''}" aria-labelledby="sync-h">
+        ${icon(waiting ? 'cloudUp' : 'cloudOk')}
+        <h2 id="sync-h">Saved on phone</h2>
+        <div class="sync-body">
+          ${waiting
+            ? `<p class="status status--wait">${icon('cloudUp')}${esc(parts.join(', '))} waiting to upload</p>`
+            : `<p class="status status--ok">${icon('check')}All records uploaded</p>`}
+          ${sum.conflicts ? `<p class="warn-text">${sum.conflicts} ${sum.conflicts === 1 ? 'record needs' : 'records need'} your choice. <a href="#/entries">See records</a></p>` : ''}
+          ${sum.invalid ? `<p class="warn-text">${sum.invalid} ${sum.invalid === 1 ? 'record needs' : 'records need'} fixing. <a href="#/entries">See records</a></p>` : ''}
+          ${problem && waiting ? `<p class="warn-text small">${esc(problem)}</p>` : ''}
+          <p class="muted small">Last synced ${esc(ago(lastSync))}. Uploads happen by themselves when there is internet.</p>
+          ${signedOut ? `<p class="warn-text">Your sign-in has expired. Your records are safe on this phone.</p><a class="button" href="/login?next=/app/">Sign in to upload</a>` : `<button class="button button--quiet button--small" type="button" data-sync>Sync now</button>`}
+        </div>
+      </section>
+      <p class="footer-note">Signed in as ${esc(user.name)} · ${esc(user.roleLabel)}<br>
+        <button class="link" type="button" data-signout>Sign out</button> · <a href="/field-migration">Move or back up field data</a></p>
+    </div>`);
   }
 
   function entryItem(entry) {
     const [label, tone] = stateLabel(entry);
     return `<li><a href="#/entry/${entry.clientId}">
-      <span class="entry-title">${esc(businessName(entry))}</span>
-      <span class="muted">${esc(monthName(entry.data.periodMonth))} · ${entry.data.employees == null ? 'hours from clock-ins' : `${esc(entry.data.employees)} employees`}</span>
+      <span class="entry-title">${esc(businessName(entry))}</span>${icon('chev', 'chev')}
+      <span class="muted">${esc(shortDate(entry.data.entryDate))}${entry.data.employees == null ? '' : ` · ${esc(entry.data.employees)} ${Number(entry.data.employees) === 1 ? 'employee' : 'employees'}`}</span>
       <span class="chip chip--${tone}">${esc(label)}</span></a></li>`;
   }
 
@@ -136,8 +203,12 @@
     const seq = renderSeq;
     const entries = (await S.getAll('entries')).filter(e => e.ownerId === user.id).sort((a, b) => (b.createdAt > a.createdAt ? 1 : -1));
     if (seq !== renderSeq) return;
-    view.innerHTML = `<h1>My entries</h1>
-      ${entries.length ? `<ul class="entry-list">${entries.map(entryItem).join('')}</ul>` : '<p>No entries yet. <a href="#/new">Record one</a>.</p>'}`;
+    paint(`${appBar('My records')}<div class="sheet">
+      ${entries.length
+        ? `<ul class="entry-list">${entries.map(entryItem).join('')}</ul>`
+        : `<div class="empty">${icon('list')}<p>No records on this phone yet.</p></div>`}
+      <p style="margin-top:1rem"><a class="big-button" href="#/new">${icon('plus')} Record work</a></p>
+    </div>`);
   }
 
   // ── Entry detail ──────────────────────────────────────────────────────────
@@ -151,33 +222,65 @@
     const d = entry.data;
     const canEdit = entry.state !== 'conflict' && !(entry.server && entry.server.reviewStatus === 'approved') && !(entry.photoSummary && entry.photoSummary.length);
     if (seq !== renderSeq) return;
-    view.innerHTML = `
-      <p><a href="#/entries">← My entries</a></p>
-      <h1>${esc(businessName(entry))}</h1>
-      <p><span class="chip chip--${tone}">${esc(label)}</span></p>
+    paint(`${appBar(businessName(entry), '#/entries')}<div class="sheet">
+      <p class="status-line"><span class="chip chip--${tone}">${esc(label)}</span></p>
       ${entry.server && entry.server.reviewNote ? `<p class="card"><strong>Reviewer’s note:</strong> ${esc(entry.server.reviewNote)}</p>` : ''}
       ${entry.state === 'invalid' ? `<div class="alert" role="alert"><p>The server couldn’t accept this entry:</p><ul>${(entry.errors || []).map(e => `<li>${esc(e)}</li>`).join('')}</ul></div>` : ''}
       ${entry.state === 'conflict' ? `<p class="alert">Someone else changed this entry before yours was sent. <a href="#/conflict/${entry.clientId}">Choose which version to keep</a></p>` : ''}
       <dl class="facts">
-        <div><dt>Month covered</dt><dd>${esc(monthName(d.periodMonth))}</dd></div>
-        <div><dt>Employees</dt><dd>${esc(d.employees)}</dd></div>
-        <div><dt>Hours worked</dt><dd>${esc(d.hoursWorked)}</dd></div>
-        <div><dt>Visit date</dt><dd>${esc(d.entryDate)}</dd></div>
+        <div><dt>Employees</dt><dd>${d.employees == null ? '—' : esc(d.employees)}</dd></div>
+        <div><dt>Hours worked</dt><dd>${d.hoursWorked == null ? '—' : esc(d.hoursWorked)}</dd></div>
+        <div><dt>Date</dt><dd>${esc(shortDate(d.entryDate))}</dd></div>
         <div><dt>Location</dt><dd>${d.latitude == null ? 'Not recorded' : `${Number(d.latitude).toFixed(4)}, ${Number(d.longitude).toFixed(4)}`}</dd></div>
       </dl>
-      ${d.hoursFrom === 'clock' && entry.state === 'queued' ? '<p class="muted small">Employees and hours are filled in from clock-ins when this report is sent.</p>' : ''}
       ${d.workers && d.workers.length ? `<h2>Who worked</h2><ul class="worker-summary">${d.workers.map(w => `<li><span>${esc(w.name)}</span><span>${esc(w.hours)} h</span></li>`).join('')}</ul>` : ''}
       ${d.note ? `<p>${esc(d.note)}</p>` : ''}
       ${photos.length ? `<h2>Photos</h2><ul class="photo-strip">${photos.map(p => `<li>${p.thumb ? `<img src="${URL.createObjectURL(p.thumb)}" alt="Photo${p.peopleShown ? ' of ' + esc(p.consents.map(c => c.personName).join(', ')) : ''}" width="96" height="96">` : ''}
         <span class="small muted">${p.complete ? 'Sent' : `${Math.round(((p.uploaded || 0) / p.size) * 100)}% sent`}</span></li>`).join('')}</ul>` : ''}
-      ${canEdit ? `<a class="button" href="#/edit/${entry.clientId}">Edit</a>` : ''}
-      ${entry.photoSummary && entry.photoSummary.length ? '<p class="muted small">Recorded on another phone. Edit it there.</p>' : ''}`;
+      ${canEdit ? `<a class="big-button button--outline" href="#/edit/${entry.clientId}">Edit this record</a>` : ''}
+      ${entry.photoSummary && entry.photoSummary.length ? '<p class="muted small">Recorded on another phone. Edit it there.</p>' : ''}
+    </div>`);
   }
 
   function renderMissing() {
     const seq = renderSeq;
     if (seq !== renderSeq) return;
-    view.innerHTML = '<h1>Not found</h1><p>That entry isn’t on this phone. <a href="#/entries">My entries</a></p>';
+    paint(`${appBar('Not found', '#/entries')}<div class="sheet"><p>That record isn’t on this phone. <a href="#/entries">My records</a></p></div>`);
+  }
+
+  // ── Saved! ────────────────────────────────────────────────────────────────
+  // Shown after saving a record. It updates by itself as the upload goes:
+  // "will upload when internet comes back" → "uploading" → "uploaded".
+
+  async function renderSaved(clientId) {
+    const seq = renderSeq;
+    const entry = await S.get('entries', clientId);
+    if (!entry) return renderHome();
+    const photos = await S.photosOf(clientId);
+    const photosLeft = photos.filter(p => !p.complete).length;
+    let card;
+    if (entry.state === 'invalid' || entry.state === 'conflict') {
+      card = `<div class="saved-card">${icon('alert')}<div><strong>It needs a look before it can upload</strong><span><a href="#/entry/${esc(clientId)}">Open the record</a> to see why.</span></div></div>`;
+    } else if (entry.state === 'queued' || photosLeft) {
+      card = navigator.onLine
+        ? `<div class="saved-card">${icon('cloudUp')}<div><strong>Uploading now…</strong><span>${photosLeft ? `${photosLeft} ${photosLeft === 1 ? 'photo' : 'photos'} still uploading. ` : ''}You can leave this screen.</span></div></div>`
+        : `<div class="saved-card">${icon('cloudUp')}<div><strong>It will upload when internet comes back.</strong><span>Nothing else to do.</span></div></div>`;
+    } else {
+      card = `<div class="saved-card saved-card--sent">${icon('cloudOk')}<div><strong>Uploaded to SRCA</strong><span>A manager will review it.</span></div></div>`;
+    }
+    const sent = entry.state === 'sent' && !photosLeft;
+    if (seq !== renderSeq) return;
+    paint(`<section class="saved" aria-live="polite">
+      <svg class="saved-mark" viewBox="0 0 120 120" aria-hidden="true">
+        <g class="rays" stroke="#3a9a4f" stroke-width="5" stroke-linecap="round"><path d="M60 4v12M17 22l8 8M103 22l-8 8M4 60h12M116 60h-12"/></g>
+        <circle cx="60" cy="64" r="38" fill="#2f8a45"/><path d="m42 64 12 12 24-25" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <h1>Saved!</h1>
+      <p class="saved-lead">${sent ? 'Your record is saved and uploaded.' : 'Your record is saved on your phone.'}</p>
+      ${card}
+      <a class="big-button" href="#/">${icon('tick')} Done</a>
+      <a class="big-button button--outline" href="#/new">${icon('plus')} Record another</a>
+    </section>`);
   }
 
   // ── Time clock ────────────────────────────────────────────────────────────
@@ -213,7 +316,7 @@
     reference = (await S.getMeta('reference')) || reference;
     if (!user.canClock) {
       if (seq !== renderSeq) return;
-      view.innerHTML = '<h1>Time clock</h1><p>Only Staff accounts clock in. Managers and Admins see everyone’s shifts on the admin site’s Time clock screen.</p>';
+      paint(`${appBar('Clock in')}<div class="sheet"><p>Only Staff accounts clock in. Managers and Admins see everyone’s shifts on the admin site’s Time clock screen.</p></div>`);
       return;
     }
     const shifts = await myShifts();
@@ -228,25 +331,28 @@
     const month = sum(shifts.filter(s => new Date(s.clockIn).toLocaleDateString('en-CA').slice(0, 7) === thisMonth()));
     const businesses = (reference && reference.businesses) || [];
     if (seq !== renderSeq) return;
-    view.innerHTML = `
-      <h1>Time clock</h1>
+    paint(`${appBar(open ? 'Clocked in' : 'Clock in')}<div class="sheet">
       ${open ? `
         <section class="card clock-card clock-card--on" aria-live="polite">
+          ${icon('clock', 'clock-face')}
           <p class="clock-label">You’re clocked in at</p>
           <p class="clock-business">${esc(shiftBusiness(open))}</p>
-          <p>Since ${esc(clockTime(open.clockIn))} · <strong data-elapsed="${esc(open.clockIn)}">${esc(hoursText(now - new Date(open.clockIn)))}</strong></p>
-          <button class="big-button" type="button" data-clock-out="${esc(open.clientId)}">Clock out</button>
+          <p class="muted">Since ${esc(clockTime(open.clockIn))}</p>
+          <strong class="clock-elapsed" data-elapsed="${esc(open.clockIn)}">${esc(hoursText(now - new Date(open.clockIn)))}</strong>
+          <button class="big-button" type="button" data-clock-out="${esc(open.clientId)}">${icon('clock')} Clock out</button>
         </section>` : businesses.length ? `
         <section class="card clock-card">
-          <label>Where are you working?
-            <select id="clock-business">${businesses.map(b => `<option value="${b.id}" ${Number(last) === Number(b.id) ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>
-          <button class="big-button" type="button" data-clock-in>Clock in</button>
+          ${icon('clock', 'clock-face')}
+          <h2 class="sheet-title" style="margin-top:0">Where are you working?</h2>
+          <label class="field">${icon('shop')}<span class="field-body"><span class="field-label">Business</span>
+            <select id="clock-business">${businesses.map(b => `<option value="${b.id}" ${Number(last) === Number(b.id) ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></span></label>
+          <button class="big-button" type="button" data-clock-in>${icon('clock')} Clock in</button>
         </section>` : '<p class="alert">This phone doesn’t have the list of businesses yet. Connect once to download it.</p>'}
       <dl class="facts">
         <div><dt>This week</dt><dd>${esc(hoursText(week * 3600000))}</dd></div>
         <div><dt>This month</dt><dd>${esc(hoursText(month * 3600000))}</dd></div>
       </dl>
-      <p class="muted small">Works without signal: times are saved on this phone and sent later. You can’t change a shift once it’s recorded. If you forgot to clock in or out, ask a manager to fix it.</p>
+      <p class="muted small">Works without internet: times are saved on this phone and uploaded later. A shift can’t be changed once it’s recorded. If you forgot to clock in or out, ask a manager to fix it.</p>
       ${shifts.length ? `<h2>Recent shifts</h2><ul class="shift-list">${shifts.slice(0, 20).map(s => {
         const [label, tone] = shiftState(s);
         return `<li>
@@ -255,7 +361,8 @@
           <span class="chip chip--${tone}">${esc(label)}</span>
           ${s.state === 'invalid' ? `<span class="warn-text small">${esc((s.errors || []).join(' '))}</span>` : ''}
         </li>`;
-      }).join('')}</ul>` : ''}`;
+      }).join('')}</ul>` : ''}
+    </div>`);
   }
 
   async function clockIn() {
@@ -292,8 +399,7 @@
 
   const COMPARE = [
     ['Business', e => businessName({ data: e, server: e })],
-    ['Month covered', e => monthName(e.periodMonth)],
-    ['Visit date', e => e.entryDate],
+    ['Date', e => e.entryDate],
     ['Employees', e => e.employees],
     ['Hours worked', e => e.hoursWorked],
     ['Note', e => e.note || '—'],
@@ -310,15 +416,14 @@
       return `<tr class="${mine !== theirs ? 'differs' : ''}"><th scope="row">${label}</th><td>${esc(mine)}</td><td>${esc(theirs)}</td></tr>`;
     }).join('');
     if (seq !== renderSeq) return;
-    view.innerHTML = `
-      <p><a href="#/entry/${clientId}">← Back</a></p>
-      <h1>Choose a version</h1>
-      <p>This entry was changed somewhere else (another phone or the admin site) before your changes were sent. Nothing has been lost: pick the version to keep. Differences are highlighted.</p>
+    paint(`${appBar('Choose a version', `#/entry/${clientId}`)}<div class="sheet">
+      <p>This record was changed somewhere else (another phone or the admin site) before your changes were uploaded. Nothing has been lost: pick the version to keep. Differences are highlighted.</p>
       <table class="compare"><thead><tr><th></th><th scope="col">Your version</th><th scope="col">Version on the server</th></tr></thead><tbody>${rows}</tbody></table>
       <div class="actions">
         <button class="button" type="button" data-keep="mine" data-id="${clientId}">Keep mine</button>
         <button class="button button--quiet" type="button" data-keep="server" data-id="${clientId}">Keep the server’s</button>
-      </div>`;
+      </div>
+    </div>`);
   }
 
   // ── New / edit entry form ─────────────────────────────────────────────────
@@ -328,7 +433,7 @@
     reference = (await S.getMeta('reference')) || reference;
     if (!reference || !reference.businesses.length) {
       if (seq !== renderSeq) return;
-      view.innerHTML = '<h1>New business report</h1><p class="alert">This phone doesn’t have the list of businesses yet. Connect once to download it, then you can record without signal.</p>';
+      paint(`${appBar('Record work')}<div class="sheet"><p class="alert">This phone doesn’t have the list of businesses yet. Connect once to download it, then you can record without internet.</p></div>`);
       return;
     }
     if (clientId) {
@@ -347,35 +452,31 @@
       .map(b => `<option value="${b.id}" ${Number(d.businessId) === Number(b.id) ? 'selected' : ''}>${esc(b.name)}${b.province ? ` (${esc(b.province)})` : ''}</option>`)
       .join('');
     if (seq !== renderSeq) return;
-    view.innerHTML = `
-      <h1>${clientId ? 'Edit report' : 'New business report'}</h1>
+    paint(`${appBar(clientId ? 'Edit record' : 'Record work', clientId ? `#/entry/${clientId}` : '#/')}<div class="sheet">
+      <h2 class="sheet-title">How did the business do?</h2>
       <div id="form-errors" class="alert" role="alert" tabindex="-1" hidden></div>
       <form id="entry-form" class="form" novalidate>
-        <label>Business
-          <select name="businessId" required><option value="">Choose a business</option>${options}</select></label>
-        <label>Month these numbers cover
-          <input type="month" name="periodMonth" value="${esc(d.periodMonth)}" max="${thisMonth()}" required></label>
-        <div class="card info">
-          <strong>Employees and hours</strong>
-          <p class="small">Filled in automatically from everyone’s clock-ins at this business for the month. If someone forgot to clock in or out, a manager corrects it on the Time clock screen and this report updates.</p>
-        </div>
-        <label>Visit date
-          <input type="date" name="entryDate" value="${esc(d.entryDate)}" max="${today()}" required></label>
+        <label class="field">${icon('shop')}<span class="field-body"><span class="field-label">Business</span>
+          <select name="businessId" required><option value="">Choose a business</option>${options}</select></span></label>
+        <label class="field">${icon('calendar')}<span class="field-body"><span class="field-label">Date</span>
+          <input type="date" name="entryDate" value="${esc(d.entryDate)}" max="${today()}" required></span></label>
+        <div class="field field--static">${icon('pin')}<span class="field-body"><span class="field-label">Location added automatically</span><span id="gps" aria-live="polite"></span></span></div>
 
-        <fieldset class="photos">
-          <legend>Photos <span class="hint">Optional. Up to 6.</span></legend>
+        <div class="photos">
+          <div class="photos-head"><strong>Photos</strong><span class="hint">Optional · up to 6</span></div>
           <div id="photo-list"></div>
-          <label class="button button--quiet file-button">＋ Add photo
+          <label class="button add-photo">${icon('camera')} Add photo
             <input type="file" accept="image/*" capture="environment" multiple data-add-photo class="sr-only"></label>
-        </fieldset>
+          <p class="under">Only if the people in it agreed</p>
+        </div>
 
-        <label>Note <span class="hint">Optional</span>
-          <textarea name="note" rows="3" maxlength="1000">${esc(d.note)}</textarea></label>
+        <label class="field">${icon('note')}<span class="field-body"><span class="field-label">Note <span class="hint">(optional)</span></span>
+          <textarea name="note" rows="3" maxlength="1000">${esc(d.note)}</textarea></span></label>
 
-        <p id="gps" class="muted small" aria-live="polite"></p>
-        <button class="big-button" type="submit">Save on this phone</button>
-        <p class="muted small">Saving works without signal. It sends automatically later.</p>
-      </form>`;
+        <button class="big-button" type="submit">Save ${icon('arrow')}</button>
+        <p class="under">Saves on this phone, even without internet. It uploads later by itself.</p>
+      </form>
+    </div>`);
     renderPhotos();
     showGps();
   }
@@ -402,16 +503,16 @@
     const box = document.getElementById('gps');
     if (!box || !draft) return;
     if (draft.entry) {
-      box.textContent = draft.data.latitude == null ? 'No location recorded.' : 'Location kept from the original report.';
+      box.innerHTML = draft.data.latitude == null ? '<span class="field-wait">No location recorded</span>' : `<span class="field-ok">${icon('tick')}Kept from the original record</span>`;
       return;
     }
     const g = draft.gps || {};
     box.innerHTML =
       g.status === 'ok'
-        ? `📍 Location recorded (within ${Math.round(g.accuracy)} m).`
+        ? `<span class="field-ok">${icon('tick')}GPS added (within ${Math.round(g.accuracy)} m)</span>`
         : g.status === 'finding'
-          ? '📍 Finding location…'
-          : '📍 Couldn’t get a location. The report will still be saved. <button class="link" type="button" data-retry-gps>Try again</button>';
+          ? '<span class="field-wait">Finding location…</span>'
+          : '<span class="field-wait">Couldn’t get a location; it will still save.</span> <button class="link" type="button" data-retry-gps>Try again</button>';
   }
 
   // Photos are shrunk on the phone before saving: about 100–200 KB each
@@ -465,14 +566,14 @@
           .join('');
         return `
         <div class="photo-card" data-photo="${i}">
-          <img src="${URL.createObjectURL(p.thumb)}" alt="Photo ${i + 1}" width="96" height="96">
+          <img src="${URL.createObjectURL(p.thumb)}" alt="Photo ${i + 1}" width="88" height="88">
           <div>
-            <p class="small muted">Photo ${i + 1} · ${Math.round(p.size / 1024)} KB</p>
-            <fieldset class="inline-choice"><legend>Are there people in this photo?</legend>
+            <p class="small muted" style="margin:0 0 .3rem">Photo ${i + 1} · ${Math.round(p.size / 1024)} KB</p>
+            <fieldset class="choice"><legend>Are there people in this photo?</legend>
               <label><input type="radio" name="people-${i}" value="yes" ${p.peopleShown === true ? 'checked' : ''} data-people> Yes</label>
               <label><input type="radio" name="people-${i}" value="no" ${p.peopleShown === false ? 'checked' : ''} data-people> No</label>
             </fieldset>
-            ${p.peopleShown ? `${people}<button class="button button--quiet button--small" type="button" data-add-person>＋ Add a person</button>` : ''}
+            ${p.peopleShown ? `${people}<button class="button button--quiet button--small" type="button" data-add-person>${icon('plus')} Add a person</button>` : ''}
             <button class="link danger" type="button" data-remove-photo>Remove photo</button>
           </div>
         </div>`;
@@ -486,8 +587,8 @@
     const f = new FormData(form);
     Object.assign(draft.data, {
       businessId: f.get('businessId') ? Number(f.get('businessId')) : null,
-      periodMonth: f.get('periodMonth'),
       entryDate: f.get('entryDate'),
+      periodMonth: String(f.get('entryDate') || '').slice(0, 7) || null, // the month of the date
       note: String(f.get('note') || '').trim(),
     });
     draft.data.hoursFrom = 'clock'; // the server fills in employees and hours from clock-ins
@@ -498,8 +599,7 @@
     const d = draft.data;
     const list = [];
     if (!d.businessId) list.push('Choose a business.');
-    if (!d.periodMonth) list.push('Choose the month these numbers cover.');
-    if (!d.entryDate) list.push('Enter the visit date.');
+    if (!d.entryDate) list.push('Enter the date.');
     draft.photos.forEach((p, i) => {
       const n = `Photo ${i + 1}`;
       if (p.peopleShown === null) list.push(`${n}: say whether there are people in it.`);
@@ -538,8 +638,7 @@
     const photos = draft.photos.map(p => ({ ...p, consents: p.consents.map(c => ({ ...c, personName: c.personName.trim(), guardianName: c.isChild ? c.guardianName.trim() : '' })) }));
     await S.saveEntry(entry, photos);
     draft = null;
-    location.hash = '#/';
-    toast(navigator.onLine ? 'Saved. Sending now…' : 'Saved on this phone. It will send when there is signal.');
+    location.hash = `#/saved/${entry.clientId}`;
     requestSync();
   }
 
@@ -695,7 +794,8 @@
       user = await S.getMeta('user');
       if (!user) {
         if (result.signedOut) return location.replace('/login?next=/app/');
-        view.innerHTML = '<h1>SRCA Field</h1><p class="alert">Connect to the internet once to sign in. After that, the app works without signal.</p>';
+        paint(`<div class="home"><header class="home-top"><span class="brand"><img src="/app/emblem.png" alt="" width="112" height="85">SRCA Field</span><span class="net" data-net></span></header>
+          <p class="alert">Connect to the internet once to sign in. After that, the app works without internet.</p></div>`);
         return;
       }
       reference = await S.getMeta('reference');

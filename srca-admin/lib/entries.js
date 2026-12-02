@@ -99,7 +99,9 @@ async function validate(input, user) {
 
   // Dates: the visit date and the month the numbers cover.
   entry.entryDate = /^\d{4}-\d{2}-\d{2}$/.test(input.entryDate) ? input.entryDate : null;
-  entry.periodMonth = /^\d{4}-\d{2}$/.test(input.periodMonth) ? input.periodMonth : null;
+  // The month a report covers is the month of its date. Older app versions
+  // still send it separately; newer ones leave it to the server.
+  entry.periodMonth = /^\d{4}-\d{2}$/.test(input.periodMonth) ? input.periodMonth : entry.entryDate ? entry.entryDate.slice(0, 7) : null;
   if (!entry.entryDate) errors.push('Enter the date.');
   if (!entry.periodMonth) errors.push('Choose the month these numbers cover.');
 
