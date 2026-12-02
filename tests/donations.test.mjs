@@ -118,6 +118,8 @@ test('Checkout requires both credentials and sends sandbox/canonical URLs with m
       assert.match(options.body.get('success_url'), /^https:\/\/public.srca.test\/donate\/thanks/);
       assert.equal(options.body.get('cancel_url'), 'https://public.srca.test/donate?cancelled=1');
       assert.equal(options.body.get('phone_number_collection[enabled]'), 'false');
+      assert.match(options.body.get('line_items[0][price_data][product_data][name]'), /Support SRCA in the Solomon Islands/);
+      assert.match(options.body.get('line_items[0][price_data][product_data][description]'), /education, basic needs, and local livelihoods/);
       assert.equal(options.body.has('customer_email'), false);
       assert.equal(options.body.get('mode'), frequency === 'monthly' ? 'subscription' : 'payment');
       assert.equal(options.body.get('line_items[0][price_data][unit_amount]'), '2500');

@@ -67,14 +67,32 @@ function testStaff(engine, browserType) {
       if (role !== 'field') {
         await page.goto(base + '/app/');
         await page.waitForURL(base + '/admin');
-        await page.getByRole('link', { name: 'Record field work' }).click();
+        await page.getByRole('link', { name: /Switch view.*Field Workspace/ }).click();
         await page.getByRole('link', { name: 'Record work' }).waitFor();
         assert.equal((await context.request.get(base + '/api/app/session')).status(), 200);
-        await page.getByRole('link', { name: 'Management dashboard' }).click();
+        if (role === 'editor') {
+          assert.equal(await page.getByRole('link', { name: 'Clock in' }).isVisible(), true);
+          await page.evaluate(() => window.SrcaSync.run());
+          await page.getByRole('link', { name: 'Record work' }).click();
+          const pillar = page.locator('[data-report-pillar]');
+          const project = page.locator('select[name=businessId]');
+          for (const [id, example, excluded] of [['1','School supplies distribution','Village water station'], ['2','Village water station','Shave ice business'], ['3','Shave ice business','School supplies distribution']]) {
+            await pillar.selectOption(id);
+            assert.match(await project.innerText(), new RegExp(example));
+            assert.doesNotMatch(await project.innerText(), new RegExp(excluded));
+          }
+          await page.goto(base + '/app/?workspace=field');
+        }
+        await page.getByRole('link', { name: /Switch view.*Management Dashboard/ }).click();
         await page.waitForURL(base + '/admin');
         await page.getByRole('button', { name: 'Sign out' }).click();
       } else {
         await page.getByRole('link', { name: 'Record work' }).waitFor();
+        await page.evaluate(() => window.SrcaSync.run());
+        await page.getByRole('link', { name: 'Record work' }).click();
+        assert.equal(await page.locator('[data-report-pillar]').count(), 0);
+        assert.match(await page.locator('select[name=businessId]').innerText(), /Shave ice business/);
+        await page.goto(base + '/app/');
         await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
         const businesses = await (await context.request.get(base + '/api/app/reference')).json();
         assert.ok(businesses.businesses.length > 0);

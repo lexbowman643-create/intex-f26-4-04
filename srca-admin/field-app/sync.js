@@ -417,7 +417,7 @@
     await tx(['meta'], 'readwrite', async transaction => {
       const store = transaction.objectStore('meta');
       const prior = (await req(store.get('user')))?.value;
-      if (prior?.id !== session.user.id || prior.role !== session.user.role || prior.pillarId !== session.user.pillarId) {
+      if (prior?.id !== session.user.id || prior.role !== session.user.role || prior.pillarId !== session.user.pillarId || prior.allPillars !== session.user.allPillars) {
         for (const key of ['reference', 'lastSync', 'lastProblem']) store.delete(key);
       }
       store.put({ key: 'user', value: session.user });

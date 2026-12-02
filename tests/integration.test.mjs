@@ -3,7 +3,7 @@ import { request as httpRequest } from 'node:http';
 async function fetch(url, options = {}) {
   if (!options.headers?.Host) return globalThis.fetch(url, options);
   return new Promise((resolve, reject) => {
-    const req = httpRequest(url, { method: options.method || 'GET', headers: options.headers }, res => {
+    const req = httpRequest(url, { agent: false, method: options.method || 'GET', headers: options.headers }, res => {
       const chunks = [];
       res.on('data', chunk => chunks.push(chunk));
       res.on('end', () => resolve(new Response(options.method === 'HEAD' ? null : Buffer.concat(chunks), { status: res.statusCode, headers: res.headers })));
@@ -271,7 +271,7 @@ test('production uses one fixed PORT and serves all public images/fonts under un
 test('production liveness and public pages survive unavailable database', async t => {
   const base = await start(t, production);
   for (const method of ['GET', 'HEAD']) {
-    const health = await fetch(base + '/health', { method, redirect: 'manual' });
+    const health = await fetch(base + '/health', { method, headers: { Host: 'staff.4-04.is404.net' }, redirect: 'manual' });
     assert.equal(health.status, 200);
     assert.equal(health.headers.get('set-cookie'), null);
     assert.equal(health.headers.get('location'), null);

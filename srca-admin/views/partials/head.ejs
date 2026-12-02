@@ -37,7 +37,7 @@
   <aside class="side">
     <% if (staffWorkspace) { %><a class="brand side-brand" href="/admin"><img class="brand-mark" src="/app/emblem.png" alt="" width="40" height="32"> SRCA Staff</a><% } %>
     <nav aria-label="Staff">
-      <% if (staffWorkspace && can('entries.create')) { %><a class="field-workspace-link" href="/app/?workspace=field">Record field work ↗</a><% } %>
+      <% if (staffWorkspace && can('entries.create')) { %><a class="field-workspace-link" href="/app/?workspace=field">Switch view · Field Workspace ↗</a><% } %>
       <% const visible = screens.filter(s => can(s.permission)); %>
       <% [...new Set(visible.map(s => s.group))].forEach(group => { %>
         <p class="side-group"><%= group %></p>

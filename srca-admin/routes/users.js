@@ -4,16 +4,11 @@
 // Decision: accounts are deactivated, never deleted, so the audit log keeps
 // pointing at a real person after someone leaves SRCA.
 //
-// Decision: until email sending is set up, a new account gets a temporary
-// password shown once to the admin, who passes it on. The new user must
-// replace it at first sign-in. Once SRCA's email domain is
-// ready, this becomes an emailed invitation link.
-
 const express = require('express');
 const users = require('../lib/users');
 const audit = require('../lib/audit');
 const { ROLES } = require('../lib/permissions');
-const { hashPassword, temporaryPassword } = require('../lib/passwords');
+const { hashPassword, passwordProblem, temporaryPassword, MIN_LENGTH } = require('../lib/passwords');
 const { requirePermission } = require('../lib/middleware');
 
 const router = express.Router();
@@ -25,15 +20,16 @@ function flash(req, type, message, extra = {}) {
   req.session.flash = { type, message, ...extra };
 }
 
-/** Field staff must belong to a pillar; other roles cover every pillar. */
+/** Require an explicit assignment for field staff. */
 async function cleanAccess(body) {
   const role = String(body.role || '');
-  if (!ROLES[role]) return { error: 'Choose a role.' };
-  if (role !== 'field') return { role, pillarId: null };
+  if (!Object.hasOwn(ROLES, role)) return { error: 'Choose a role.' };
+  if (role !== 'field') return { role, pillarId: null, allPillars: false };
+  if (body.pillarId === 'all') return { role, pillarId: null, allPillars: true };
   const pillarId = Number(body.pillarId);
   const pillars = await users.listPillars();
   if (!pillars.some(p => Number(p.id) === pillarId)) return { error: 'Staff accounts need a pillar.' };
-  return { role, pillarId };
+  return { role, pillarId, allPillars: false };
 }
 
 /**
@@ -70,7 +66,7 @@ router.get('/', async (req, res, next) => {
 // ── Add ─────────────────────────────────────────────────────────────────────
 
 router.get('/new', async (req, res) => {
-  res.render('users/new', { title: 'Add staff', pillars: await users.listPillars(), values: {}, error: null });
+  res.render('users/new', { title: 'Add staff', pillars: await users.listPillars(), values: { role: 'field', pillarId: 'all' }, minLength: MIN_LENGTH, error: null });
 });
 
 router.post('/new', async (req, res, next) => {
@@ -81,12 +77,13 @@ router.post('/new', async (req, res, next) => {
     if (!values.name) error = 'Enter a name.';
     else if (!EMAIL.test(values.email)) error = 'Enter a valid email address.';
     else if (await users.findByEmail(values.email)) error = 'A staff account with that email already exists.';
-    if (error) return res.status(400).render('users/new', { title: 'Add staff', pillars: await users.listPillars(), values, error });
+    const password = req.body.password;
+    if (!error) error = passwordProblem(password, values.email) || (password !== req.body.confirmPassword ? 'The passwords do not match.' : null);
+    if (error) return res.status(400).render('users/new', { title: 'Add staff', pillars: await users.listPillars(), values, minLength: MIN_LENGTH, error });
 
-    const password = temporaryPassword();
-    const id = await users.create({ email: values.email, name: values.name, role: access.role, pillarId: access.pillarId, passwordHash: await hashPassword(password) });
-    await audit.record(req, 'user.create', { type: 'staff_user', id }, { email: values.email, role: access.role, pillarId: access.pillarId });
-    flash(req, 'success', `Account created for ${values.name}. Give them this temporary password. It won’t be shown again.`, { tempPassword: password, tempFor: values.email });
+    const id = await users.create({ email: values.email, name: values.name, ...access, passwordHash: await hashPassword(password) });
+    await audit.record(req, 'user.create', { type: 'staff_user', id }, { email: values.email, ...access });
+    flash(req, 'success', `Account created for ${values.name}. They’ll replace the temporary password at first sign-in.`);
     res.redirect('/admin/users');
   } catch (err) {
     next(err);
@@ -103,10 +100,10 @@ router.post('/:id/access', loadTarget, async (req, res, next) => {
       flash(req, 'error', problem);
       return res.redirect('/admin/users');
     }
-    await users.update(req.target.id, { role: access.role, pillarId: access.pillarId });
+    await users.update(req.target.id, access);
     await audit.record(req, 'user.accessChanged', { type: 'staff_user', id: req.target.id }, {
-      from: { role: req.target.role, pillarId: req.target.pillarId },
-      to: { role: access.role, pillarId: access.pillarId },
+      from: { role: req.target.role, pillarId: req.target.pillarId, allPillars: req.target.allPillars },
+      to: access,
     });
     flash(req, 'success', `${req.target.name} is now ${ROLES[access.role].label}.`);
     res.redirect('/admin/users');

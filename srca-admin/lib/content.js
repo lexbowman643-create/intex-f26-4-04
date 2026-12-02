@@ -281,7 +281,7 @@ async function publicResults() {
        SELECT e.employees, to_char(e.period_month, 'YYYY-MM') AS period_month, e.reviewed_at
        FROM field_entries e WHERE e.business_id = b.business_id AND e.review_status = 'approved'
        ORDER BY e.period_month DESC, e.entry_date DESC LIMIT 1) latest ON TRUE
-     WHERE b.is_active ORDER BY b.business_name`,
+     WHERE b.is_active AND NOT b.is_demo ORDER BY b.business_name`,
   );
   // Active projects (e.g. WASH stations, school-fee support) with their map location.
   const projects = await query(

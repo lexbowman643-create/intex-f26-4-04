@@ -79,7 +79,7 @@ Defined in `lib/permissions.js`, the single source of truth. The menu and the se
 | Publish content, manage photo consent | ✓ | ✓ | |
 | Export CSV, manage staff, audit log, settings, hard delete | ✓ | | |
 
-Three roles: Admins control access, money and exports; Managers run the CRM, review entries and publish; Staff record results and stories for one pillar. University partners use the normal inquiry form (type "University"), so there is no separate university board.
+Admins control access, money and exports. Managers run the CRM and university board, publish content, and record and review field work. Staff record results and draft stories in their assigned pillar or all pillars when explicitly granted. University inquiries can become applications on the project board.
 
 ## Local demo sign-in and temporary hosted testing
 

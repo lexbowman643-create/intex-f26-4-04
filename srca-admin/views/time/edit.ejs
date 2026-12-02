@@ -18,7 +18,7 @@
     <button class="button" type="submit"><%= shift ? 'Save correction' : 'Add shift' %></button>
   </form>
 </section>
-<% if (shift) { %>
+<% if (shift && can('records.hardDelete')) { %>
 <section class="card narrow">
   <h2 class="h3">Delete this shift</h2>
   <form method="post" action="/admin/time/<%= shift.id %>/delete" class="form" data-confirm="Delete this shift? The business’s reports for that month will be recalculated.">

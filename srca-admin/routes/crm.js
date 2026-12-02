@@ -103,7 +103,7 @@ router.post('/:id(\\d+)/people', edit, async (req, res, next) => {
   }
 });
 
-router.post('/:id(\\d+)/people/:personId(\\d+)/delete', edit, async (req, res, next) => {
+router.post('/:id(\\d+)/people/:personId(\\d+)/delete', requirePermission('records.hardDelete'), async (req, res, next) => {
   try {
     await crm.removePerson(contactId(req), Number(req.params.personId));
     await audit.record(req, 'crm.personRemove', { type: 'contact', id: contactId(req) }, { personId: Number(req.params.personId) });
