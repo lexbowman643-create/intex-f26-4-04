@@ -366,6 +366,7 @@ async function sendReply(contactId, inquiryId, subject, body, user) {
   const inquiry = contact && contact.inquiries.find(i => i.inquiry_id === Number(inquiryId));
   if (!inquiry) return null;
   const outcome = await mailer.send({ kind: 'reply', to: contact.email, subject: text(subject, 200), body: text(body, 10000), inquiryId: inquiry.inquiry_id, userId: user.id });
+  if (outcome.status !== 'sent') return outcome;
   await query(
     `UPDATE inquiries SET first_response_at = COALESCE(first_response_at, NOW()),
        draft_status = CASE WHEN draft_status = 'pending' THEN 'sent' ELSE draft_status END WHERE inquiry_id = $1`,

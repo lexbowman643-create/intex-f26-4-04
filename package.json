@@ -5,7 +5,7 @@
   "scripts": {
     "postinstall": "npm ci --prefix srca-admin --omit=dev",
     "start": "node srca-admin/server.js",
-    "test": "node --test tests/integration.test.mjs"
+    "test": "node --test tests/integration.test.mjs tests/crm-email.test.mjs"
   },
   "engines": { "node": ">=20" }
 }
