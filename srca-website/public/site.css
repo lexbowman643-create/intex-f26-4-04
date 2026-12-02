@@ -188,6 +188,30 @@ button, input, textarea, select { font: inherit; }
 .contact-form-wrap > h2 { margin-bottom: 1.5rem; }
 .contact-form-wrap .form { padding: clamp(1.2rem, 3vw, 2rem); background: #fffdf7; border: 1px solid var(--line); border-radius: .35rem; }
 .contact-form-wrap .form-note { padding: .75rem; background: var(--sea); }
+.inquiry-success { display: grid; justify-items: center; }
+.inquiry-success-card {
+  width: min(100%, 42rem);
+  padding: clamp(1.5rem, 6vw, 4rem);
+  border: 1px solid var(--line);
+  border-top: .3rem solid var(--gold);
+  border-radius: 1rem;
+  background: #fffdf7;
+  text-align: center;
+}
+.inquiry-success-mark {
+  display: grid;
+  place-items: center;
+  width: 4.25rem;
+  height: 4.25rem;
+  margin: 0 auto 1.25rem;
+  border-radius: 50%;
+  background: var(--leaf);
+  color: var(--ink);
+  font-size: 2.4rem;
+  font-weight: 700;
+}
+.inquiry-success-card h1 { font-size: clamp(2rem, 5vw, 3.35rem); }
+.inquiry-success-card p { max-width: 32ch; margin: .85rem auto 1.5rem; }
 @media (min-width: 43rem) { .about-story { grid-template-columns: .85fr 1.15fr; } .contact-layout { grid-template-columns: .85fr 1.15fr; } }
 
 /* Final SRCA brand palette and logo treatment */

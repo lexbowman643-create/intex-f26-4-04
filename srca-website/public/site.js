@@ -38,29 +38,35 @@ for (const form of document.querySelectorAll('[data-preview-form]')) {
 
 // The inquiry form saves to SRCA's CRM. Sent in the background so the page
 // doesn't reload; the server sends a confirmation email.
-for (const form of document.querySelectorAll('[data-inquiry-form]')) {
-  form.addEventListener('submit', async event => {
+const inquiryForm = document.querySelector('[data-inquiry-form]');
+if (inquiryForm) {
+  const status = inquiryForm.querySelector('[role="status"]');
+  const button = inquiryForm.querySelector('button[type="submit"]');
+  const contact = document.querySelector('[data-contact-content]');
+  const confirmation = document.querySelector('[data-inquiry-success]');
+  inquiryForm.addEventListener('submit', async event => {
     event.preventDefault();
-    const status = form.querySelector('[role="status"]');
-    const button = form.querySelector('button[type="submit"]');
-    const data = new URLSearchParams(new FormData(form));
+    if (button.disabled) return;
+
+    const data = new URLSearchParams(new FormData(inquiryForm));
     data.set('sourcePage', window.location.pathname);
     button.disabled = true;
     status.textContent = 'Sending…';
     try {
-      const response = await fetch(form.action, { method: 'POST', headers: { Accept: 'application/json' }, body: data });
+      const response = await fetch(inquiryForm.action, { method: 'POST', headers: { Accept: 'application/json' }, body: data });
       const result = await response.json();
-      if (result.ok) {
-        form.reset();
-        status.textContent = 'Thank you! Your message was sent. We’ll reply within five business days.';
-      } else {
-        status.textContent = result.errors.join(' ');
+      if (response.ok && result.ok) {
+        inquiryForm.reset();
+        contact.hidden = true;
+        confirmation.hidden = false;
+        confirmation.querySelector('h1').focus();
+        return;
       }
+      status.textContent = result.errors.join(' ');
     } catch {
       status.textContent = 'We couldn’t send your message. Please check your connection and try again.';
-    } finally {
-      button.disabled = false;
     }
+    button.disabled = false;
   });
 }
 

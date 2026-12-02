@@ -156,7 +156,9 @@ test('real HTTPS browser forms retain provenance, CSRF, MFA and hostname boundar
     await contact.locator('[name=message]').fill('Browser inquiry regression test');
     await contact.locator('[name=consent]').check();
     const result = await submit(contact, '[data-inquiry-form] button', '/api/public/inquiries');
-    assert.equal(result.status(), 200, await result.text());
+    assert.equal(result.status(), javaScriptEnabled ? 200 : 303);
+    if (!javaScriptEnabled) await contact.waitForURL(publicSite + '/contact/thanks');
+    await contact.getByRole('heading', { name: 'Thank you for reaching out!' }).waitFor();
     assert.equal(observed.at(-1).origin, mode === 'legacy-native' ? 'null' : publicSite);
     assert.equal(observed.at(-1).site, 'same-origin');
     assert.equal((await visitor.cookies()).length, 0);

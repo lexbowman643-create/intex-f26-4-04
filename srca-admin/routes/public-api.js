@@ -61,7 +61,8 @@ function sameSite(req, res, next) {
 /** JSON for the site's script; a plain page for browsers without JavaScript. */
 function reply(req, res, status, body) {
   if (req.is('application/json') || req.accepts(['json', 'html']) === 'json') return res.status(status).json(body);
-  const message = body.ok ? 'Thank you! Your message was sent. We’ll reply within five business days.' : body.errors.join(' ');
+  if (body.ok) return res.redirect(303, '/contact/thanks');
+  const message = body.errors.join(' ');
   res.status(status).type('html').send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SRCA</title><body style="font:1.1rem/1.6 system-ui,sans-serif;max-width:38rem;margin:3rem auto;padding:0 1rem"><p>${message.replace(/</g, '&lt;')}</p><p><a href="/">Back to the SRCA website</a></p>`);
 }
 

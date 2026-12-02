@@ -38,7 +38,6 @@ function cleanGift(body) {
     cents,
     frequency: body.frequency === 'monthly' ? 'monthly' : 'one_time',
     designation: DESIGNATIONS[body.designation] ? body.designation : 'where_needed',
-    phone: String(body.phone || '').trim().slice(0, 40) || null,
     ref: require('./donation-sharing').validToken(body.ref) ? body.ref : null,
   };
   if (!Number.isFinite(dollars) || cents < MIN_CENTS) return { errors: ['Please choose an amount of at least $1.'] };
@@ -58,9 +57,9 @@ async function startCheckout(req, gift) {
   const token = crypto.randomBytes(18).toString('hex');
   const referralId = await require('./donation-sharing').resolveReferral(gift.ref);
   const inserted = await query(
-    `INSERT INTO donations (provider, public_token, amount_cents, currency, frequency, designation, donor_phone, is_test, referral_id)
-     VALUES ($1, $2, $3, 'usd', $4, $5, $6, $7, $8) RETURNING donation_id`,
-    [provider, token, gift.cents, gift.frequency, gift.designation, gift.phone, testMode, referralId],
+    `INSERT INTO donations (provider, public_token, amount_cents, currency, frequency, designation, is_test, referral_id)
+     VALUES ($1, $2, $3, 'usd', $4, $5, $6, $7) RETURNING donation_id`,
+    [provider, token, gift.cents, gift.frequency, gift.designation, testMode, referralId],
   );
   const id = inserted.rows[0].donation_id;
   if (provider === 'demo') return { url: `/api/public/donations/demo/${token}` };
@@ -68,6 +67,7 @@ async function startCheckout(req, gift) {
   const base = baseUrl(req);
   const params = new URLSearchParams({
     'payment_method_types[0]': 'card',
+    'phone_number_collection[enabled]': 'false',
     mode: gift.frequency === 'monthly' ? 'subscription' : 'payment',
     'line_items[0][quantity]': '1',
     'line_items[0][price_data][currency]': 'usd',

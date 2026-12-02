@@ -117,15 +117,18 @@ test('Checkout requires both credentials and sends sandbox/canonical URLs with m
       assert.equal(options.headers['Stripe-Version'], '2025-03-31.basil');
       assert.match(options.body.get('success_url'), /^https:\/\/public.srca.test\/donate\/thanks/);
       assert.equal(options.body.get('cancel_url'), 'https://public.srca.test/donate?cancelled=1');
+      assert.equal(options.body.get('phone_number_collection[enabled]'), 'false');
+      assert.equal(options.body.has('customer_email'), false);
       assert.equal(options.body.get('mode'), frequency === 'monthly' ? 'subscription' : 'payment');
       assert.equal(options.body.get('line_items[0][price_data][unit_amount]'), '2500');
       if (frequency === 'monthly') assert.ok(options.body.get('subscription_data[metadata][donation_id]'));
       return { ok: true, json: async () => ({ id: `cs_test_${frequency}`, url: `https://checkout.stripe.com/c/pay/cs_test_${frequency}`, livemode: false }) };
     };
-    const result = await donations.startCheckout({}, donations.cleanGift({ amount: 25, frequency }).gift);
+    const result = await donations.startCheckout({}, donations.cleanGift({ amount: 25, frequency, phone: '555-0100' }).gift);
     assert.match(result.url, /cs_test_/);
   }
   assert.equal((await donations.list({ test: true })).length, 2);
+  assert.equal((await pg.query('SELECT donor_phone FROM donations WHERE donor_phone IS NOT NULL')).rows.length, 0);
   assert.equal((await donations.list({ test: false })).length, 0);
 });
 
@@ -155,7 +158,7 @@ test('donation validation retains existing amount limits and defaults while acce
   assert.ok(donations.cleanGift({ amount: '25001' }).errors);
   assert.equal(donations.cleanGift({ amount: '25000' }).gift.cents, 2500000);
   assert.deepEqual(donations.cleanGift({ amount: '50', designation: 'education' }).gift,
-    { cents: 5000, frequency: 'one_time', designation: 'education', phone: null, ref: null });
+    { cents: 5000, frequency: 'one_time', designation: 'education', ref: null });
   assert.equal(donations.cleanGift({ amount: 25, ref: '<script>' }).gift.ref, null);
 });
 
