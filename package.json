@@ -7,7 +7,7 @@
     "start": "node srca-admin/server.js",
     "test": "npm run test:unit && npm run test:browser",
     "test:unit": "node --test tests/integration.test.mjs tests/crm-email.test.mjs tests/hostname.test.mjs tests/field-migration.test.mjs tests/donations.test.mjs tests/donation-sharing.test.mjs tests/inquiry-completion.test.mjs",
-    "test:browser": "node --test tests/browser-origin.test.mjs tests/browser-sharing.test.mjs tests/browser-contact.test.mjs"
+    "test:browser": "node --test tests/browser-origin.test.mjs tests/browser-sharing.test.mjs tests/browser-contact.test.mjs tests/browser-staff.test.mjs"
   },
   "engines": {
     "node": ">=20"

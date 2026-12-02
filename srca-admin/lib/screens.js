@@ -2,6 +2,8 @@
 // guards both read this list, so a screen can never appear in the menu for a
 // role that the server would then refuse.
 
+const { can } = require('./permissions');
+
 const SCREENS = [
   { group: 'Overview', path: '/admin', title: 'Dashboard', permission: 'dashboard.totals' },
 
@@ -18,4 +20,8 @@ const SCREENS = [
   { group: 'Admin', path: '/admin/settings', title: 'Settings', permission: 'settings.manage' },
 ];
 
-module.exports = { SCREENS };
+function staffHome(user) {
+  return can(user, 'entries.create') && !can(user, 'entries.review') ? '/app/' : '/admin';
+}
+
+module.exports = { SCREENS, staffHome };

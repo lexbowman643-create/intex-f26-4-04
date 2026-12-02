@@ -24,8 +24,8 @@ def twaManifest = [
     applicationId: 'org.srca.field',
     hostName: 'staff.4-04.is404.net', // The domain being opened in the TWA.
     launchUrl: '/app/', // The start path for the TWA. Must be relative to the domain.
-    name: 'SRCA Field', // The application name.
-    launcherName: 'SRCA Field', // The name shown on the Android Launcher.
+    name: 'SRCA Staff', // The application name.
+    launcherName: 'SRCA Staff', // The name shown on the Android Launcher.
     themeColor: '#153D32', // The color used for the status bar.
     themeColorDark: '#000000', // The color used for the dark status bar.
     navigationColor: '#000000', // The color used for the navigation bar.

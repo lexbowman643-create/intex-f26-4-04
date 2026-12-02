@@ -109,7 +109,9 @@ test('public pages, assets, reserved routes and standalone preview', async t => 
   const cachedPaths = sw.match(/const FILES = \[([^\]]+)\]/)[1].match(/'([^']+)'/g).map(value => value.slice(1, -1));
   for (const route of cachedPaths) assert.equal((await fetch(base + route)).status, 200, `Offline cache asset ${route}`);
   const manifest = await (await fetch(base + '/app/manifest.webmanifest')).json();
-  assert.equal(manifest.scope, '/app/');
+  assert.equal(manifest.scope, '/');
+  assert.equal(manifest.id, '/app/');
+  assert.equal(manifest.name, 'SRCA Staff');
   assert.equal(manifest.start_url, '/app/');
   const blog = await (await fetch(base + '/blog')).text();
   const articles = [...new Set([...blog.matchAll(/href="(\/post\/[^\"]+)"/g)].map(match => match[1]))];

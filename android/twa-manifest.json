@@ -1,8 +1,8 @@
 {
   "packageId": "org.srca.field",
   "host": "staff.4-04.is404.net",
-  "name": "SRCA Field",
-  "launcherName": "SRCA Field",
+  "name": "SRCA Staff",
+  "launcherName": "SRCA Staff",
   "display": "standalone",
   "themeColor": "#153D32",
   "themeColorDark": "#000000",

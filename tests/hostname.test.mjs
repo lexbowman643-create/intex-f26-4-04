@@ -133,7 +133,7 @@ test('host boundaries reject wrong-host routes, spoofed hosts and API writes', a
   assert.equal((await call(port, 'attacker.test', '/login', { headers: { 'X-Forwarded-Host': staffHost } })).status, 421);
   assert.equal((await call(port, publicHost, '/login', { headers: { 'X-Forwarded-Host': staffHost } })).status, 404);
   assert.equal((await call(port, 'internal-health-host', '/health')).text, 'ok');
-  assert.equal((await call(port, staffHost, '/')).headers.location, '/admin');
+  assert.equal((await call(port, staffHost, '/')).headers.location, '/login');
   for (const path of ['/about', '/donate', '/blog', '/post/example', '/site.css']) {
     assert.equal((await call(port, staffHost, path)).status, 404, `Public page not served on staff: ${path}`);
   }

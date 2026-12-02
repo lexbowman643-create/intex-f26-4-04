@@ -1,9 +1,10 @@
 {
-  "name": "SRCA Field",
-  "short_name": "SRCA Field",
+  "name": "SRCA Staff",
+  "short_name": "SRCA Staff",
   "description": "Record SRCA project and business results, with or without signal.",
+  "id": "/app/",
   "start_url": "/app/",
-  "scope": "/app/",
+  "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#faf8ef",

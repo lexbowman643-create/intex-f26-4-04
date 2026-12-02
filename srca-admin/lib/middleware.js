@@ -5,6 +5,7 @@ const users = require('./users');
 const audit = require('./audit');
 const { can, ROLES } = require('./permissions');
 const { mfaTesting } = require('./auth-config');
+const { SCREENS, staffHome } = require('./screens');
 
 /**
  * Load the signed-in user on every request.
@@ -17,14 +18,18 @@ const { mfaTesting } = require('./auth-config');
 async function loadUser(req, res, next) {
   try {
     req.user = null;
+    const rejectSession = (revoked = false) => req.session.destroy(() => {
+      if (req.path?.startsWith('/api/')) return res.status(revoked ? 403 : 401).json({ error: revoked ? 'role' : 'signed-out' });
+      res.redirect('/login');
+    });
     // Turning testing off also invalidates sessions created without MFA.
     if (req.session.mfaBypassed && !mfaTesting) {
-      return req.session.destroy(() => res.redirect('/login'));
+      return rejectSession();
     }
     if (req.session.userId) {
       const user = await users.findById(req.session.userId);
       if (user && user.isActive) req.user = user;
-      else return req.session.destroy(() => res.redirect('/login'));
+      else return rejectSession(true);
     }
     res.locals.user = req.user;
     res.locals.can = permission => can(req.user, permission);
@@ -83,9 +88,32 @@ function csrf(req, res, next) {
   });
 }
 
-/** Only allow redirects to paths on this site, never to another domain. */
+/** Accept only same-origin, absolute paths without ambiguous URL characters. */
 function safeNext(value, fallback = '/admin') {
-  return typeof value === 'string' && /^\/(?!\/)/.test(value) && !value.includes('\\') ? value : fallback;
+  if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//')) return fallback;
+  if ([...value].some(char => char.charCodeAt(0) <= 32 || char.charCodeAt(0) === 127 || char === String.fromCharCode(92))) return fallback;
+  const url = new URL(value, 'https://staff.invalid');
+  return url.origin === 'https://staff.invalid' && !url.pathname.startsWith('//') ? url.pathname + url.search + url.hash : fallback;
 }
 
-module.exports = { loadUser, requireLogin, requirePermission, csrf, safeNext };
+/** Respect workspace links and deep links that this account can open. */
+function staffDestination(user, value) {
+  const home = staffHome(user);
+  const target = new URL(safeNext(value, home), 'https://staff.invalid');
+  const path = target.pathname.toLowerCase();
+  if (path === '/app' || path === '/app/') {
+    if (!can(user, 'entries.create')) return home;
+    if (home === '/app/' || target.searchParams.get('workspace') === 'field' || target.hash.startsWith('#/')) {
+      return '/app/' + (home === '/admin' ? '?workspace=field' : '') + target.hash;
+    }
+    return home;
+  }
+  if (path === '/account' || (path === '/field-migration' && can(user, 'entries.create'))) {
+    return target.pathname + target.search + target.hash;
+  }
+  const screen = SCREENS.find(screen => screen.path !== '/admin' && (path === screen.path || path.startsWith(screen.path + '/')));
+  if (screen && can(user, screen.permission)) return target.pathname + target.search + target.hash;
+  return home;
+}
+
+module.exports = { loadUser, requireLogin, requirePermission, csrf, safeNext, staffDestination };

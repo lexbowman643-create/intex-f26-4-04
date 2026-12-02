@@ -10,6 +10,7 @@ const timeclock = require('../lib/timeclock');
 const audit = require('../lib/audit');
 const { can } = require('../lib/permissions');
 const { ROLES } = require('../lib/permissions');
+const { staffHome } = require('../lib/screens');
 
 const router = express.Router();
 const MAX_BATCH = 25;
@@ -26,8 +27,11 @@ router.use((req, res, next) => {
 /** Who is signed in, plus the CSRF token the app must send with every change. */
 router.get('/session', (req, res) => {
   const u = req.user;
+  const cookie = require('../lib/session-cookie');
+  const locked = (req.headers.cookie || '').split(';').some(value => value.trim() === cookie.offlineLock + '=1');
+  if (locked) res.clearCookie(cookie.offlineLock, { ...cookie.options, httpOnly: false });
   res.json({
-    user: { id: u.id, name: u.name, role: u.role, roleLabel: ROLES[u.role].label, pillarId: u.pillarId, pillarName: u.pillarName, canClock: can(u, 'time.clock') },
+    user: { id: u.id, name: u.name, role: u.role, roleLabel: ROLES[u.role].label, pillarId: u.pillarId, pillarName: u.pillarName, canClock: can(u, 'time.clock'), workspace: staffHome(u) },
     csrfToken: req.session.csrfToken,
   });
 });

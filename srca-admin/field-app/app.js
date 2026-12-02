@@ -1,4 +1,4 @@
-// SRCA Field: screens and form handling. Storage and syncing live in sync.js.
+// SRCA Staff: screens and form handling. Storage and syncing live in sync.js.
 //
 // Plain JavaScript with no framework keeps the whole app small, well under
 // the client's 1 MB first-load limit on slow, expensive connections.
@@ -10,8 +10,12 @@
   const view = document.getElementById('view');
   const toastBox = document.getElementById('toast');
 
+  const explicitField = new URLSearchParams(location.search).get('workspace') === 'field' || location.hash.startsWith('#/');
+  const loginUrl = () => '/login?next=' + encodeURIComponent('/app/' + (explicitField ? '?workspace=field' : '') + location.hash);
+
   let user = null;
   let reference = null;
+  let serverReached = null;
   let draft = null; // the entry being written on the form screen
 
   // ── Small helpers ─────────────────────────────────────────────────────────
@@ -92,8 +96,8 @@
 
   function showNet() {
     document.querySelectorAll('[data-net]').forEach(el => {
-      el.textContent = navigator.onLine ? 'Online' : 'Offline';
-      el.className = navigator.onLine ? 'net net--on' : 'net net--off';
+      el.textContent = serverReached === true ? 'Connected' : serverReached === false ? 'Sync unavailable' : 'Checking connection';
+      el.className = serverReached === true ? 'net net--on' : 'net net--off';
     });
   }
 
@@ -149,7 +153,7 @@
     if (seq !== renderSeq) return;
     paint(`<div class="home">
       <header class="home-top">
-        <a class="brand" href="#/"><img src="/app/emblem.png" alt="" width="112" height="85">SRCA Field</a>
+        <a class="brand" href="#/"><img src="/app/emblem.png" alt="" width="112" height="85">SRCA Staff</a>
         <span class="net" data-net></span>
       </header>
       <section class="hello">
@@ -181,11 +185,12 @@
           ${sum.invalid ? `<p class="warn-text">${sum.invalid} ${sum.invalid === 1 ? 'record needs' : 'records need'} fixing. <a href="#/entries">See records</a></p>` : ''}
           ${problem && waiting ? `<p class="warn-text small">${esc(problem)}</p>` : ''}
           <p class="muted small">Last synced ${esc(ago(lastSync))}. Uploads happen by themselves when there is internet.</p>
-          ${signedOut ? `<p class="warn-text">Your sign-in has expired. Your records are safe on this phone.</p><a class="button" href="/login?next=/app/">Sign in to upload</a>` : `<button class="button button--quiet button--small" type="button" data-sync>Sync now</button>`}
+          ${signedOut ? `<p class="warn-text">Your sign-in has expired. Your records are safe on this phone.</p><a class="button" href="${esc(loginUrl())}">Sign in to upload</a>` : `<button class="button button--quiet button--small" type="button" data-sync>Sync now</button>`}
         </div>
       </section>
       <p class="footer-note">Signed in as ${esc(user.name)} · ${esc(user.roleLabel)}<br>
-        <button class="link" type="button" data-signout>Sign out</button> · <a href="/field-migration">Move or back up field data</a></p>
+        <button class="link" type="button" data-signout>Sign out</button> · <a href="/field-migration">Move or back up field data</a> · <a href="/account">My account</a><br>
+        ${user.workspace === '/admin' ? '<a href="/admin">Management dashboard</a>' : '<a href="/admin">Reports and stories</a>'}</p>
     </div>`);
   }
 
@@ -262,9 +267,7 @@
     if (entry.state === 'invalid' || entry.state === 'conflict') {
       card = `<div class="saved-card">${icon('alert')}<div><strong>It needs a look before it can upload</strong><span><a href="#/entry/${esc(clientId)}">Open the record</a> to see why.</span></div></div>`;
     } else if (entry.state === 'queued' || photosLeft) {
-      card = navigator.onLine
-        ? `<div class="saved-card">${icon('cloudUp')}<div><strong>Uploading now…</strong><span>${photosLeft ? `${photosLeft} ${photosLeft === 1 ? 'photo' : 'photos'} still uploading. ` : ''}You can leave this screen.</span></div></div>`
-        : `<div class="saved-card">${icon('cloudUp')}<div><strong>It will upload when internet comes back.</strong><span>Nothing else to do.</span></div></div>`;
+      card = `<div class="saved-card">${icon('cloudUp')}<div><strong>Waiting to upload</strong><span>This record is safe on your phone. Keep the app open to retry, or tap Sync now on Home.</span></div></div>`;
     } else {
       card = `<div class="saved-card saved-card--sent">${icon('cloudOk')}<div><strong>Uploaded to SRCA</strong><span>A manager will review it.</span></div></div>`;
     }
@@ -733,50 +736,74 @@
 
   async function signOut() {
     const sum = await S.summary(user.id);
-    if (sum.queued || sum.photosWaiting) {
+    if (sum.queued || sum.photosWaiting || sum.shiftsWaiting) {
       toast('Some entries haven’t been sent yet. Sync before signing out so nothing is lost.');
       return;
     }
     try {
-      const token = await S.freshToken();
-      await fetch('/logout', { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF-Token': token } });
+      const session = await S.refreshSession();
+      await S.signOut(session.csrfToken);
     } catch {
       toast('You need signal to sign out.');
       return;
     }
-    await S.forgetUser(user.id);
-    location.href = '/login?next=/app/';
+    location.replace('/login');
   }
 
   // ── Syncing triggers ──────────────────────────────────────────────────────
 
-  async function requestSync() {
-    // Background Sync lets Android send entries when signal returns, even if
-    // the app has been closed. Where it isn't supported, the timer below does it.
-    try {
-      const reg = await navigator.serviceWorker.ready;
-      if (reg.sync) await reg.sync.register('srca-sync');
-    } catch {
-      /* not supported */
+  function requestSync() {
+    S.run();
+    // Android Background Sync is supplemental to the foreground attempt.
+    navigator.serviceWorker?.ready.then(worker =>
+      worker?.sync?.register('srca-sync')).catch(() => {});
+  }
+
+  let registration;
+  let lastWorkerCheck = 0;
+  let starting;
+  function resume() {
+    if (document.visibilityState === 'hidden' || starting) return;
+    const now = Date.now();
+    if (now - lastWorkerCheck >= 60000) {
+      lastWorkerCheck = now;
+      registration?.then(worker => worker?.update()).catch(() => {});
     }
-    if (navigator.onLine) S.run();
+    if (user) S.run();
+    else launch();
+  }
+
+  function syncFinished(status) {
+    serverReached = !status.transport;
+    showNet();
+    refreshIfIdle();
   }
 
   async function refreshIfIdle() {
-    if (!user || onFormScreen()) return; // never redraw a form someone is typing in
-    reference = (await S.getMeta('reference')) || reference;
+    if (!user) return;
+    const current = await S.getMeta('user');
+    if (!current || current.id !== user.id || current.role !== user.role || current.pillarId !== user.pillarId) {
+      return location.reload();
+    }
+    if (onFormScreen()) return; // never redraw a form someone is typing in
+    user = current;
+    reference = await S.getMeta('reference');
     route();
   }
 
-  window.addEventListener('srca-sync-end', refreshIfIdle);
+  window.addEventListener('srca-sync-end', event => syncFinished(event.detail));
   window.addEventListener('srca-progress', () => /^#\/entry\//.test(location.hash) && refreshIfIdle());
-  if ('BroadcastChannel' in window) new BroadcastChannel('srca-field').onmessage = e => e.data.type === 'sync-end' && refreshIfIdle();
-  window.addEventListener('online', () => (showNet(), S.run()));
-  window.addEventListener('offline', showNet);
+  if ('BroadcastChannel' in window) new BroadcastChannel('srca-field').onmessage = event => {
+    if (event.data.type === 'sync-end') syncFinished(event.data);
+    if (event.data.type === 'signed-out') location.replace('/login');
+  };
+  window.addEventListener('online', resume);
+  window.addEventListener('pageshow', event => { if (event.persisted) resume(); });
+  window.addEventListener('focus', resume);
   window.addEventListener('hashchange', route);
-  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && navigator.onLine && S.run());
+  document.addEventListener('visibilitychange', resume);
   setInterval(async () => {
-    if (!navigator.onLine || !user) return;
+    if (document.visibilityState === 'hidden' || !user || starting) return;
     const sum = await S.summary(user.id);
     if (sum.queued || sum.photosWaiting || sum.shiftsWaiting) S.run();
   }, 30000);
@@ -785,24 +812,42 @@
 
   async function start() {
     showNet();
-    if ('serviceWorker' in navigator) navigator.serviceWorker.register('/app/sw.js', { scope: '/app/' }).catch(() => {});
+    if ('serviceWorker' in navigator) registration ||= navigator.serviceWorker.register('/app/sw.js', { scope: '/app/', updateViaCache: 'none' }).catch(() => {});
+    if (S.isOfflineLocked()) await S.clearOfflineIdentity();
     user = await S.getMeta('user');
-    reference = await S.getMeta('reference');
-    if (!user) {
-      // First visit on this phone: we need to know who is signed in.
-      const result = await S.run();
-      user = await S.getMeta('user');
-      if (!user) {
-        if (result.signedOut) return location.replace('/login?next=/app/');
-        paint(`<div class="home"><header class="home-top"><span class="brand"><img src="/app/emblem.png" alt="" width="112" height="85">SRCA Field</span><span class="net" data-net></span></header>
-          <p class="alert">Connect to the internet once to sign in. After that, the app works without internet.</p></div>`);
+    let session;
+    try {
+      session = await S.refreshSession(user ? 4000 : undefined);
+      serverReached = true;
+      if (session.user.workspace === '/admin' && !explicitField) return location.replace('/admin');
+      user = session.user;
+    } catch (error) {
+      serverReached = !error.transport;
+      if (error.code === 'role') {
+        await S.clearOfflineIdentity();
+        return location.replace('/login');
+      }
+      if (error.signedOut) {
+        if (!user || (user.workspace === '/admin' && !explicitField)) return location.replace(loginUrl());
+        await S.setMeta('signedOut', true);
+      } else if (!error.transport && !user) {
+        paint('<p class="alert">We couldn’t open SRCA Staff. Reload the page to try again.</p>');
         return;
       }
-      reference = await S.getMeta('reference');
     }
+    if (!user) {
+      paint(`<div class="home"><header class="home-top"><span class="brand"><img src="/app/emblem.png" alt="" width="112" height="85">SRCA Staff</span><span class="net" data-net></span></header>
+        <p class="alert">Connect to the internet once to sign in. After that, field recording works without internet.</p></div>`);
+      return;
+    }
+    reference = await S.getMeta('reference');
     route();
-    if (navigator.onLine) S.run();
+    if (session) S.run();
   }
 
-  start();
+  function launch() {
+    starting ||= start().finally(() => { starting = null; });
+  }
+
+  launch();
 })();

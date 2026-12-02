@@ -102,30 +102,45 @@
   // limit, one request stuck on weak signal would block every later sync.
   const TIMEOUT_MS = 30000;
 
-  async function api(path, options = {}) {
+  async function api(path, options = {}, timeoutMs = TIMEOUT_MS) {
     const headers = { Accept: 'application/json', ...(options.headers || {}) };
     if (options.method && options.method !== 'GET') headers['X-CSRF-Token'] = csrfToken;
-    const abort = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const timer = abort && setTimeout(() => abort.abort(), TIMEOUT_MS);
-    let response;
-    try {
-      response = await fetch(path, { credentials: 'same-origin', ...options, headers, signal: abort && abort.signal });
-    } catch {
-      // No signal, or the server took too long.
-      throw Object.assign(new Error('offline'), { offline: true });
-    } finally {
-      if (timer) clearTimeout(timer);
-    }
+    const abort = new AbortController();
+    let timer;
+    const deadline = new Promise((_, reject) => {
+      timer = setTimeout(() => {
+        reject(Object.assign(new Error('timeout'), { transport: 'timeout' }));
+        abort.abort();
+      }, timeoutMs);
+    });
+    const request = (async () => {
+      let response, content;
+      try {
+        response = await fetch(path, { credentials: 'same-origin', cache: 'no-store', redirect: 'error', ...options, headers, signal: abort.signal });
+        if (response.status === 401) return { response };
+        content = await response.text();
+      } catch {
+        throw Object.assign(new Error('unreachable'), { transport: 'unreachable' });
+      }
+      let body;
+      try { body = JSON.parse(content); } catch { body = null; }
+      return { response, body };
+    })();
+    const { response, body } = await Promise.race([request, deadline]).finally(() => clearTimeout(timer));
     if (response.status === 401) throw Object.assign(new Error('signed-out'), { signedOut: true });
-    const body = await response.json().catch(() => ({}));
-    if (response.status === 403 && body.error === 'csrf') csrfToken = null; // fetch a fresh one next run
-    if (!response.ok) throw Object.assign(new Error(body.error || `HTTP ${response.status}`), { status: response.status, code: body.error });
+    if (response.ok && (!body || typeof body !== 'object')) {
+      throw Object.assign(new Error('unexpected-response'), { code: 'unexpected-response', status: response.status });
+    }
+    if (response.status === 403 && body?.error === 'csrf') csrfToken = null; // fetch a fresh one next run
+    if (!response.ok) throw Object.assign(new Error(body?.error || `HTTP ${response.status}`), { status: response.status, code: body?.error });
     return body;
   }
 
   /** A sentence for the person, saying why nothing was sent. */
   function explain(err) {
-    if (err.offline) return 'No connection. Your entries are safe on this phone and will send automatically.';
+    if (err.transport === 'timeout') return 'SRCA took too long to respond. Your records are saved on this phone. Try Sync now again.';
+    if (err.transport === 'unreachable') return 'Couldn’t reach SRCA. Your records are saved on this phone. Try Sync now again.';
+    if (err.code === 'unexpected-response') return 'SRCA returned an unexpected response. Your records are saved on this phone. Try again in a moment.';
     if (err.code === 'database-update') return 'The server’s database needs updating (ask an admin). Your entries are safe on this phone.';
     if (err.code === 'csrf') return 'The connection expired. Tap Sync now again.';
     if (err.code === 'role') return 'Your account isn’t allowed to send field entries. Ask an admin.';
@@ -148,13 +163,10 @@
   }
 
   async function runOnce() {
-    const status = { sent: 0, conflicts: 0, photos: 0, offline: false, signedOut: false, problem: null };
+    const status = { sent: 0, conflicts: 0, photos: 0, transport: null, signedOut: false, problem: null };
     announce('sync-start');
     try {
-      const session = await api('/api/app/session');
-      csrfToken = session.csrfToken;
-      await setMeta('user', session.user);
-      await setMeta('signedOut', false);
+      const session = await refreshSession();
       await setMeta('reference', await api('/api/app/reference'));
 
       // Shifts first: a report's hours are worked out from them on the server.
@@ -171,10 +183,11 @@
         status.signedOut = true;
         await setMeta('signedOut', true);
       } else {
+        if (err.code === 'role') await clearOfflineIdentity();
         // Nothing not yet confirmed is lost: it stays queued and goes next time.
-        status.offline = !!err.offline;
+        status.transport = err.transport || null;
         status.problem = explain(err);
-        if (!err.offline) console.error('SRCA sync failed:', err);
+        if (!err.transport) console.error('SRCA sync failed:', err);
       }
     }
     await setMeta('lastProblem', status.problem);
@@ -395,27 +408,48 @@
     announce('changed');
   }
 
-  /** On sign-out: remove this person's (already sent) entries from a shared phone. */
-  async function forgetUser(userId) {
-    await tx(['entries', 'photos', 'meta', 'shifts'], 'readwrite', async t => {
-      const shifts = await req(t.objectStore('shifts').getAll());
-      for (const s of shifts.filter(x => x.ownerId === userId && x.state === 'sent')) t.objectStore('shifts').delete(s.clientId);
-      const entries = await req(t.objectStore('entries').getAll());
-      for (const e of entries.filter(x => x.ownerId === userId && x.state !== 'queued')) {
-        t.objectStore('entries').delete(e.clientId);
-        const photos = await req(t.objectStore('photos').index('byEntry').getAll(e.clientId));
-        for (const p of photos) t.objectStore('photos').delete(p.photoId);
+  async function refreshSession(timeoutMs) {
+    const session = await api('/api/app/session', {}, timeoutMs);
+    if (session.user?.id == null || typeof session.csrfToken !== 'string') {
+      throw Object.assign(new Error('unexpected-response'), { code: 'unexpected-response' });
+    }
+    csrfToken = session.csrfToken;
+    await tx(['meta'], 'readwrite', async transaction => {
+      const store = transaction.objectStore('meta');
+      const prior = (await req(store.get('user')))?.value;
+      if (prior?.id !== session.user.id || prior.role !== session.user.role || prior.pillarId !== session.user.pillarId) {
+        for (const key of ['reference', 'lastSync', 'lastProblem']) store.delete(key);
       }
-      t.objectStore('meta').delete('user');
+      store.put({ key: 'user', value: session.user });
+      store.put({ key: 'signedOut', value: false });
+    });
+    return session;
+  }
+
+  // Lock the local workspace on explicit sign-out without deleting queued work.
+  async function clearOfflineIdentity() {
+    await tx(['meta'], 'readwrite', transaction => {
+      const store = transaction.objectStore('meta');
+      for (const key of ['user', 'reference', 'lastSync', 'lastProblem']) store.delete(key);
+      store.put({ key: 'signedOut', value: true });
     });
   }
 
-  /** A fresh CSRF token for one-off requests from the page. */
-  async function freshToken() {
-    const session = await api('/api/app/session');
-    csrfToken = session.csrfToken;
-    return csrfToken;
+  function isOfflineLocked() {
+    return typeof document !== 'undefined' && document.cookie.split(';').some(cookie => cookie.trim() === 'srca-offline-locked=1');
   }
 
-  scope.SrcaSync = { run, saveEntry, saveShift, get, getAll, photosOf, getMeta, setMeta, summary, uuid, keepServerVersion, keepMyVersion, put, forgetUser, freshToken };
+  async function lockDevice() {
+    try { await clearOfflineIdentity(); } finally { announce('signed-out'); }
+  }
+
+  async function signOut(token) {
+    const response = await fetch('/logout', {
+      method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', 'X-CSRF-Token': token },
+    });
+    if (response.status !== 204) throw new Error('Sign out failed');
+    await lockDevice().catch(() => {});
+  }
+
+  scope.SrcaSync = { run, saveEntry, saveShift, get, getAll, photosOf, getMeta, setMeta, summary, uuid, keepServerVersion, keepMyVersion, put, refreshSession, clearOfflineIdentity, isOfflineLocked, lockDevice, signOut };
 })(self);

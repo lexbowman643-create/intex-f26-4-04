@@ -16,8 +16,9 @@ const users = require('../lib/users');
 const audit = require('../lib/audit');
 const totp = require('../lib/totp');
 const { verifyPassword, dummyVerify, hashPassword, passwordProblem, MIN_LENGTH } = require('../lib/passwords');
-const { requireLogin, safeNext } = require('../lib/middleware');
+const { requireLogin, safeNext, staffDestination } = require('../lib/middleware');
 
+const { staffHome } = require('../lib/screens');
 const router = express.Router();
 
 // Slow down password and code guessing. 10 tries per 15 minutes per IP.
@@ -80,15 +81,14 @@ function regenerate(req) {
 const APP_SESSION_DAYS = 30;
 
 async function completeSignIn(req, res, user, mfaBypassed = false) {
-  // Field staff land in the field app unless they were heading somewhere else.
-  const next = req.session.next && req.session.next !== '/admin' ? req.session.next : user.role === 'field' ? '/app/' : '/admin';
+  const next = staffDestination(user, req.session.next);
   await regenerate(req);
   req.session.userId = user.id;
   req.session.mfaBypassed = mfaBypassed;
-  if (next.startsWith('/app')) req.session.cookie.maxAge = APP_SESSION_DAYS * 24 * 60 * 60 * 1000;
+  if (staffHome(user) === '/app/') req.session.cookie.maxAge = APP_SESSION_DAYS * 24 * 60 * 60 * 1000;
   await users.update(user.id, { lastLoginAt: new Date() });
   await audit.record(req, 'auth.login', { type: 'staff_user', id: user.id });
-  res.redirect(safeNext(next));
+  res.redirect(next);
 }
 
 // Called only AFTER password verification or required password replacement.
@@ -110,8 +110,13 @@ async function requirePending(req, res, next) {
 
 // ── Step 1: email and password ──────────────────────────────────────────────
 
+router.get(['/admin/login', '/app/login', '/field/login'], (req, res) => {
+  const next = safeNext(req.query.next, '');
+  res.redirect(next ? '/login?next=' + encodeURIComponent(next) : '/login');
+});
+
 router.get('/login', (req, res) => {
-  if (req.user) return res.redirect('/admin');
+  if (req.user) return res.redirect(staffDestination(req.user, req.query.next));
   res.render('auth/login', { title: 'Sign in', error: null, email: '', next: safeNext(req.query.next, ''), devAccounts: DEV_LOGIN ? DEV_ACCOUNTS : null });
 });
 
@@ -250,11 +255,14 @@ router.post('/login/mfa', attemptLimiter, requirePending, async (req, res, next)
 
 // ── Sign out ────────────────────────────────────────────────────────────────
 
-router.post('/logout', async (req, res) => {
+router.post('/logout', async (req, res, next) => {
   if (req.user) await audit.record(req, 'auth.logout', { type: 'staff_user', id: req.user.id });
-  req.session.destroy(() => {
+  req.session.destroy(err => {
+    if (err) return next(err);
     const cookie = require('../lib/session-cookie');
     res.clearCookie(cookie.name, cookie.options);
+    res.cookie(cookie.offlineLock, '1', { ...cookie.options, httpOnly: false, maxAge: 365 * 24 * 60 * 60 * 1000 });
+    if (req.get('accept') === 'application/json') return res.sendStatus(204);
     res.redirect('/login');
   });
 });

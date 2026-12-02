@@ -29,3 +29,20 @@ if ('BroadcastChannel' in window) {
     };
   }
 }
+
+
+// The redirect after a successful native logout carries a device-lock marker.
+const staffLogout = document.querySelector('[data-staff-logout]');
+if (!staffLogout && window.SrcaSync?.isOfflineLocked()) {
+  window.SrcaSync.lockDevice().catch(() => {});
+}
+if ('BroadcastChannel' in window && staffLogout) {
+  const fieldChannel = new BroadcastChannel('srca-field');
+  fieldChannel.addEventListener('message', event => {
+    if (event.data.type === 'signed-out') location.replace('/login');
+  });
+}
+
+if (staffLogout && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/app/sw.js', { scope: '/app/' }).catch(() => {});
+}

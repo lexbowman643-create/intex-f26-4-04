@@ -6,9 +6,11 @@
   <meta name="robots" content="noindex">
   <title><%= title %> | SRCA Staff</title>
   <link rel="stylesheet" href="/admin-assets/admin.css<%= typeof adminCssVersion !== 'undefined' && adminCssVersion ? '?v=' + adminCssVersion : '' %>">
-  <script src="/admin-assets/admin.js" defer></script>
+  <link rel="manifest" href="/app/manifest.webmanifest">
+  <% if (user || (typeof path !== 'undefined' && path === '/login')) { %><script src="/app/sync.js" defer></script><% } %>
+  <script src="/admin-assets/admin.js<%= typeof adminJsVersion !== 'undefined' && adminJsVersion ? '?v=' + adminJsVersion : '' %>" defer></script>
 </head>
-<% const staffWorkspace = user && user.role !== 'field'; %>
+<% const staffWorkspace = user && can('entries.review'); %>
 <body<%- staffWorkspace ? ' class="staff-workspace"' : '' %>>
 <% if (typeof mfaTesting !== 'undefined' && mfaTesting) { %>
 <p class="demo-banner" role="note">Two-step verification is disabled for testing.</p>
@@ -16,7 +18,7 @@
 <a class="skip" href="#main">Skip to content</a>
 <% if (staffWorkspace) { %><div class="workspace"><% } %>
 <header class="top">
-  <% if (!staffWorkspace) { %><a class="brand" href="<%= user ? '/admin' : '/login' %>"><span class="brand-mark" aria-hidden="true">✳</span> SRCA Staff</a><% } %>
+  <% if (!staffWorkspace) { %><a class="brand" href="<%= user && can('entries.create') ? '/app/' : '/login' %>"><img class="brand-mark" src="/app/emblem.png" alt="" width="40" height="32"> SRCA Staff</a><% } %>
   <% if (staffWorkspace) { %><span class="workspace-page"><%= title %></span><% } %>
   <% if (user) { %>
     <div class="who">
@@ -26,15 +28,16 @@
         <span><%= user.name %> · <%= roles[user.role].label %><% if (user.pillarName) { %> · <%= user.pillarName %><% } %></span>
       <% } %>
       <a href="/account">My account</a>
-      <form method="post" action="/logout"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="link" type="submit">Sign out</button></form>
+      <form method="post" action="/logout" data-staff-logout><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="link" type="submit">Sign out</button></form>
     </div>
   <% } %>
 </header>
 <% if (!staffWorkspace) { %><div class="<%= user ? 'shell' : 'shell shell--bare' %>"><% } %>
 <% if (user) { %>
   <aside class="side">
-    <% if (staffWorkspace) { %><a class="brand side-brand" href="/admin"><span class="brand-mark" aria-hidden="true">✳</span> SRCA Staff</a><% } %>
+    <% if (staffWorkspace) { %><a class="brand side-brand" href="/admin"><img class="brand-mark" src="/app/emblem.png" alt="" width="40" height="32"> SRCA Staff</a><% } %>
     <nav aria-label="Staff">
+      <% if (staffWorkspace && can('entries.create')) { %><a class="field-workspace-link" href="/app/?workspace=field">Record field work ↗</a><% } %>
       <% const visible = screens.filter(s => can(s.permission)); %>
       <% [...new Set(visible.map(s => s.group))].forEach(group => { %>
         <p class="side-group"><%= group %></p>

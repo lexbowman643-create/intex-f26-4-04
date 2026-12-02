@@ -89,7 +89,7 @@ app.use((req, res, next) => {
   if (req.path === '/.well-known/assetlinks.json' && ['GET', 'HEAD'].includes(req.method) && req.site !== 'public') return require('./lib/assetlinks').handler(req, res);
   if (req.site === 'staff') {
     res.set('X-Robots-Tag', 'noindex');
-    if (req.path === '/' && ['GET', 'HEAD'].includes(req.method)) return res.redirect('/admin');
+    if (req.path === '/' && ['GET', 'HEAD'].includes(req.method)) return res.redirect('/login');
     if (/^\/api\/public(?:\/|$)/i.test(req.path)) return res.sendStatus(404);
     return next();
   }
@@ -98,9 +98,11 @@ app.use((req, res, next) => {
 
 // Version the stylesheet so cached CSS always matches the deployed templates.
 const adminAssets = path.join(__dirname, 'public');
-app.locals.adminCssVersion = production
-  ? crypto.createHash('sha256').update(readFileSync(path.join(adminAssets, 'admin.css'))).digest('hex').slice(0, 16)
+const assetVersion = name => production
+  ? crypto.createHash('sha256').update(readFileSync(path.join(adminAssets, name))).digest('hex').slice(0, 16)
   : '';
+app.locals.adminCssVersion = assetVersion('admin.css');
+app.locals.adminJsVersion = assetVersion('admin.js');
 app.use('/admin-assets', express.static(adminAssets, { maxAge: production ? '7d' : 0 }));
 
 // The field app (an installable web app). Its files are cached on the phone by
