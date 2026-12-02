@@ -88,16 +88,28 @@ const pages = new Map([
   </div>
 </section>
 <section class="wrap section grid three">${[['Volunteer', 'Ask about ways to contribute your time or skills.', 'Volunteering', 'gold'], ['Give', 'Support education, essential needs and pathways to local work.', 'Donation inquiry', 'sea'], ['Partner', 'Start a conversation about sponsorship or collaboration.', 'Partnership', 'leaf']].map(([title, copy, subject, tone]) => `<article class="program ${tone}"><h2>${title}</h2><p>${copy}</p>${title === 'Give' ? link('/donate', 'Explore giving', true) : link(`/contact?subject=${encodeURIComponent(subject)}`, 'Contact us', true)}</article>`).join('')}</section>`]],
-  ['/donate/thanks', ['Donation status', () => `<section class="wrap section"><p class="eyebrow">Your donation</p><h1 id="donation-heading">Awaiting payment confirmation</h1><p id="donation-status" role="status" aria-live="polite">We have not confirmed a payment. Returning to this page alone does not confirm a donation.</p><button type="button" id="check-donation">Check payment status</button><noscript>Enable JavaScript to check confirmation and access sharing, or contact SRCA for help.</noscript></section><section class="wrap section celebration-card" id="share-card" hidden>
-<p class="celebration-kicker">Pass the Impact Forward</p><h2>Invite someone to make a difference.</h2>
-<p>Share SRCA's work with someone who may want to support families in the Solomon Islands.</p>
+  ['/donate/thanks', ['Donation status', () => `<section class="wrap section thanks-hero">
+<div class="thanks-mark" aria-hidden="true"><img src="/srca-emblem.png" alt="" width="72" height="72"></div>
+<p class="eyebrow">Solomon Rise &amp; Care Association</p>
+<h1 id="donation-heading">Awaiting payment confirmation</h1>
+<p id="donation-status" role="status" aria-live="polite">We have not confirmed a donation yet. Returning to this page alone does not confirm one.</p>
+<div class="thanks-actions"><button type="button" id="check-donation" class="button">Check payment status</button></div>
+<noscript>Enable JavaScript to confirm your donation and share SRCA's work, or contact SRCA for help.</noscript>
+</section>
+<section class="wrap section celebration-card" id="share-card" hidden>
+<p class="celebration-kicker" id="thanks-kicker">Pass the Impact Forward</p>
+<h2 id="thanks-title">Thank you — your gift makes a real difference.</h2>
+<p id="thanks-message" class="thanks-message">Your generosity helps SRCA support communities across the Solomon Islands through education, essential needs, and opportunities for a brighter future.</p>
+<div class="thanks-detail" id="thanks-detail" hidden><strong id="thanks-amount"></strong><span id="thanks-name"></span></div>
+<figure class="thanks-photo"><img src="/village-water.jpg" alt="A community member carries water at a village tap in the Solomon Islands"> <figcaption>Illustrative photo: Irene Scott / AusAID (CC BY). Not an SRCA activity.</figcaption></figure>
+<p class="thanks-prompt"><strong>Share the work — and help it grow.</strong> A gift shared can become another gift for the communities we serve.</p>
 <div class="share-actions">
-<button class="share-btn" data-share="facebook" type="button">Share on Facebook</button>
-<button class="share-btn" data-share="instagram" type="button">Instagram</button>
-<button class="share-btn" data-share="x" type="button">Share on X</button>
-<button class="share-btn" data-share="copylink" type="button">Copy link</button>
+<button class="share-btn share-btn--facebook" data-share="facebook" type="button">Share on Facebook</button>
+<button class="share-btn share-btn--instagram" data-share="instagram" type="button"><span>Instagram</span></button>
+<button class="share-btn share-btn--x" data-share="x" type="button">Share on X</button>
+<button class="share-btn share-btn--link" data-share="copylink" type="button">Copy your link</button>
 </div><p id="share-meta" role="status" aria-live="polite"></p>
-<p><a class="button button--outline" href="/">Maybe later — back to home</a></p></section>`]],
+<p class="thanks-optional">Sharing is optional — your donation is complete either way. <a href="/">Back to the SRCA home page</a></p></section>`]],
   ['/donate', ['Donate', () => `${intro('Make a difference', 'Give where it matters.', 'Choose an amount and help support families across the Solomon Islands.')}<section class="wrap section donation-simple"><div class="donation-panel"><p class="eyebrow">Your gift</p><h2>Choose your donation amount</h2><form class="form" data-donation-form method="post" action="/api/public/donations/checkout"><fieldset class="donation-amounts"><legend>Donation amount (USD)</legend><div class="amount-options"><label><input type="radio" name="amount" value="25" checked><span>$25</span></label><label><input type="radio" name="amount" value="50"><span>$50</span></label><label><input type="radio" name="amount" value="100"><span>$100</span></label><label><input type="radio" name="amount" value="250"><span>$250</span></label></div></fieldset><label>Or enter another amount <div class="custom-amount"><span>$</span><input type="number" name="customAmount" min="1" step="1" inputmode="numeric" placeholder="Other amount" aria-label="Custom donation amount"></div></label><fieldset class="donation-frequency"><legend>How often</legend><div class="amount-options"><label><input type="radio" name="frequency" value="one_time" checked><span>One time</span></label><label><input type="radio" name="frequency" value="monthly"><span>Monthly</span></label></div></fieldset><label>Where your gift goes <select name="designation"><option value="where_needed">Where it’s needed most</option><option value="education">Education</option><option value="basic_needs">Clean water and shelter</option><option value="job_creation">Job creation</option></select></label><label>Phone number <input type="tel" name="phone" autocomplete="tel" placeholder="Your phone number"></label><input type="hidden" name="ref" value=""><button class="button donate-button" type="submit">Donate <span aria-hidden="true">↗</span></button><p class="form-note">You’ll finish on a secure payment page. SRCA never sees your card details.</p><p class="form-status" role="status" aria-live="polite"></p></form></div></section>`]],
   ['/blog', ['News', () => `${intro('News', 'Stories and program notes.', 'These sample articles show how the site can present future SRCA updates.')}<section class="wrap section" aria-label="Latest news"><div class="grid three">${storyCards(articles)}</div></section>`]],
   ['/contact', ['Contact', () => `${intro('Contact SRCA', 'Let’s start a conversation.', 'Interested in supporting the work, exploring a partnership or learning more? Tell us a little about what brings you here.')}<section class="wrap section contact-layout grid two"><aside class="contact-aside"><p class="eyebrow">Connect with us</p><h2>Good things begin with a conversation.</h2><p>We welcome inquiries from individuals, funders, universities, businesses and community partners.</p><div class="contact-audience"><div><h3>Support the work</h3><p>Ask about helping with education, essential needs or job creation.</p></div><div><h3>Explore a partnership</h3><p>Connect about student projects, expertise, mentoring or collaboration.</p></div></div><p class="contact-note">Direct phone, email and mailing details were not included in the materials provided, so they have not been added here.</p></aside><div class="contact-form-wrap"><p class="eyebrow">Send an inquiry</p><h2>How can we help?</h2>${form('contact')}</div></section>`]],
@@ -195,9 +207,10 @@ export async function publicWebsite(request, response, next, news, donations = {
       if (presentation && path === '/donate') body = `<section class="wrap section donation-simple"><div class="donation-panel presentation-panel"><p class="eyebrow">Presentation demo</p><h2>Simulated donation</h2><p class="form-note">This is a <strong>simulated donation for presentation purposes</strong>. No payment is processed and nothing is recorded.</p><form class="form" data-presentation-form method="post" action="/api/public/donations/presentation"><fieldset class="donation-amounts"><legend>Simulated donation amount (USD)</legend><div class="amount-options"><label><input type="radio" name="amount" value="0" checked><span>$0</span></label><label><input type="radio" name="amount" value="25"><span>$25</span></label><label><input type="radio" name="amount" value="100"><span>$100</span></label><label><input type="radio" name="amount" value="1000"><span>$1,000</span></label></div></fieldset><label>Or enter a demonstration amount <div class="custom-amount"><span>$</span><input type="number" name="customAmount" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="Custom demonstration amount"></div></label><button class="button donate-button" type="submit">Donate (demo) <span aria-hidden="true">↗</span></button><p class="form-status" role="status" aria-live="polite"></p></form></div></section>`;
       if (presentation && path === '/donate/thanks' && new URL(request.url, 'http://localhost').searchParams.get('demo') === '1') {
         body = body.replace('id="share-card" hidden', 'id="share-card" data-presentation="true"')
-          .replace('Awaiting payment confirmation', 'Presentation simulation')
-          .replace('We have not confirmed a payment. Returning to this page alone does not confirm a donation.', 'Simulation only. No payment was processed and no donation or analytics were recorded.')
-          .replace('<button type="button" id="check-donation">Check payment status</button>', '');
+          .replace('<h1 id="donation-heading">Awaiting payment confirmation</h1>', '<h1 id="donation-heading">Presentation simulation</h1>')
+          .replace('We have not confirmed a donation yet. Returning to this page alone does not confirm one.', 'Simulation only. No payment was processed and no donation or analytics were recorded.')
+          .replace('<div class="thanks-actions"><button type="button" id="check-donation" class="button">Check payment status</button></div>', '')
+          .replace('<div class="thanks-detail" id="thanks-detail" hidden><strong id="thanks-amount"></strong><span id="thanks-name"></span></div>', '');
       }
       if (path === '/donate') {
         const ref = new URL(request.url, 'http://localhost').searchParams.get('ref') || '';
@@ -222,3 +235,4 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const port = Number(process.env.PORT ?? 3000);
   server.listen(port, () => console.log(`SRCA preview: http://localhost:${server.address().port}`));
 }
+

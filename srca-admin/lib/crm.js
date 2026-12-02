@@ -14,7 +14,7 @@ const { businessDaysSince, EMAIL } = require('./web');
 
 const TYPES = ['donor', 'funder', 'university', 'business', 'volunteer', 'other'];
 const TYPE_LABELS = { donor: 'Donor', funder: 'Funder', university: 'University', business: 'Business', volunteer: 'Volunteer / mentor', other: 'Other' };
-const STATUSES = ['New', 'Contacted', 'In conversation', 'Partner/Donor', 'Closed'];
+const STATUSES = ['New', 'Contacted', 'In conversation', 'Partner/Donor', 'Closed', 'Completed'];
 const RESPONSE_DAYS = 5;
 
 // The public form's wording → our inquiry types and pillars.
@@ -217,7 +217,11 @@ async function listContacts({ type, status, pillar, owner, q, spam, archived } =
 
 async function getContact(id) {
   const contact = await query(
-    `SELECT c.*, u.full_name AS owner_name FROM contacts c LEFT JOIN staff_users u ON u.user_id = c.owner_user_id WHERE c.contact_id = $1`,
+    `SELECT c.*, u.full_name AS owner_name, cu.full_name AS completed_by_name,
+            c.completed_by_user_id, c.completed_at, c.completion_note
+     FROM contacts c LEFT JOIN staff_users u ON u.user_id = c.owner_user_id
+     LEFT JOIN staff_users cu ON cu.user_id = c.completed_by_user_id
+     WHERE c.contact_id = $1`,
     [id],
   );
   const row = contact.rows[0];
@@ -239,6 +243,7 @@ async function getContact(id) {
     id: row.contact_id, type: row.contact_type, name: row.full_name, email: row.email, phone: row.phone, organization: row.organization,
     country: row.country, status: row.status, ownerId: row.owner_user_id, ownerName: row.owner_name, newsletter: row.newsletter_opt_in,
     consentAt: row.contact_consent_at, createdAt: row.created_at, archivedAt: row.archived_at,
+    completedAt: row.completed_at, completedByName: row.completed_by_name, completionNote: row.completion_note,
     pillarIds: pillars.rows.map(p => p.pillar_id),
     people: people.rows,
     notes: notes.rows,
@@ -328,6 +333,11 @@ async function logOverride(inquiryId, fieldName, aiValue, staffValue, userId) {
 async function updateContact(id, changes, user) {
   const current = await getContact(id);
   if (!current) return null;
+  if (changes.status === 'Completed' && current.status !== 'Completed') {
+    const err = new Error('Use the completion action and add a resolution note before marking this inquiry Completed.');
+    err.code = 'COMPLETION_ACTION_REQUIRED';
+    throw err;
+  }
   const latest = current.inquiries[0];
   const type = TYPES.includes(changes.type) ? changes.type : current.type;
   const status = STATUSES.includes(changes.status) ? changes.status : current.status;
@@ -419,9 +429,78 @@ async function aiAccuracy() {
   return result.rows[0];
 }
 
+/**
+ * Mark a contact/inquiry Completed. Requires a note explaining how the inquiry
+ * was resolved; records the completion time and the acting staff member. The
+ * contact's original information and inquiry history are preserved (status and
+ * past statuses remain, notes/list untouched). Returns { completed, note } or
+ * null if the contact is missing. Throws if no completion note is supplied.
+ */
+async function completeContact(id, note, user) {
+  if (!note || !String(note).trim()) {
+    const err = new Error('A completion note is required before an inquiry can be marked Completed.');
+    err.code = 'NO_COMPLETION_NOTE';
+    throw err;
+  }
+  const contact = await getContact(id);
+  if (!contact) return null;
+  if (!contact.inquiries.some(inquiry => !inquiry.is_spam)) {
+    const err = new Error('This contact has no non-spam inquiry to complete.');
+    err.code = 'NO_QUALIFYING_INQUIRY';
+    throw err;
+  }
+  const cleaned = text(note, 5000);
+  await query(
+    `UPDATE contacts SET status = 'Completed', completed_at = NOW(), completed_by_user_id = $2, completion_note = $3, updated_at = NOW()
+     WHERE contact_id = $1`,
+    [id, user.id, cleaned],
+  );
+  return { id, completedAt: new Date().toISOString(), note: cleaned };
+}
+
+/** Completion metrics count eligible contacts once, regardless of repeat inquiries.
+ *  The duration is elapsed calendar days from the first non-spam inquiry to completion. */
+async function completionMetrics() {
+  const result = await query(`
+    SELECT
+      COUNT(*)::int AS total,
+      COUNT(*) FILTER (WHERE c.status = 'New')::int AS fresh,
+      COUNT(*) FILTER (WHERE c.status IN ('Contacted', 'In conversation', 'Partner/Donor'))::int AS in_progress,
+      COUNT(*) FILTER (WHERE c.status = 'Completed')::int AS completed,
+      COUNT(*) FILTER (WHERE c.status = 'Completed' AND c.completion_note IS NOT NULL)::int AS completed_with_note,
+      COALESCE(AVG(EXTRACT(EPOCH FROM (c.completed_at - (
+        SELECT MIN(i.received_at) FROM inquiries i
+        WHERE i.contact_id = c.contact_id AND i.is_spam = FALSE
+      ))) / 86400.0) FILTER (WHERE c.completed_at IS NOT NULL), 0)::float AS avg_days,
+      COUNT(*) FILTER (WHERE c.completed_at >= date_trunc('week', NOW()))::int AS completed_this_week,
+      COUNT(*) FILTER (WHERE c.completed_at >= date_trunc('month', NOW()))::int AS completed_this_month
+    FROM contacts c
+    WHERE c.archived_at IS NULL
+      AND EXISTS (
+        SELECT 1 FROM inquiries i
+        WHERE i.contact_id = c.contact_id AND i.is_spam = FALSE
+      )
+  `);
+  const row = result.rows[0];
+  const total = row.total || 0;
+  const completed = row.completed || 0;
+  return {
+    total,
+    fresh: row.fresh || 0,
+    inProgress: row.in_progress || 0,
+    completed,
+    completedWithNote: row.completed_with_note || 0,
+    completionRate: total ? (completed / total) : 0,
+    avgDaysToComplete: Number(row.avg_days || 0),
+    completedThisWeek: row.completed_this_week || 0,
+    completedThisMonth: row.completed_this_month || 0,
+  };
+}
+
 module.exports = {
   TYPES, TYPE_LABELS, STATUSES, RESPONSE_DAYS,
   cleanSubmission, createInquiry, afterSubmission, owners, listContacts, getContact, updateContact, setSpam,
   addNote, addPerson, removePerson, sendReply, markResponded, setArchived, hardDelete, aiAccuracy,
   saveDraft, discardDraft, reviewTriage, waitingForReview,
+  completeContact, completionMetrics,
 };

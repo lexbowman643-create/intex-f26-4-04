@@ -45,7 +45,7 @@ async function status({ sessionId, demoToken }) {
       FOR UPDATE`, [isSession ? sessionId : demoToken, stripe.testMode])).rows;
     if (rows.length !== 1) return null;
     const d = rows[0];
-    if (d.status !== 'paid' || !d.paid_at) return { status: d.status === 'paid' ? 'pending' : d.status, celebration: false, isTest: d.is_test };
+    if (d.status !== 'paid' || !d.paid_at) return { status: d.status === 'paid' ? 'pending' : d.status, celebration: false, isTest: d.is_test, isDemo: d.provider === 'demo' };
     // Row lock + unique index provide cross-process safety. A repeated request
     // returns the existing token, even when several tabs arrive simultaneously.
     const ref = (await client.query(`INSERT INTO donation_referrals (token, created_by_donation_id, is_test)
@@ -55,24 +55,41 @@ async function status({ sessionId, demoToken }) {
     const claim = await client.query(`UPDATE donations SET success_viewed_at = NOW()
       WHERE donation_id = $1 AND success_viewed_at IS NULL RETURNING donation_id`, [d.donation_id]);
     return { status: 'paid', celebration: claim.rows.length === 1, isTest: d.is_test,
-      isDemo: d.provider === 'demo', token: ref.token };
+      isDemo: d.provider === 'demo', token: ref.token,
+      amountCents: d.amount_cents, frequency: d.frequency, designation: d.designation,
+      donorName: d.donor_name || null };
   });
 }
-async function analytics(test) {
+async function analytics(test, { from, to } = {}) {
   // Each side is filtered independently: even legacy cross-mode attribution
   // cannot move sandbox activity or donations into real reporting.
+  // Referral attribution (d.referral_id) drives the donation metrics below.
+  // A date range is optional; when omitted, wide bounds return all records
+  // while keeping the SQL parameter count stable (always 3).
+  const since = from instanceof Date ? from : new Date(0);
+  const before = to instanceof Date ? to : new Date('2999-01-01T00:00:00Z');
+  const inRange = (col) => `${col} >= $2 AND ${col} < $3`;
+  const p = [Boolean(test), since, before];
+  const visits = `(SELECT count(*)::int FROM referral_visits v JOIN donation_referrals r USING (referral_id)
+      JOIN donations source ON source.donation_id = r.created_by_donation_id
+      WHERE v.is_test = $1 AND r.is_test = $1 AND source.is_test = $1 AND ${inRange('v.visited_at')}) AS visits,`;
+  const shareCount = (platform) => `(SELECT count(*)::int FROM share_actions s JOIN donation_referrals r USING (referral_id)
+      JOIN donations source ON source.donation_id = r.created_by_donation_id
+      WHERE s.is_test = $1 AND r.is_test = $1 AND source.is_test = $1${platform ? ` AND s.platform = '${platform}'` : ''} AND ${inRange('s.created_at')})`;
   const result = await db.query(`SELECT
-    (SELECT count(*)::int FROM referral_visits v JOIN donation_referrals r USING (referral_id)
-      JOIN donations source ON source.donation_id = r.created_by_donation_id
-      WHERE v.is_test = $1 AND r.is_test = $1 AND source.is_test = $1) AS visits,
-    (SELECT count(*)::int FROM share_actions s JOIN donation_referrals r USING (referral_id)
-      JOIN donations source ON source.donation_id = r.created_by_donation_id
-      WHERE s.is_test = $1 AND r.is_test = $1 AND source.is_test = $1) AS shares,
+    ${visits}
+    ${shareCount(null)} AS shares,
+    ${shareCount('facebook')} AS shares_facebook,
+    ${shareCount('instagram')} AS shares_instagram,
+    ${shareCount('x')} AS shares_x,
+    ${shareCount('copylink')} AS shares_copylink,
     count(*) FILTER (WHERE d.paid_at IS NOT NULL AND d.amount_cents > d.refunded_cents AND d.renewal_of IS NULL)::int AS gifts,
-    COALESCE(sum(d.amount_cents - d.refunded_cents) FILTER (WHERE d.paid_at IS NOT NULL), 0)::bigint AS net_cents
+    COALESCE(sum(d.amount_cents - d.refunded_cents) FILTER (WHERE d.paid_at IS NOT NULL), 0)::bigint AS net_cents,
+    COALESCE(sum(d.amount_cents) FILTER (WHERE d.paid_at IS NOT NULL), 0)::bigint AS gross_cents
     FROM donations d JOIN donation_referrals r ON r.referral_id = d.referral_id
     JOIN donations source ON source.donation_id = r.created_by_donation_id
-    WHERE d.is_test = $1 AND r.is_test = $1 AND source.is_test = $1`, [Boolean(test)]);
+    WHERE d.is_test = $1 AND r.is_test = $1 AND source.is_test = $1 AND d.paid_at IS NOT NULL AND ${inRange('d.paid_at')}`,
+    p);
   return result.rows[0];
 }
 module.exports = { REFERRAL_DAYS, validToken, presentationEnabled, cleanPresentGift, resolveReferral, recordReferralVisit, recordShare, status, analytics };

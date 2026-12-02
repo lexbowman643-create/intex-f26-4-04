@@ -72,7 +72,14 @@ test.after(() => rmSync(temp, { recursive: true, force: true }));
 function environment(extra = {}) {
   const env = { ...process.env };
   for (const key of Object.keys(env)) if (/^(PG|RDS_|SESSION_SECRET|DEV_LOGIN|MFA_TEST_MODE|NODE_ENV|NODE_TLS_REJECT_UNAUTHORIZED|PHOTO_BUCKET|PUBLIC_BASE_URL|STAFF_BASE_URL)/.test(key)) delete env[key];
-  return { ...env, NODE_ENV: 'test', PORT: '0', ...extra };
+  // Prevent the app's development .env loader from leaking a local database
+  // or MFA mode into isolated integration tests. Explicit values in `extra`
+  // still let individual cases opt into settings they need.
+  return {
+    ...env,
+    NODE_ENV: 'test', PORT: '0', PGHOST: '', PGDATABASE: '', PGUSER: '', MFA_TEST_MODE: '', PRESENTATION_MODE: '',
+    ...extra,
+  };
 }
 const production = { PUBLIC_BASE_URL: 'https://srca.4-04.is404.net', STAFF_BASE_URL: 'https://staff.4-04.is404.net', NODE_ENV: 'production', PGHOST: '127.0.0.1', PGPORT: '1', PGDATABASE: 'intex', PGUSER: 'srca_app', PGSSLROOTCERT: ca, SESSION_SECRET: randomBytes(32).toString('hex') };
 async function start(t, extra = {}, entry = 'srca-admin/server.js') {

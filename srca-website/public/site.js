@@ -139,9 +139,19 @@ if (shareCard?.dataset.presentation === 'true') {
         shareCard.hidden = true;
         return;
       }
-      document.querySelector('#donation-heading').textContent = data.isTest ? (data.isDemo ? 'Demo gift recorded — no money charged' : 'Sandbox payment confirmed — no real money') : 'Thank you for your donation';
-      status.textContent = data.isTest ? 'This is a test gift, excluded from real donation totals.' : 'SRCA has received payment confirmation.';
+      document.querySelector('#donation-heading').textContent = data.isTest ? (data.isDemo ? 'Demo gift recorded — no money charged' : 'Sandbox payment confirmed — no real money') : 'Thank You for Making a Difference';
+      status.textContent = data.isTest ? 'This is a test gift, excluded from real donation totals.' : 'SRCA has received payment confirmation. Thank you for supporting our work.';
       checkDonation.hidden = true;
+      // Show the server-verified amount and donor name (never anything the
+      // browser supplied). These are only ever revealed for a paid donation.
+      const detail = document.querySelector('#thanks-detail');
+      if (detail && data.amountCents) {
+        const amount = document.querySelector('#thanks-amount');
+        if (amount) amount.textContent = '$' + (data.amountCents / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + (data.frequency === 'monthly' ? ' each month' : '');
+        const name = document.querySelector('#thanks-name');
+        if (name) name.textContent = data.donorName ? data.donorName + ', thank you for making a difference.' : 'Thank you for making a difference.';
+        detail.hidden = false;
+      }
       setupPassItForward(data);
       if (data.celebration) playConfetti();
     } catch {
@@ -158,18 +168,23 @@ function setupPassItForward(data) {
   shareCard.hidden = false;
   const shareUrl = data.referralUrl;
   const caption = data.presentation ? 'Explore SRCA and its work in the Solomon Islands.'
-    : data.isTest ? 'I tried SRCA’s sandbox giving experience. Learn about its work in the Solomon Islands.'
-    : 'I just joined SRCA in supporting communities in the Solomon Islands. Join me!';
+    : data.isTest ? "I tried SRCA's sandbox giving experience. Learn about its work in the Solomon Islands."
+    : 'I just supported SRCA and its work helping communities across the Solomon Islands. Join me in making a difference!';
   const meta = document.querySelector('#share-meta');
   document.querySelectorAll('[data-share]').forEach(button => button.addEventListener('click', async () => {
     const kind = button.dataset.share;
     if (data.token && !data.presentation) sendDonationAction('share', { ref: data.token, platform: kind }).catch(() => {});
     if (kind === 'facebook') window.open('https://www.facebook.com/sharer/sharer.php?u=' + encodeURIComponent(shareUrl), '_blank', 'noopener,noreferrer');
     if (kind === 'x') window.open('https://twitter.com/intent/tweet?text=' + encodeURIComponent(caption + ' ' + shareUrl), '_blank', 'noopener,noreferrer');
-    if (kind === 'instagram' || kind === 'copylink') {
+    if (kind === 'instagram') {
       try {
-        await navigator.clipboard.writeText(kind === 'instagram' ? caption + ' ' + shareUrl : shareUrl);
-        meta.textContent = kind === 'instagram' ? 'Caption and link copied. Paste them into Instagram.' : 'Link copied.';
+        await navigator.clipboard.writeText(caption + ' ' + shareUrl);
+        meta.textContent = 'Caption and link copied. Open Instagram and paste them into a new post.';
+      } catch { meta.textContent = 'Copy this caption and link to share on Instagram: ' + caption + ' ' + shareUrl; }
+    } else if (kind === 'copylink') {
+      try {
+        await navigator.clipboard.writeText(shareUrl);
+        meta.textContent = 'Your link is copied — share it anywhere.';
       } catch { meta.textContent = 'Copy this link to share: ' + shareUrl; }
     }
   }));

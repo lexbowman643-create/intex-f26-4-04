@@ -200,15 +200,19 @@ CREATE TABLE IF NOT EXISTS contacts (
   phone              VARCHAR(40),
   organization       VARCHAR(160),
   country            VARCHAR(80),
-  status             VARCHAR(20) NOT NULL DEFAULT 'New' CHECK (status IN ('New', 'Contacted', 'In conversation', 'Partner/Donor', 'Closed')),
+  status             VARCHAR(20) NOT NULL DEFAULT 'New' CHECK (status IN ('New', 'Contacted', 'In conversation', 'Partner/Donor', 'Closed', 'Completed')),
   owner_user_id      INT REFERENCES staff_users (user_id),
   newsletter_opt_in  BOOLEAN NOT NULL DEFAULT FALSE,
   contact_consent_at TIMESTAMPTZ,                            -- when they agreed to be contacted
+  completed_at       TIMESTAMPTZ,                            -- when the inquiry was marked Completed
+  completed_by_user_id INT REFERENCES staff_users (user_id), -- who marked it Completed
+  completion_note    TEXT,                                   -- required note explaining the resolution
   created_at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   archived_at        TIMESTAMPTZ                             -- archive instead of delete
 );
 CREATE INDEX IF NOT EXISTS contacts_status_owner ON contacts (status, owner_user_id);
+CREATE INDEX IF NOT EXISTS contacts_completed_at ON contacts (completed_at) WHERE completed_at IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS contact_pillars (
   contact_id INT NOT NULL REFERENCES contacts (contact_id) ON DELETE CASCADE,

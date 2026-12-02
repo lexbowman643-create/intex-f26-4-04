@@ -18,12 +18,26 @@ router.get('/', async (req, res, next) => {
   try {
     const status = STATUSES.includes(req.query.status) ? req.query.status : null;
     const test = view(req) === 'test';
-    const [list, totals, sharing] = await Promise.all([donations.list({ status, test }), donations.totals(test), require('../lib/donation-sharing').analytics(test)]);
-    res.render('donations', { title: 'Donations', list, totals, sharing, status, statuses: STATUSES, test, provider: donations.provider, testMode: donations.testMode, designations: donations.DESIGNATIONS });
+    // Optional date range for referral metrics (YYYY-MM-DD, inclusive start/end).
+    const range = { from: parseDate(req.query.from), to: parseDate(req.query.to), present: Boolean(req.query.from || req.query.to) };
+    const rangeEnd = range.to ? new Date(range.to.getTime() + 86400000) : undefined;
+    const [list, totals, sharing] = await Promise.all([
+      donations.list({ status, test }),
+      donations.totals(test),
+      require('../lib/donation-sharing').analytics(test, { from: range.from, to: rangeEnd }),
+    ]);
+    res.render('donations', { title: 'Donations', list, totals, sharing, status, statuses: STATUSES, test, range,
+      provider: donations.provider, testMode: donations.testMode, designations: donations.DESIGNATIONS });
   } catch (err) {
     next(err);
   }
 });
+
+function parseDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const d = new Date(value + 'T00:00:00Z');
+  return Number.isNaN(d.getTime()) ? null : d;
+}
 
 const csvCell = v => {
   let t = v == null ? '' : v instanceof Date ? v.toISOString() : String(v);
