@@ -15,7 +15,7 @@ async function fetch(url, options = {}) {
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { randomBytes, randomUUID, X509Certificate } from 'node:crypto';
+import { createHash, randomBytes, randomUUID, X509Certificate } from 'node:crypto';
 import { rootCertificates } from 'node:tls';
 import { mkdtempSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -233,6 +233,15 @@ test('production liveness and public pages survive unavailable database', async 
   for (const route of ['/', '/site.css', '/site.js', '/app/', '/app/sw.js', '/admin-assets/admin.css']) {
     assert.equal((await fetch(base + route, { headers: { Host: /^\/(app|admin-assets)/.test(route) ? 'staff.4-04.is404.net' : 'srca.4-04.is404.net', 'X-Forwarded-Proto': 'https' } })).status, 200, route);
   }
+  const staffHeaders = { Host: 'staff.4-04.is404.net', 'X-Forwarded-Proto': 'https' };
+  const login = await fetch(base + '/login', { headers: staffHeaders });
+  assert.equal(login.status, 200);
+  const cssPath = (await login.text()).match(/href="(\/admin-assets\/admin\.css\?v=[a-f0-9]{16})"/)?.[1];
+  assert.ok(cssPath, 'Staff templates reference the versioned stylesheet');
+  const css = await fetch(base + cssPath, { headers: staffHeaders });
+  assert.equal(css.status, 200);
+  const digest = createHash('sha256').update(Buffer.from(await css.arrayBuffer())).digest('hex').slice(0, 16);
+  assert.equal(cssPath, '/admin-assets/admin.css?v=' + digest);
 });
 test('production rejects unsafe configuration', () => {
   for (const [overrides, expected] of [

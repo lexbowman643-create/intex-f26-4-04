@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="robots" content="noindex">
   <title><%= title %> | SRCA Staff</title>
-  <link rel="stylesheet" href="/admin-assets/admin.css">
+  <link rel="stylesheet" href="/admin-assets/admin.css<%= typeof adminCssVersion !== 'undefined' && adminCssVersion ? '?v=' + adminCssVersion : '' %>">
   <script src="/admin-assets/admin.js" defer></script>
 </head>
 <% const staffWorkspace = user && user.role !== 'field'; %>

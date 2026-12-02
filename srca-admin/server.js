@@ -6,6 +6,7 @@
 require('./lib/env');
 const path = require('path');
 const crypto = require('crypto');
+const { readFileSync } = require('node:fs');
 const express = require('express');
 const session = require('express-session');
 const helmet = require('helmet');
@@ -95,9 +96,12 @@ app.use((req, res, next) => {
   Promise.resolve(publicWebsite(req, res, next, news, require('./lib/donations'))).catch(next);
 });
 
-// Small, cacheable stylesheet: the whole admin site's CSS is a few KB, in
-// keeping with the client's low-bandwidth goal.
-app.use('/admin-assets', express.static(path.join(__dirname, 'public'), { maxAge: production ? '7d' : 0 }));
+// Version the stylesheet so cached CSS always matches the deployed templates.
+const adminAssets = path.join(__dirname, 'public');
+app.locals.adminCssVersion = production
+  ? crypto.createHash('sha256').update(readFileSync(path.join(adminAssets, 'admin.css'))).digest('hex').slice(0, 16)
+  : '';
+app.use('/admin-assets', express.static(adminAssets, { maxAge: production ? '7d' : 0 }));
 
 // The field app (an installable web app). Its files are cached on the phone by
 // its service worker, so the browser's own HTTP cache is told to always check
