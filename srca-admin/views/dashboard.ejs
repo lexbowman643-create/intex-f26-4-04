@@ -1,54 +1,138 @@
 <%- include('partials/head') %>
-<% const show = n => n === null || n === undefined ? '—' : Number(n).toLocaleString('en-US'); %>
-<h1>Dashboard</h1>
-<% if (typeof donationSummary !== 'undefined' && donationSummary) { %>
-<section aria-label="Donation totals">
-  <h2>Donations</h2>
-  <dl class="tiles">
-    <div><dt>Real gifts, net of refunds</dt><dd>$<%= (Number(donationSummary.live.all_time) / 100).toFixed(2) %></dd><a href="/admin/donations?view=live">View real gifts</a></div>
-    <div><dt>Test gifts — no real money</dt><dd>$<%= (Number(donationSummary.test.all_time) / 100).toFixed(2) %></dd><a href="/admin/donations?view=test">View test gifts</a></div>
-  </dl>
-</section>
-<% } %>
-<% if (typeof completion !== 'undefined' && completion) { %>
-<section aria-label="Inquiry completion">
-  <h2>Inquiry completion</h2>
-  <dl class="tiles">
-    <div><dt>Unique inquiry contacts</dt><dd><%= completion.total %></dd></div>
-    <div><dt>New</dt><dd><%= completion.fresh %></dd></div>
-    <div><dt>In progress</dt><dd><%= completion.inProgress %></dd></div>
-    <div><dt>Completed</dt><dd><%= completion.completed %></dd></div>
-    <div><dt>Completion rate</dt><dd><%= Math.round(completion.completionRate * 100) %>%</dd></div>
-    <div><dt>Avg time to completion</dt><dd><%= completion.avgDaysToComplete == null ? '—' : completion.avgDaysToComplete.toFixed(1) + ' days' %></dd></div>
-    <div><dt>Completed this week / month</dt><dd><%= completion.completedThisWeek %> / <%= completion.completedThisMonth %></dd></div>
-  </dl>
-</section>
-<% } %>
-<p class="muted">Results as of <%= new Date().toLocaleDateString('en-US', { dateStyle: 'long' }) %>, from approved field entries<% if (user.role === 'field') { %> in <%= user.pillarName %><% } %>.</p>
+<%
+  const show = n => n == null ? '—' : Number(n).toLocaleString('en-US');
+  const metrics = [
+    ['People served', totals.peopleServed, 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-4m-5-6a4 4 0 1 1-8 0 4 4 0 0 1 8 0Zm3-4a4 4 0 0 1 0 8'],
+    ['Active SRCA businesses', totals.activeBusinesses, 'M3 21h18M6 21V5h12v16M10 9h4m-4 4h4m-3 8v-4h2v4'],
+    ['People employed by them', totals.employees, 'M3 8h18v12H3zM8 8V5h8v3M3 13h18m-11 0v2h4v-2'],
+    ['Approved field entries', totals.approvedEntries, 'M6 3h9l4 4v14H6zM14 3v5h5m-9 7 2 2 4-4'],
+  ];
+  const crm = queue && can('crm.view');
+%>
+<% if (user.role === 'field') { %>
+  <h1>Dashboard</h1>
+  <p class="muted">Results as of <%= new Date().toLocaleDateString('en-US', { dateStyle: 'long' }) %>, from approved field entries in <%= user.pillarName %>.</p>
+  <section aria-labelledby="totals-h">
+    <h2 id="totals-h" class="h3">Headline results</h2>
+    <dl class="tiles">
+      <% for (const [label, value] of metrics) { %><div><dt><%= label %></dt><dd><%= show(value) %></dd></div><% } %>
+    </dl>
+  </section>
+  <% if (queue) { %>
+    <section aria-labelledby="queue-h">
+      <h2 id="queue-h" class="h3">Waiting for you</h2>
+      <dl class="tiles">
+        <div><dt>Field entries to review</dt><dd><%= show(queue.pendingEntries) %></dd>
+          <% if (can('entries.view')) { %><a href="/admin/entries">View entries</a><% } %>
+        </div>
+      </dl>
+    </section>
+  <% } %>
+<% } else { %>
+  <div class="dashboard-overview">
+    <header class="overview-hero">
+      <div>
+        <h1>Dashboard</h1>
+        <p>SRCA impact and work awaiting review.</p>
+      </div>
+      <time datetime="<%= new Date().toISOString().slice(0, 10) %>"><%= new Date().toLocaleDateString('en-US', { dateStyle: 'long', timeZone: 'UTC' }) %></time>
+    </header>
 
-<section aria-labelledby="totals-h">
-  <h2 id="totals-h" class="h3">Headline results</h2>
-  <dl class="tiles">
-    <div><dt>People served</dt><dd><%= show(totals.peopleServed) %></dd></div>
-    <div><dt>Active SRCA businesses</dt><dd><%= show(totals.activeBusinesses) %></dd></div>
-    <div><dt>People employed by them</dt><dd><%= show(totals.employees) %></dd></div>
-    <div><dt>Approved field entries</dt><dd><%= show(totals.approvedEntries) %></dd></div>
-  </dl>
-</section>
+    <section class="overview-metrics" aria-labelledby="totals-h">
+      <div class="overview-section-title">
+        <h2 id="totals-h">Headline results</h2>
+        <p>Based on approved field entries and active businesses</p>
+      </div>
+      <dl class="metric-grid">
+        <% for (const [label, value, icon] of metrics) { %>
+          <div class="metric-card">
+            <span class="metric-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="<%= icon %>"/></svg></span>
+            <dt><%= label %></dt>
+            <dd><%= show(value) %></dd>
+          </div>
+        <% } %>
+      </dl>
+    </section>
 
-<% if (queue) { %>
-<section aria-labelledby="queue-h">
-  <h2 id="queue-h" class="h3">Waiting for you</h2>
-  <dl class="tiles">
-    <div><dt>Field entries to review</dt><dd><%= show(queue.pendingEntries) %></dd>
-      <% if (can('entries.view')) { %><a href="/admin/entries"><%= can('entries.review') ? 'Review' : 'View' %> entries</a><% } %></div>
-    <% if (can('crm.view')) { %>
-      <div class="<%= queue.overdueInquiries ? 'tile--warn' : '' %>"><dt>No reply after <%= responseDays %> business days</dt><dd><%= show(queue.overdueInquiries) %></dd><a href="/admin/inquiries">Open inquiries</a></div>
-      <div class="<%= queue.aiToApprove ? 'tile--warn' : '' %>"><dt>AI categories and draft replies to approve</dt><dd><%= show(queue.aiToApprove) %></dd><a href="/admin/inquiries?view=review">Approve them</a></div>
-      <div><dt>Open inquiries assigned to you</dt><dd><%= show(queue.myInquiries) %></dd></div>
-      <div><dt>All open inquiries</dt><dd><%= show(queue.openInquiries) %></dd></div>
+    <% if (queue) {
+      const approved = totals.approvedEntries;
+      const pending = queue.pendingEntries;
+      const reportMax = Math.max(1, approved ?? 0, pending ?? 0);
+      const tasks = crm ? [
+        ['No reply after ' + responseDays + ' business days', queue.overdueInquiries, '/admin/inquiries', 'Open inquiries'],
+        ['AI categories and draft replies to approve', queue.aiToApprove, '/admin/inquiries?view=review', 'Approve them'],
+      ] : [];
+    %>
+      <div class="overview-panels">
+        <section class="overview-panel" aria-labelledby="queue-h">
+          <header class="overview-section-title">
+            <h2 id="queue-h">Field reports</h2>
+            <% if (can('entries.view')) { %><a href="/admin/entries"><%= can('entries.review') ? 'Review' : 'View' %> entries <span aria-hidden="true">↗</span></a><% } %>
+          </header>
+          <dl class="report-bars">
+            <% for (const [status, count] of [['Approved', approved], ['Waiting for review', pending]]) { %>
+              <div><dt><%= status %></dt><dd><%= show(count) %></dd>
+                <% if (count != null) { %><dd class="report-meter"><meter min="0" max="<%= reportMax %>" value="<%= count %>" aria-hidden="true"></meter></dd><% } %>
+              </div>
+            <% } %>
+          </dl>
+          <% if (crm) { %>
+            <h3 class="overview-subheading">Inquiries awaiting action</h3>
+            <dl class="task-list">
+              <% for (const [label, value, href, action] of tasks) { %>
+                <div><dt><%= label %></dt><dd class="task-count<%= value > 0 ? ' task-count--active' : '' %>"><%= show(value) %></dd><dd><a href="<%= href %>"><%= action %></a></dd></div>
+              <% } %>
+            </dl>
+          <% } %>
+        </section>
+        <% if (crm) {
+          const open = queue.openInquiries;
+          const mine = queue.myInquiries;
+          const share = open > 0 && mine != null ? Math.min(100, Math.max(0, mine / open * 100)) : 0;
+        %>
+          <section class="overview-panel inquiry-panel" aria-labelledby="inquiry-h">
+            <header class="overview-section-title"><h2 id="inquiry-h">Open inquiries</h2></header>
+            <div class="inquiry-ring">
+              <svg viewBox="0 0 140 140" aria-hidden="true">
+                <circle cx="70" cy="70" r="58" fill="none" class="inquiry-track"/>
+                <% if (share > 0) { %><circle cx="70" cy="70" r="58" fill="none" pathLength="100" stroke-dasharray="<%= share %> 100" transform="rotate(-90 70 70)" class="inquiry-share"/><% } %>
+              </svg>
+              <span><strong><%= show(open) %></strong> All open</span>
+            </div>
+            <dl class="inquiry-legend">
+              <div><dt>Assigned to you</dt><dd><%= show(mine) %></dd></div>
+              <% if (open != null && mine != null) { %><div><dt>Other open inquiries</dt><dd><%= show(Math.max(0, open - mine)) %></dd></div><% } %>
+            </dl>
+            <% if (open == null) { %><p class="muted small">Inquiry totals are unavailable.</p><% } %>
+          </section>
+        <% } %>
+      </div>
     <% } %>
-  </dl>
-</section>
+
+    <% if (typeof completion !== 'undefined' && completion) { %>
+    <section class="overview-panel" aria-labelledby="completion-h">
+      <header class="overview-section-title"><h2 id="completion-h">Inquiry completion</h2></header>
+      <dl class="tiles">
+        <div><dt>Unique inquiry contacts</dt><dd><%= completion.total %></dd></div>
+        <div><dt>New</dt><dd><%= completion.fresh %></dd></div>
+        <div><dt>In progress</dt><dd><%= completion.inProgress %></dd></div>
+        <div><dt>Completed</dt><dd><%= completion.completed %></dd></div>
+        <div><dt>Completion rate</dt><dd><%= Math.round(completion.completionRate * 100) %>%</dd></div>
+        <div><dt>Avg time to completion</dt><dd><%= completion.avgDaysToComplete == null ? '—' : completion.avgDaysToComplete.toFixed(1) + ' days' %></dd></div>
+        <div><dt>Completed this week / month</dt><dd><%= completion.completedThisWeek %> / <%= completion.completedThisMonth %></dd></div>
+      </dl>
+    </section>
+    <% } %>
+
+    <% if (typeof donationSummary !== 'undefined' && donationSummary) { %>
+      <section class="overview-panel" aria-labelledby="donations-h">
+        <header class="overview-section-title"><h2 id="donations-h">Donations</h2></header>
+        <dl class="tiles">
+          <div><dt>Real gifts, net of refunds</dt><dd>$<%= (Number(donationSummary.live.all_time) / 100).toFixed(2) %></dd><a href="/admin/donations?view=live">View real gifts</a></div>
+          <div><dt>Test gifts — no real money</dt><dd>$<%= (Number(donationSummary.test.all_time) / 100).toFixed(2) %></dd><a href="/admin/donations?view=test">View test gifts</a></div>
+        </dl>
+      </section>
+    <% } %>
+  </div>
 <% } %>
 <%- include('partials/foot') %>

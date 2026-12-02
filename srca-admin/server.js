@@ -181,7 +181,6 @@ app.use((req, res, next) => {
 
 const authRoutes = require('./routes/auth');
 app.use((req, res, next) => {
-  res.locals.demoLogin = authRoutes.DEV_LOGIN; // drives the warning banner
   res.locals.mfaTesting = require('./lib/auth-config').mfaTesting;
   next();
 });

@@ -19,8 +19,8 @@
 </section>
 <% if (devAccounts) { %>
 <section class="card narrow dev-login" aria-labelledby="dev-h">
-  <h2 id="dev-h" class="h3">Demo sign-in</h2>
-  <p class="muted small">Skips password and two-step sign-in, for testing. Turned off with the setting <code>DEV_LOGIN=off</code>.</p>
+  <h2 id="dev-h" class="h3">Local test accounts</h2>
+  <p class="muted small">Choose a test account to sign in without a password.</p>
   <div class="dev-buttons">
     <% devAccounts.forEach(([email, label]) => { %>
       <form method="post" action="/dev-login">

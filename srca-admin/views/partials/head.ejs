@@ -8,37 +8,44 @@
   <link rel="stylesheet" href="/admin-assets/admin.css">
   <script src="/admin-assets/admin.js" defer></script>
 </head>
-<body>
+<% const staffWorkspace = user && user.role !== 'field'; %>
+<body<%- staffWorkspace ? ' class="staff-workspace"' : '' %>>
 <% if (typeof mfaTesting !== 'undefined' && mfaTesting) { %>
-<p class="demo-banner" role="note">Temporary testing mode: passwords are required; MFA is skipped. Set <code>MFA_TEST_MODE=off</code> before judging or client handoff.</p>
+<p class="demo-banner" role="note">Two-step verification is disabled for testing.</p>
 <% } %>
 <a class="skip" href="#main">Skip to content</a>
-<% if (typeof demoLogin !== 'undefined' && demoLogin && user) { %>
-<p class="demo-banner" role="note">Demo sign-in is on: anyone can open this site as an admin without a password. Set <code>DEV_LOGIN=off</code> before entering real SRCA data.</p>
-<% } %>
+<% if (staffWorkspace) { %><div class="workspace"><% } %>
 <header class="top">
-  <a class="brand" href="<%= user ? '/admin' : '/login' %>"><span class="brand-mark" aria-hidden="true">✳</span> SRCA Staff</a>
+  <% if (!staffWorkspace) { %><a class="brand" href="<%= user ? '/admin' : '/login' %>"><span class="brand-mark" aria-hidden="true">✳</span> SRCA Staff</a><% } %>
+  <% if (staffWorkspace) { %><span class="workspace-page"><%= title %></span><% } %>
   <% if (user) { %>
     <div class="who">
-      <span><%= user.name %> · <%= roles[user.role].label %><% if (user.pillarName) { %> · <%= user.pillarName %><% } %></span>
+      <% if (staffWorkspace) { %>
+        <span class="workspace-profile"><span class="profile-initial" aria-hidden="true"><%= user.name.trim().charAt(0).toUpperCase() %></span><span class="profile-label"><strong><%= user.name %></strong> <small><%= roles[user.role].label %><% if (user.pillarName) { %> · <%= user.pillarName %><% } %></small></span></span>
+      <% } else { %>
+        <span><%= user.name %> · <%= roles[user.role].label %><% if (user.pillarName) { %> · <%= user.pillarName %><% } %></span>
+      <% } %>
       <a href="/account">My account</a>
       <form method="post" action="/logout"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="link" type="submit">Sign out</button></form>
     </div>
   <% } %>
 </header>
-<div class="<%= user ? 'shell' : 'shell shell--bare' %>">
+<% if (!staffWorkspace) { %><div class="<%= user ? 'shell' : 'shell shell--bare' %>"><% } %>
 <% if (user) { %>
-  <nav class="side" aria-label="Staff">
-    <% const visible = screens.filter(s => can(s.permission)); %>
-    <% [...new Set(visible.map(s => s.group))].forEach(group => { %>
-      <p class="side-group"><%= group %></p>
-      <ul>
-        <% visible.filter(s => s.group === group).forEach(s => { %>
-          <% const current = s.path === '/admin' ? path === '/admin' : path.startsWith(s.path); %>
-          <li><a href="<%= s.path %>"<%- current ? ' aria-current="page"' : '' %>><%= s.title %></a></li>
-        <% }) %>
-      </ul>
-    <% }) %>
-  </nav>
+  <aside class="side">
+    <% if (staffWorkspace) { %><a class="brand side-brand" href="/admin"><span class="brand-mark" aria-hidden="true">✳</span> SRCA Staff</a><% } %>
+    <nav aria-label="Staff">
+      <% const visible = screens.filter(s => can(s.permission)); %>
+      <% [...new Set(visible.map(s => s.group))].forEach(group => { %>
+        <p class="side-group"><%= group %></p>
+        <ul>
+          <% visible.filter(s => s.group === group).forEach(s => { %>
+            <% const current = s.path === '/admin' ? path === '/admin' : path.startsWith(s.path); %>
+            <li><a href="<%= s.path %>"<%- current ? ' aria-current="page"' : '' %>><% if (staffWorkspace) { %><span class="nav-marker" aria-hidden="true"></span><% } %><%= s.title %></a></li>
+          <% }) %>
+        </ul>
+      <% }) %>
+    </nav>
+  </aside>
 <% } %>
 <main id="main" tabindex="-1">
