@@ -17,3 +17,14 @@ pnpm-debug.log*
 .env.*
 !.env.example
 .npmrc.local
+
+# Android (SRCA Field TWA): never commit the signing key or build output
+android/*.keystore
+android/*.jks
+android/*.apk
+android/*.aab
+android/*.idsig
+android/app/build/
+android/build/
+android/.gradle/
+android/local.properties

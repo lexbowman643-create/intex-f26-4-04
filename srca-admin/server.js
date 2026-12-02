@@ -84,6 +84,8 @@ publicRouter.use((req, res) => res.sendStatus(404));
 app.use((req, res, next) => {
   res.locals.publicBaseUrl = origins.split ? origins.origin('public', req) : '';
   if (req.site === 'public') return publicRouter(req, res, next);
+  // The Android field app's Digital Asset Links (staff site only; see lib/assetlinks.js).
+  if (req.path === '/.well-known/assetlinks.json' && ['GET', 'HEAD'].includes(req.method) && req.site !== 'public') return require('./lib/assetlinks').handler(req, res);
   if (req.site === 'staff') {
     res.set('X-Robots-Tag', 'noindex');
     if (req.path === '/' && ['GET', 'HEAD'].includes(req.method)) return res.redirect('/admin');
