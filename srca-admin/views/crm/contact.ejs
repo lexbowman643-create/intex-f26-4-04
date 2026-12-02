@@ -1,6 +1,19 @@
 <%- include('../partials/head') %>
 <% const when = d => d ? new Date(d).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) : '—'; const editable = can('crm.edit'); %>
 <p><a href="/admin/inquiries">← Inquiries & contacts</a></p>
+<% if (typeof gifts !== 'undefined' && gifts && gifts.length) { %>
+<section aria-label="Donation history"><h2>Donation history</h2>
+  <table><thead><tr><th>Date</th><th>Mode</th><th>Gift</th><th>Refunded</th><th>Status</th></tr></thead><tbody>
+    <% gifts.forEach(gift => { %><tr>
+      <td><%= new Date(gift.paid_at || gift.created_at).toLocaleDateString('en-US') %></td>
+      <td><strong><%= gift.is_test ? 'TEST — no real money' : 'Real donation' %></strong></td>
+      <td>$<%= (gift.amount_cents / 100).toFixed(2) %><%= gift.renewal_of ? ' (monthly renewal)' : '' %></td>
+      <td>$<%= (gift.refunded_cents / 100).toFixed(2) %></td>
+      <td><%= gift.status %></td>
+    </tr><% }) %>
+  </tbody></table>
+</section>
+<% } %>
 <div class="heading-row"><h1><%= contact.name %></h1><span class="badge badge--gold"><%= contact.status %></span></div>
 <% if (flash) { %><p class="alert alert--<%= flash.type %>" role="<%= flash.type === 'error' ? 'alert' : 'status' %>"><%= flash.message %></p><% } %>
 <% if (contact.archivedAt) { %><p class="note">Archived <%= when(contact.archivedAt) %>.</p><% } %>

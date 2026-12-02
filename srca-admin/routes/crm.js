@@ -47,7 +47,8 @@ async function showContact(req, res, extra = {}) {
   // A draft waiting for approval fills the reply box (newest inquiry first).
   const waiting = contact.inquiries.find(i => i.draft_status === 'pending' && !i.is_spam);
   const draft = waiting ? { inquiryId: waiting.inquiry_id, subject: waiting.draft_subject, body: waiting.draft_body, source: waiting.draft_source, createdAt: waiting.draft_created_at, pending: true } : null;
-  res.render('crm/contact', { title: contact.name, contact, owners, pillars, crm, draft, sourceLabels: ai.PROVIDER_LABELS, ...extra });
+  const gifts = require('../lib/permissions').can(req.user, 'donations.view') ? await require('../lib/donations').list({ contactId: contact.id }) : null;
+  res.render('crm/contact', { gifts, title: contact.name, contact, owners, pillars, crm, draft, sourceLabels: ai.PROVIDER_LABELS, ...extra });
 }
 
 router.get('/:id(\\d+)', async (req, res, next) => {

@@ -18,7 +18,9 @@ environment using GitHub OIDC. Manual dispatch is permitted from main only.
 From the repository root, run `npm install`, then `npm start` (PowerShell may
 require `npm.cmd`). Open http://localhost:3001: public pages at `/`, staff at
 `/admin`, and the offline field app at `/app/`. `PORT` overrides 3001.
-`npm test` runs local integration and production-configuration checks.
+Before the first test run, use `npx playwright install chromium` (CI also installs
+browser system dependencies). `npm test` runs integration, production-configuration,
+and real HTTPS browser form/security checks. `npm run test:unit` runs without a browser.
 The existing folder-level preview commands still work. Without database
 configuration, development uses the existing demo accounts. Production never does.
 

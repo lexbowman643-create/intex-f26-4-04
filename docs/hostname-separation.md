@@ -33,9 +33,19 @@ Public rendering errors return a public error, not a staff login/template.
 Staff sessions use PostgreSQL and the production cookie `__Host-srca.sid`:
 Secure, HttpOnly, SameSite=Lax, Path=/, no Domain. Existing users sign in again;
 cookies are never copied across hosts. CSRF remains required for staff mutations.
-Supplied Origin/Referer on staff writes must match STAFF_BASE_URL. Public inquiry
-and checkout origins must match PUBLIC_BASE_URL; existing missing-origin support,
-rate limiting and honeypot behavior remain. No cross-origin credentialed CORS added.
+Supplied concrete Origin on staff writes must match STAFF_BASE_URL. Public inquiry
+and checkout origins must match PUBLIC_BASE_URL. An absent Origin can use a matching
+Referer or affirmative `Sec-Fetch-Site: same-origin`. `Origin: null` requires that
+same-origin Fetch Metadata signal, including for already-open no-referrer pages.
+Requests with no provenance, opaque cross-origin requests and sibling-origin
+requests are rejected. Staff CSRF validation still runs separately. Rate limits,
+honeypot protection and provider signature checks remain. No credentialed CORS added.
+
+Helmet explicitly sends `Referrer-Policy: same-origin`, preserving native form
+Origin/Referer on this host without exposing staff paths to other websites.
+The default `no-referrer` caused an observed production Edge login POST to send
+`Origin: null`, no Referer, and `Sec-Fetch-Site: same-origin`, producing the reported
+403 before password validation. This is browser behavior, not a bad origin variable.
 
 ## Manual prerequisites
 
@@ -102,8 +112,15 @@ Manual device/browser verification is required before declaring rollout complete
 
 ## Validation and rollback
 
-Run `npm ci` and `npm test`; tests use mocked providers/database and isolated
-IndexedDB, with no live writes or payments. Package with the existing PowerShell
+Run `npm ci`, `npx playwright install chromium`, and `npm test`. CI uses
+`npx playwright install --with-deps chromium`. `npm test` runs both unit/integration
+and real HTTPS browser tests; `npm run test:browser` runs the browser portion alone.
+On Windows an installed Edge can be used with `$env:BROWSER_CHANNEL='msedge'`.
+Tests use isolated persistence/providers and IndexedDB, with no live writes or
+payments. The browser suite runs the production Express stack behind a local TLS
+proxy, inspects actual browser headers, and exercises login/MFA, admin forms,
+logout, CSRF rejection, hostile sibling forms, and public inquiries with/without JS
+and under the legacy no-referrer policy. Package with the existing PowerShell
 script using an unused output filename. Tests and dev dependencies are not runtime
 application code. New runtime files are covered by the existing packaging allowlist.
 
