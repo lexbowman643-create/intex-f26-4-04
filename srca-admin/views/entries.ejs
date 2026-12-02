@@ -11,7 +11,8 @@
 <% if (!entries.length) { %>
   <p class="note">No entries<%= status ? ` with status “${status}”` : '' %> yet. They appear here as soon as a phone syncs.</p>
 <% } else { %>
-<p class="small muted"><%= entries.length %> <%= entries.length === 1 ? 'entry' : 'entries' %></p>
+<% if (single) { %><p class="small"><a href="/admin/entries">← All entries</a></p>
+<% } else { %><p class="small muted"><%= pager.total %> <%= pager.total === 1 ? 'entry' : 'entries' %><%= pager.pages > 1 ? ` · showing ${(pager.page - 1) * 25 + 1}–${(pager.page - 1) * 25 + entries.length}` : '' %></p><% } %>
 <div class="table-wrap">
 <table>
   <thead><tr><th scope="col">Business and month</th><th scope="col">Employees</th><th scope="col">Hours</th><th scope="col">Photos</th><th scope="col">Recorded</th><th scope="col">Review</th></tr></thead>
@@ -27,7 +28,7 @@
         <% if (!e.photos.length) { %><span class="muted">None</span><% } %>
         <div class="thumbs">
         <% e.photos.forEach(p => { %>
-          <% if (p.complete) { %><a href="/admin/photos/<%= p.photoId %>"><img src="/admin/photos/<%= p.photoId %>" alt="Photo from <%= e.businessName %><%= p.peopleShown ? ', showing ' + p.consents.map(c => c.personName).join(', ') : '' %>" width="56" height="56" loading="lazy"></a>
+          <% if (p.complete) { %><a href="/admin/photos/<%= p.photoId %>" target="_blank" rel="noopener"><img src="/admin/photos/<%= p.photoId %>?size=thumb" alt="Photo from <%= e.businessName %><%= p.peopleShown ? ', showing ' + p.consents.map(c => c.personName).join(', ') : '' %>" width="56" height="56" loading="lazy"></a>
           <% } else { %><span class="tag tag--off" title="Still uploading from the phone">Uploading</span><% } %>
         <% }) %>
         </div>
@@ -44,6 +45,7 @@
           <form method="post" action="/admin/entries/<%= e.clientId %>/review" class="review-form">
             <input type="hidden" name="_csrf" value="<%= csrfToken %>">
             <input type="hidden" name="returnStatus" value="<%= status || '' %>">
+            <input type="hidden" name="returnPage" value="<%= pager.page > 1 ? pager.page : '' %>">
             <% if (e.reviewStatus === 'pending') { %>
               <label class="sr-only" for="note-<%= e.clientId %>">Note for the field worker</label>
               <input id="note-<%= e.clientId %>" name="note" placeholder="Note (required to reject)" maxlength="1000">
@@ -62,5 +64,6 @@
   </tbody>
 </table>
 </div>
+<%- include('partials/pager') %>
 <% } %>
 <%- include('partials/foot') %>

@@ -82,17 +82,19 @@ function environment(extra = {}) {
   };
 }
 const production = { PUBLIC_BASE_URL: 'https://srca.4-04.is404.net', STAFF_BASE_URL: 'https://staff.4-04.is404.net', NODE_ENV: 'production', PGHOST: '127.0.0.1', PGPORT: '1', PGDATABASE: 'intex', PGUSER: 'srca_app', PGSSLROOTCERT: ca, SESSION_SECRET: randomBytes(32).toString('hex') };
+const serverOutput = new Map(); // base URL -> () => everything the server printed
 async function start(t, extra = {}, entry = 'srca-admin/server.js') {
   const child = spawn(process.execPath, [entry], { env: environment(extra), stdio: ['ignore', 'pipe', 'pipe'] });
   t.after(() => { child.kill(); });
   return await new Promise((resolve, reject) => {
     let output = '';
+    const keep = base => serverOutput.set(base, () => output);
     const timer = setTimeout(() => { child.kill(); reject(new Error(output || 'Startup timeout')); }, 15000);
     child.stderr.on('data', chunk => { output += chunk; });
     child.stdout.on('data', chunk => {
       output += chunk;
       const match = output.match(/http:\/\/localhost:(\d+)/);
-      if (match) { clearTimeout(timer); resolve(`http://127.0.0.1:${match[1]}`); }
+      if (match && !serverOutput.has(`http://127.0.0.1:${match[1]}`)) { clearTimeout(timer); keep(`http://127.0.0.1:${match[1]}`); resolve(`http://127.0.0.1:${match[1]}`); }
     });
     child.once('exit', code => { clearTimeout(timer); reject(new Error(`Exited ${code}: ${output}`)); });
   });
@@ -164,25 +166,68 @@ test('staff session, CSRF, admin pages and field entry sync', async t => {
   assert.equal(mine.entries[0].clientId, entry.clientId);
   assert.equal((await request(`/api/app/photos/${randomUUID()}`)).status, 404);
 });
-test('normal password login completes MFA enrollment and reaches admin', async t => {
+test('normal password login emails a 6-digit code and reaches admin', async t => {
   const base = await start(t);
-  const login = await fetch(base + '/login');
-  const cookie = login.headers.get('set-cookie').split(';')[0];
-  const token = (await login.text()).match(/name="_csrf" value="([^"]+)"/)[1];
-  const res = await fetch(base + '/login', { method: 'POST', redirect: 'manual', headers: { Cookie: cookie, 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ _csrf: token, email: 'admin@srca.test', password: 'srca-demo-password' }) });
+  const { waitForCode } = require('./fixtures/email-code.cjs');
+  let cookie = '';
+  async function request(route, body) {
+    const res = await fetch(base + route, { redirect: 'manual', method: body ? 'POST' : 'GET', headers: { Cookie: cookie, ...(body ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}) }, body: body ? new URLSearchParams(body) : undefined });
+    if (res.headers.get('set-cookie')) cookie = res.headers.get('set-cookie').split(';')[0];
+    return res;
+  }
+  const token = (await (await request('/login')).text()).match(/name="_csrf" value="([^"]+)"/)[1];
+  const res = await request('/login', { _csrf: token, email: 'admin@srca.test', password: 'srca-demo-password' });
   assert.equal(res.status, 302);
-  assert.equal(res.headers.get('location'), '/login/mfa-setup');
-  const setup = await fetch(base + '/login/mfa-setup', { headers: { Cookie: res.headers.get('set-cookie').split(';')[0] } });
-  assert.equal(setup.status, 200);
-  const setupHtml = await setup.text();
-  assert.match(setupHtml, /data:image\/png;base64/);
-  const secret = setupHtml.match(/<code class="key">([^<]+)<\/code>/)[1].replace(/\s/g, '');
-  const csrf = setupHtml.match(/name="_csrf" value="([^"]+)"/)[1];
-  const { codeAt, STEP_SECONDS } = require('../srca-admin/lib/totp');
-  const verified = await fetch(base + '/login/mfa-setup', { method: 'POST', redirect: 'manual', headers: { Cookie: setup.headers.get('set-cookie').split(';')[0], 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ _csrf: csrf, code: codeAt(secret, Math.floor(Date.now() / 1000 / STEP_SECONDS)) }) });
+  assert.equal(res.headers.get('location'), '/login/code');
+  assert.equal((await request('/admin')).status, 302, 'Password alone must not sign in');
+  const page = await request('/login/code');
+  assert.equal(page.status, 200);
+  const html = await page.text();
+  assert.match(html, /ad•••@srca\.test/);
+  const csrf = html.match(/name="_csrf" value="([^"]+)"/)[1];
+  const code = await waitForCode(serverOutput.get(base), 'admin@srca.test');
+  const wrong = String((Number(code) + 1) % 1000000).padStart(6, '0');
+  assert.equal((await request('/login/code', { _csrf: csrf, code: wrong })).status, 401);
+  // Asking again right away is refused; the first code still works.
+  assert.equal((await request('/login/code/resend', { _csrf: csrf })).status, 429);
+  const verified = await request('/login/code', { _csrf: csrf, code });
   assert.equal(verified.status, 302);
   assert.equal(verified.headers.get('location'), '/admin');
-  assert.equal((await fetch(base + '/admin', { headers: { Cookie: verified.headers.get('set-cookie').split(';')[0] } })).status, 200);
+  assert.equal((await request('/admin')).status, 200);
+});
+test('sign-in codes work once, expire, and stop after five wrong tries', async () => {
+  const emailCode = require('../srca-admin/lib/email-code');
+  const user = { id: 7, email: 'staff@example.org', name: 'Staff' };
+  const req = { session: {} };
+  const log = console.log; let printed = '';
+  console.log = line => { printed += line + '\n'; };
+  try { assert.deepEqual(await emailCode.issue(req, user), { ok: true, logged: true }); } finally { console.log = log; }
+  const code = printed.match(/: (\d{6})/)[1];
+  assert.equal(req.session.emailCode.hash.includes(code), false, 'Only a hash is kept');
+  assert.equal(emailCode.check(req, { id: 8 }, code), 'none', 'Another user cannot use it');
+  assert.equal(emailCode.check(req, user, '000000' === code ? '111111' : '000000'), 'wrong');
+  assert.equal(emailCode.check(req, user, code.slice(0, 3) + ' ' + code.slice(3)), 'ok', 'Spaces are ignored');
+  assert.equal(emailCode.check(req, user, code), 'none', 'A code works once');
+  console.log = () => {};
+  try { await emailCode.issue({ session: {} }, user); } finally { console.log = log; }
+  const expired = { session: { emailCode: { ...req.session.emailCode, userId: 7, expires: Date.now() - 1, salt: 'x', hash: '00' } } };
+  assert.equal(emailCode.check(expired, user, '123456'), 'expired');
+  assert.equal((await emailCode.issue({ session: { emailCode: { userId: 7, sentAt: Date.now(), sends: 1 } } }, user)).reason, 'wait');
+  assert.equal((await emailCode.issue({ session: { emailCode: { userId: 7, sentAt: 0, sends: 5 } } }, user)).reason, 'limit');
+  assert.equal(emailCode.maskEmail('calvin@gmail.com'), 'ca•••@gmail.com');
+});
+test('production never prints sign-in codes; without email the sign-in stops', () => {
+  const code = `
+    const assert=require('node:assert/strict');
+    require.cache[require.resolve('./srca-admin/lib/db')]={exports:{configured:false,query:async()=>null,transaction:async()=>null}};
+    const emailCode=require('./srca-admin/lib/email-code');
+    let printed='';const log=console.log;console.log=l=>{printed+=l;};console.error=()=>{};
+    emailCode.issue({session:{}},{id:1,email:'a@b.org',name:'A'}).then(r=>{
+      console.log=log;assert.deepEqual(r,{ok:false,reason:'mail'});assert.equal(/\d{6}/.test(printed),false);console.log('ok');});
+  `;
+  const result = spawnSync(process.execPath, ['-e', code], { env: environment({ NODE_ENV: 'production' }), encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /ok/);
 });
 test('production uses one fixed PORT and serves all public images/fonts under unchanged CSP', async t => {
   const probe = createServer();
@@ -291,7 +336,7 @@ test('deployment CA bundle parses and loads for the intex application connection
   assert.equal(config.ssl.ca, bundle);
 });
 
-test('hosted testing requires a password; production ignores DEV_LOGIN and defaults to MFA', async t => {
+test('hosted testing requires a password; production ignores DEV_LOGIN and defaults to the email code', async t => {
   for (const mode of ['', 'off', 'true', 'on']) {
     const base = await start(t, { NODE_ENV: 'production', DEV_LOGIN: 'on', MFA_TEST_MODE: mode }, 'tests/fixtures/auth-server.cjs');
     let cookie = '';
@@ -304,14 +349,14 @@ test('hosted testing requires a password; production ignores DEV_LOGIN and defau
     assert.doesNotMatch(html, /action="\/dev-login"/);
     const token = html.match(/name="_csrf" value="([^"]+)"/)[1];
     assert.equal((await request('/dev-login', { _csrf: token, email: 'admin@srca.test' })).status, 404);
-    assert.equal((await request('/login/mfa')).headers.get('location'), '/login');
+    assert.equal((await request('/login/code')).headers.get('location'), '/login');
     for (const password of ['', 'incorrect-password']) {
       assert.equal((await request('/login', { _csrf: token, email: 'admin@srca.test', password })).status, 401);
       assert.equal((await request('/admin')).status, 302);
     }
     const login = await request('/login', { _csrf: token, email: 'admin@srca.test', password: 'test-password-12345' });
     assert.equal(login.status, 302);
-    assert.equal(login.headers.get('location'), mode === 'on' ? '/admin' : '/login/mfa');
+    assert.equal(login.headers.get('location'), mode === 'on' ? '/admin' : '/login/code');
     const admin = await request('/admin');
     if (mode === 'on') {
       assert.equal(admin.status, 200);
@@ -320,10 +365,14 @@ test('hosted testing requires a password; production ignores DEV_LOGIN and defau
       assert.ok(state.events.includes('auth.mfaTestBypass'));
     } else {
       assert.equal(admin.status, 302, 'Correct password alone must not authenticate');
-      const mfaHtml = await (await request('/login/mfa')).text();
-      const csrf = mfaHtml.match(/name="_csrf" value="([^"]+)"/)[1];
-      assert.equal((await request('/login/mfa', { _csrf: csrf, code: 'invalid' })).status, 401);
+      const codeHtml = await (await request('/login/code')).text();
+      const csrf = codeHtml.match(/name="_csrf" value="([^"]+)"/)[1];
+      assert.equal((await request('/login/code', { _csrf: csrf, code: 'invalid' })).status, 401);
       assert.equal((await request('/admin')).status, 302);
+      const { waitForCode } = require('./fixtures/email-code.cjs');
+      const ok = await request('/login/code', { _csrf: csrf, code: await waitForCode(serverOutput.get(base), 'admin@srca.test') });
+      assert.equal(ok.headers.get('location'), '/admin');
+      assert.equal((await request('/admin')).status, 200);
     }
   }
 });

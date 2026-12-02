@@ -13,7 +13,7 @@ const memory = require('./memory');
  * @param {object} req      the Express request (for the user and IP address)
  * @param {string} action   short verb phrase, e.g. "user.create", "crm.export"
  * @param {object} [target] { type, id } of the record affected
- * @param {object} [details] anything useful for review (never passwords or MFA secrets)
+ * @param {object} [details] anything useful for review (never passwords or sign-in codes)
  */
 async function record(req, action, target = {}, details = {}) {
   const entry = {

@@ -27,6 +27,16 @@ code { font-family: ui-monospace, monospace; font-size: .92em; background: var(-
 .who { display: flex; flex-wrap: wrap; gap: .25rem 1rem; align-items: center; font-size: .9rem; }
 .who form { margin: 0; }
 .who .link { color: inherit; }
+/* My account / Sign out: real buttons, easy to hit on a phone or with a mouse */
+.top-button { display: inline-flex; align-items: center; gap: .45rem; min-height: 2.6rem; padding: .45rem 1rem; border-radius: 999px; border: 1.5px solid rgba(255, 255, 255, .45); background: transparent; color: inherit; font: inherit; font-size: .95rem; font-weight: 650; text-decoration: none; cursor: pointer; }
+.top-button svg { width: 1.2rem; height: 1.2rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.top-button:hover, .top-button[aria-current] { background: rgba(255, 255, 255, .12); }
+.top-button--signout { background: var(--paper); color: var(--ink); border-color: var(--paper); }
+.top-button--signout:hover { background: #fff; }
+.workspace .top-button { border-color: var(--line); }
+.workspace .top-button:hover, .workspace .top-button[aria-current] { background: var(--sea); }
+.workspace .top-button--signout { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.workspace .top-button--signout:hover { background: #0e2b23; }
 
 .shell { display: grid; grid-template-columns: 16.5rem 1fr; min-height: calc(100vh - 3.5rem); }
 .shell--bare { display: block; }
@@ -95,6 +105,9 @@ tr.inactive td { color: var(--muted); }
 .filters a[aria-current] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .thumbs { display: flex; flex-wrap: wrap; gap: .3rem; margin-bottom: .2rem; }
 .thumbs img { display: block; object-fit: cover; border-radius: 4px; border: 1px solid var(--line); }
+.pager { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin: 1rem 0 1.5rem; }
+.pager a { padding: .35rem .9rem; border: 1px solid var(--line); border-radius: 999px; text-decoration: none; background: var(--card); }
+.media-card > a { display: block; }
 .status { display: inline-block; font-size: .78rem; font-weight: 700; text-transform: capitalize; border-radius: 4px; padding: .1rem .45rem; background: var(--gold); }
 .status--approved { background: var(--ok-bg); }
 .status--rejected { background: var(--danger-bg); color: var(--danger); }

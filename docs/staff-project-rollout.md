@@ -2,6 +2,8 @@
 
 ## Before deployment
 
+The production staff project migration has already been applied and verified. The migration steps below are for databases that have not received it.
+
 1. Rehearse on a restored database copy and verify the four legacy sample rows identified by name, pillar and province in `srca-admin/db/staff-project-upgrade.sql`. The migration marks these shipped fictional samples as demo data and leaves their reports intact.
 2. Apply `srca-admin/db/staff-project-upgrade.sql` as the schema owner before releasing the application. Run the entire file as one transaction. Existing staff retain their restrictions. New field accounts explicitly store either an assigned pillar or the all-pillar grant. Managers and admins derive cross-pillar access from their existing roles.
 3. Review the active reporting catalog at **Settings → Field reporting projects** and add verified SRCA projects there. The older **Projects** list feeds the public map and is separate from the field-report references. Recording still uses the original report IDs, so queued reports and photo uploads can continue.

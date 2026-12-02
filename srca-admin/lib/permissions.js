@@ -46,6 +46,11 @@ const PERMISSIONS = {
   'content.publish': ['admin', 'editor'],
   'media.manage': ['admin', 'editor'], // consent records, withdraw photos/stories
 
+  // University project board: managers and admins review and score;
+  // only admins release milestone money.
+  'university.review': ['admin', 'editor'],
+  'university.releaseFunds': ['admin'],
+
   // Administration
   'users.manage': ['admin'],
   'audit.view': ['admin'],

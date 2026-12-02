@@ -9,7 +9,7 @@ import { createRequire } from 'node:module';
 import { chromium, webkit } from 'playwright';
 
 const require = createRequire(import.meta.url);
-const { codeAt, STEP_SECONDS } = require('../srca-admin/lib/totp');
+const { waitForCode } = require('./fixtures/email-code.cjs');
 
 function testStaff(engine, browserType) {
   test(engine + ': staff sign in once and keep field work across offline and expired sessions', { timeout: 90000 }, async t => {
@@ -17,8 +17,8 @@ function testStaff(engine, browserType) {
     for (const key of Object.keys(env)) if (/^(PG|RDS_|PUBLIC_BASE_URL|STAFF_BASE_URL|FACEBOOK_)/.test(key)) delete env[key];
     const child = spawn(process.execPath, ['tests/fixtures/staff-server.cjs'], { env, stdio: ['ignore', 'pipe', 'pipe'] });
     t.after(() => child.kill());
+    let output = '';
     const base = await new Promise((resolve, reject) => {
-      let output = '';
       const timer = setTimeout(() => reject(new Error(output)), 15000);
       child.stdout.on('data', chunk => {
         output += chunk;
@@ -30,7 +30,6 @@ function testStaff(engine, browserType) {
     });
     const browser = await browserType.launch({ ...(engine === 'chromium' && process.env.BROWSER_CHANNEL ? { channel: process.env.BROWSER_CHANNEL } : {}), headless: true });
     t.after(() => browser.close());
-    let fieldSecret;
     for (const role of ['admin', 'editor', 'field']) {
       const viewport = { width: 390, height: 844 };
       // iOS Home Screen apps use persistent storage. Ephemeral WebKit profiles
@@ -53,13 +52,12 @@ function testStaff(engine, browserType) {
       assert.equal(await page.locator('[name="role"]').count(), 0);
       await page.locator('[name="email"]').fill(role + '@srca.test');
       await page.locator('[name="password"]').fill('srca-demo-password');
+      const before = output.length;
       await page.getByRole('button', { name: 'Continue', exact: true }).click();
-      await page.waitForURL('**/login/mfa-setup');
+      await page.waitForURL('**/login/code');
       assert.equal((await context.request.get(base + '/api/app/session')).status(), 401);
-      const secret = (await page.locator('code.key').innerText()).replace(/\s/g, '');
-      if (role === 'field') fieldSecret = secret;
-      await page.locator('[name="code"]').fill(codeAt(secret, Math.floor(Date.now() / 1000 / STEP_SECONDS)));
-      await page.locator('form[action="/login/mfa-setup"] button').click();
+      await page.locator('[name="code"]').fill(await waitForCode(() => output, role + '@srca.test', before));
+      await page.locator('form[action="/login/code"] button').click();
       await page.waitForURL(base + target);
       const session = await (await context.request.get(base + '/api/app/session')).json();
       assert.equal(session.user.role, role);
@@ -128,12 +126,12 @@ function testStaff(engine, browserType) {
       await page.waitForURL(url => url.pathname === '/login');
       assert.equal((await context.request.get(base + '/api/app/session')).status(), 401);
       if (role === 'field') {
+        const beforeFacebook = output.length;
         await page.getByRole('link', { name: 'Continue with Facebook' }).click();
-        await page.waitForURL('**/login/mfa');
+        await page.waitForURL('**/login/code');
         assert.equal((await context.request.get(base + '/api/app/session')).status(), 401);
-        const step = Math.floor(Date.now() / 1000 / STEP_SECONDS);
-        await page.locator('[name="code"]').fill(codeAt(fieldSecret, step + 1));
-        await page.locator('form[action="/login/mfa"] button').click();
+        await page.locator('[name="code"]').fill(await waitForCode(() => output, 'field@srca.test', beforeFacebook));
+        await page.locator('form[action="/login/code"] button').click();
         await page.waitForURL(url => url.pathname === '/app/');
         await page.getByRole('button', { name: 'Sync now' }).waitFor();
         await page.getByText('All records uploaded', { exact: true }).waitFor();

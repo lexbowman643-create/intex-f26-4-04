@@ -1,5 +1,5 @@
 // "Continue with Facebook" for staff: connect on My account, then sign in
-// with Facebook instead of a password. The 6-digit MFA code is still asked.
+// with Facebook instead of a password. The emailed 6-digit code is still asked.
 // See lib/facebook.js for the rules and settings.
 
 const crypto = require('crypto');

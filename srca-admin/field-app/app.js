@@ -47,6 +47,8 @@
     arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
     alert: '<path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4.5M12 17.2v.1"/>',
+    user: '<circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/>',
+    signout: '<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M10 8l-4 4 4 4M6 12h10"/>',
   };
   const icon = (name, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${PATHS[name]}</svg>`;
 
@@ -189,9 +191,17 @@
           ${signedOut ? `<p class="warn-text">Your sign-in has expired. Your records are safe on this phone.</p><a class="button" href="${esc(loginUrl())}">Sign in to upload</a>` : `<button class="button button--quiet button--small" type="button" data-sync>Sync now</button>`}
         </div>
       </section>
-      <p class="footer-note">Signed in as ${esc(user.name)} · ${esc(user.roleLabel)}<br>
-        <button class="link" type="button" data-signout>Sign out</button> · <a href="/field-migration">Move or back up field data</a> · <a href="/account">My account</a><br>
-        ${user.workspace === '/admin' ? '' : '<a href="/admin">Reports and stories</a>'}</p>
+      <section class="account" aria-labelledby="account-h">
+        <div class="account-who">
+          <span class="account-initial" aria-hidden="true">${esc(user.name.trim().charAt(0).toUpperCase())}</span>
+          <span><strong id="account-h">${esc(user.name)}</strong><small>${esc(user.roleLabel)}${user.pillarName ? ` · ${esc(user.pillarName)}` : ''}</small></span>
+        </div>
+        <div class="account-buttons">
+          <a class="button button--outline" href="/account">${icon('user')}My account</a>
+          <button class="button button--signout" type="button" data-signout>${icon('signout')}Sign out</button>
+        </div>
+      </section>
+      <p class="footer-note">${user.workspace === '/admin' ? '' : '<a href="/admin">Reports and stories</a> · '}<a href="/field-migration">Move or back up field data</a></p>
     </div>`);
   }
 

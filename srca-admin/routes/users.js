@@ -1,5 +1,5 @@
 // Staff accounts (admin only): add staff, change roles and pillars,
-// deactivate, and reset passwords or MFA.
+// deactivate, and reset passwords.
 //
 // Decision: accounts are deactivated, never deleted, so the audit log keeps
 // pointing at a real person after someone leaves SRCA.
@@ -112,6 +112,28 @@ router.post('/:id/access', loadTarget, async (req, res, next) => {
   }
 });
 
+// ── Email (sign-in codes go here, so it must be right) ──────────────────────
+
+router.post('/:id/email', loadTarget, async (req, res, next) => {
+  try {
+    const email = users.normalizeEmail(req.body.email);
+    let problem = null;
+    if (!EMAIL.test(email)) problem = 'Enter a valid email address.';
+    else if (email === req.target.email) problem = 'That’s already their email address.';
+    else if (await users.findByEmail(email)) problem = 'Another staff account already uses that email.';
+    if (problem) {
+      flash(req, 'error', problem);
+      return res.redirect('/admin/users');
+    }
+    await users.update(req.target.id, { email });
+    await audit.record(req, 'user.emailChanged', { type: 'staff_user', id: req.target.id }, { from: req.target.email, to: email });
+    flash(req, 'success', `${req.target.name} now signs in with ${email}. Their sign-in codes go there.`);
+    res.redirect('/admin/users');
+  } catch (err) {
+    next(err);
+  }
+});
+
 // ── Deactivate / reactivate ─────────────────────────────────────────────────
 
 router.post('/:id/deactivate', loadTarget, async (req, res, next) => {
@@ -142,17 +164,6 @@ router.post('/:id/reactivate', loadTarget, async (req, res, next) => {
 });
 
 // ── Lost phone / forgotten password ─────────────────────────────────────────
-
-router.post('/:id/reset-mfa', loadTarget, async (req, res, next) => {
-  try {
-    await users.update(req.target.id, { mfaSecret: null, mfaEnabled: false, mfaLastCounter: -1 });
-    await audit.record(req, 'user.mfaReset', { type: 'staff_user', id: req.target.id });
-    flash(req, 'success', `${req.target.name} will set up two-step sign-in again at their next sign-in.`);
-    res.redirect('/admin/users');
-  } catch (err) {
-    next(err);
-  }
-});
 
 router.post('/:id/reset-password', loadTarget, async (req, res, next) => {
   try {

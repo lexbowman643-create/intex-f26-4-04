@@ -1,4 +1,4 @@
-// Test-only HTTP harness: real auth, passwords, MFA and CSRF; fake users/audit
+// Test-only HTTP harness: real auth, passwords, email codes and CSRF; fake users/audit/mail
 // and an isolated in-memory session store. Never included in deployment ZIPs.
 const path = require('node:path');
 const { createRequire } = require('node:module');
@@ -6,10 +6,10 @@ const appRequire = createRequire(path.resolve('srca-admin/package.json'));
 const express = appRequire('express');
 const session = appRequire('express-session');
 const passwords = appRequire('./lib/passwords');
-const totp = appRequire('./lib/totp');
+require('./email-code.cjs').fakeMailer();
 (async () => {
   const user = { id: 1, email: 'admin@srca.test', name: 'Test Admin', role: 'admin', pillarId: null,
-    isActive: true, mfaEnabled: true, mfaSecret: totp.generateSecret(), mfaLastCounter: -1,
+    isActive: true,
     mustChangePassword: process.env.TEST_FORCE_PASSWORD_CHANGE === 'on',
     passwordHash: await passwords.hashPassword('test-password-12345') };
   const events = [];

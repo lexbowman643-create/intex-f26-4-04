@@ -2,6 +2,8 @@
 //   POST /api/public/inquiries                 the inquiry / contact form
 //   GET  /api/public/results                   headline results from approved field entries
 //   GET  /api/public/content/:slug             published page / pillar / business / story text
+//   GET  /api/public/university-problems       open problems for student teams
+//   POST /api/public/university-applications   student team applications
 //
 // Mounted before sessions, so public visitors never get a session cookie.
 // Protection instead of CSRF tokens: form posts must come from this site
@@ -20,6 +22,7 @@ const { EMAIL } = require('../lib/web');
 
 const donations = require('../lib/donations');
 const sharing = require('../lib/donation-sharing');
+const university = require('../lib/university');
 
 const router = express.Router();
 
@@ -104,6 +107,22 @@ router.post('/donations/checkout', sameSite, limiter(), needDatabase, async (req
   } catch (err) {
     console.error(`[donations] ${err.message}`);
     reply(req, res, 502, { ok: false, errors: ['We couldn’t start the payment. Please try again in a moment.'] });
+  }
+});
+
+// ── University applications ─────────────────────────────────────────────────
+
+router.post('/university-applications', sameSite, limiter(), needDatabase, async (req, res, next) => {
+  try {
+    if (req.body.website) return reply(req, res, 200, { ok: true });
+    const app = university.cleanApplication(req.body);
+    const errors = university.applicationProblems(app);
+    if (!(await university.openProblem(app.problemId))) errors.push('That problem isn’t open for applications.');
+    if (errors.length) return reply(req, res, 400, { ok: false, errors });
+    await university.createApplication(app);
+    reply(req, res, 200, { ok: true });
+  } catch (err) {
+    next(err);
   }
 });
 
@@ -196,6 +215,14 @@ router.get('/content/:slug', needDatabase, async (req, res, next) => {
     const item = await content.published(req.params.slug);
     if (!item) return res.status(404).json({ error: 'not-found' });
     res.json(item);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/university-problems', needDatabase, async (req, res, next) => {
+  try {
+    res.json({ problems: await university.openProblems() });
   } catch (err) {
     next(err);
   }

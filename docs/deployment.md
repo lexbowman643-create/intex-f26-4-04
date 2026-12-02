@@ -4,8 +4,8 @@ Before deploying hostname separation, complete the DNS/certificate, origin-varia
 provider-callback and device steps in [the rollout guide](hostname-separation.md).
 The workflow verifies both hostnames and rejects mixed routing after deployment.
 
-Normal password + MFA authentication is the production default. For explicitly
-authorized temporary testing, `MFA_TEST_MODE=on` skips MFA only after valid
+Normal password + emailed 6-digit code is the production default (needs `MAIL_FROM` and SES). For explicitly
+authorized temporary testing, `MFA_TEST_MODE=on` skips the code only after valid
 password verification. Remove it or set it to `off` before judging/client
 handoff; after all instances restart, bypass sessions are invalidated on next
 use. `DEV_LOGIN` never enables passwordless production login. See the
@@ -17,7 +17,7 @@ check: Node.js 24 tests plus runtime ZIP validation, with no OIDC token or AWS
 access. Configure this check as required in branch protection to prevent merging
 failures; merely adding a workflow does not enforce branch protection. The tests
 cover fixed-port startup, public News/donation routes, local image/font delivery
-under production CSP, MFA enrollment and the field app cache/sync routes.
+under production CSP, the email code sign-in and the field app cache/sync routes.
 
 `.github/workflows/deploy.yml` deploys pushes to `main`. To redeploy manually,
 open GitHub Actions > Deploy INTEX production > Run workflow and choose **main**.

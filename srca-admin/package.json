@@ -24,7 +24,7 @@
     "express-rate-limit": "^7.5.0",
     "express-session": "^1.18.1",
     "helmet": "^8.0.0",
-    "pg": "^8.13.1",
-    "qrcode": "^1.5.4"
+    "jpeg-js": "^0.4.4",
+    "pg": "^8.13.1"
   }
 }

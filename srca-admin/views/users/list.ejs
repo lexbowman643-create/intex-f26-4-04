@@ -10,7 +10,7 @@
 
 <div class="table-wrap">
 <table>
-  <thead><tr><th scope="col">Name</th><th scope="col">Role and pillar</th><th scope="col">Two-step</th><th scope="col">Last sign-in</th><th scope="col">Actions</th></tr></thead>
+  <thead><tr><th scope="col">Name</th><th scope="col">Role and pillar</th><th scope="col">Sign-in</th><th scope="col">Last sign-in</th><th scope="col">Actions</th></tr></thead>
   <tbody>
   <% staff.forEach(s => { const self = s.id === user.id; %>
     <tr class="<%= s.isActive ? '' : 'inactive' %>">
@@ -34,7 +34,15 @@
           <button class="button button--small" type="submit">Save</button>
         </form>
       </td>
-      <td><%= s.mfaEnabled ? 'On' : 'Not set up' %><% if (facebookNames.has(s.id)) { %><br><span class="small muted">Facebook: <%= facebookNames.get(s.id) %></span>
+      <td>Password + email code
+        <details class="small"><summary>Change email</summary>
+          <form method="post" action="/admin/users/<%= s.id %>/email" class="form-inline" data-confirm="Change the email for <%= s.name %>? Their sign-in codes will go to the new address.">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <label class="sr-only" for="email-<%= s.id %>">New email for <%= s.name %></label>
+            <input id="email-<%= s.id %>" name="email" type="email" value="<%= s.email %>" required maxlength="254">
+            <button class="button button--small" type="submit">Save</button>
+          </form>
+        </details><% if (facebookNames.has(s.id)) { %><br><span class="small muted">Facebook: <%= facebookNames.get(s.id) %></span>
         <form method="post" action="/admin/users/<%= s.id %>/facebook-disconnect" data-confirm="Disconnect Facebook from <%= s.name %>'s account?"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="link small" type="submit">Disconnect Facebook</button></form><% } %></td>
       <td class="small"><%= s.lastLoginAt ? new Date(s.lastLoginAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) : 'Never' %></td>
       <td class="actions">
@@ -44,7 +52,6 @@
           </form>
         <% } %>
         <% action('reset-password', 'Reset password', `Give ${s.name} a new temporary password?`) %>
-        <% if (s.mfaEnabled) action('reset-mfa', 'Reset two-step', `Reset two-step sign-in for ${s.name}? They'll set it up again at next sign-in.`) %>
         <% if (s.isActive && !self) action('deactivate', 'Deactivate', `Deactivate ${s.name}? They won't be able to sign in. Their history is kept.`) %>
         <% if (!s.isActive) action('reactivate', 'Reactivate') %>
       </td>
