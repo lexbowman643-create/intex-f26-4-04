@@ -74,7 +74,7 @@ async function optionalQuery(text, params = []) {
   try {
     return await query(text, params);
   } catch (err) {
-    if (err.code === '42P01') {
+    if (err.code === '42P01' || err.code === '42703') { // missing table or column: schema.sql not rerun yet
       warn(`table for "${text.trim().split(/\s+/).slice(0, 6).join(' ')}"`, err, 'not created yet, showing "—"');
       return null;
     }

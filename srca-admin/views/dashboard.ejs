@@ -21,6 +21,7 @@
       <% if (can('entries.view')) { %><a href="/admin/entries"><%= can('entries.review') ? 'Review' : 'View' %> entries</a><% } %></div>
     <% if (can('crm.view')) { %>
       <div class="<%= queue.overdueInquiries ? 'tile--warn' : '' %>"><dt>No reply after <%= responseDays %> business days</dt><dd><%= show(queue.overdueInquiries) %></dd><a href="/admin/inquiries">Open inquiries</a></div>
+      <div class="<%= queue.aiToApprove ? 'tile--warn' : '' %>"><dt>AI categories and draft replies to approve</dt><dd><%= show(queue.aiToApprove) %></dd><a href="/admin/inquiries?view=review">Approve them</a></div>
       <div><dt>Open inquiries assigned to you</dt><dd><%= show(queue.myInquiries) %></dd></div>
       <div><dt>All open inquiries</dt><dd><%= show(queue.openInquiries) %></dd></div>
     <% } %>

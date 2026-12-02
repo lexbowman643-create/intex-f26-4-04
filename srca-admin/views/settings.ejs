@@ -10,13 +10,13 @@
   <label>Subject <input name="autoreply_subject" value="<%= values.autoreply_subject %>" required maxlength="200"></label>
   <label>Message <textarea name="autoreply_body" rows="7" required><%= values.autoreply_body %></textarea></label>
   <h2 class="h3">AI features</h2>
-  <label class="choice"><input type="checkbox" name="ai_enabled" <%= values.ai_enabled === 'on' ? 'checked' : '' %>> <span>Use AI for inquiry triage and reply drafts. When off, simple rules and templates are used instead.</span></label>
+  <label class="choice"><input type="checkbox" name="ai_enabled" <%= values.ai_enabled === 'on' ? 'checked' : '' %>> <span>Use AI to suggest each inquiry’s category and draft a first reply. Staff approve every suggestion and every email. When off, simple rules and templates are used instead.</span></label>
   <button class="button" type="submit">Save</button>
 </form>
 <aside class="card">
   <h2 class="h3" style="margin-top: 0">Connected services</h2>
   <dl class="facts small">
-    <dt>AI</dt><dd><%= status.aiKey ? `Claude API key set (model ${status.aiModel})` : 'Not configured: set ANTHROPIC_API_KEY' %><%= status.aiKey && values.ai_enabled !== 'on' ? ' · switched off here' : '' %></dd>
+    <dt>AI</dt><dd><%= status.aiKey ? `${status.aiName} API key set (model ${status.aiModel})` : 'Not configured: set GEMINI_API_KEY' %><%= status.aiKey && values.ai_enabled !== 'on' ? ' · switched off here' : '' %></dd>
     <dt>Donations</dt><dd><%= status.payments %></dd>
     <dt>Email</dt><dd><%= status.mail ? `Sending as ${status.mailFrom} (Amazon SES)` : 'Not configured: set MAIL_FROM. Emails are kept in each contact’s outbox but not delivered.' %></dd>
   </dl>

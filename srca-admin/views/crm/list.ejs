@@ -3,7 +3,7 @@
 <div class="heading-row"><h1>Inquiries & contacts</h1></div>
 <% if (flash) { %><p class="alert alert--<%= flash.type %>" role="status"><%= flash.message %></p><% } %>
 <p class="muted small">Donors, funders, partners and everyone who sent the inquiry form. One record per email address, so repeat messages land together.
-  AI triage: <strong><%= aiLive ? 'on (Claude)' : 'rules only' %></strong><% if (accuracy.triaged) { %> · staff changed the suggestion on <%= accuracy.changed %> of <%= accuracy.triaged %> inquiries<% } %>.</p>
+  AI suggestions: <strong><%= aiLive ? `on (${aiName})` : 'rules only' %></strong>, each waits for a person to approve<% if (accuracy.triaged) { %> · staff changed the suggestion on <%= accuracy.changed %> of <%= accuracy.triaged %> inquiries<% } %>.</p>
 
 <form method="get" class="toolbar" role="search">
   <label>Search <input type="search" name="q" value="<%= filters.q %>" placeholder="Name, email, organization"></label>
@@ -11,11 +11,14 @@
   <label>Status <select name="status"><option value="">All</option><% crm.STATUSES.forEach(s => { %><option <%= filters.status === s ? 'selected' : '' %>><%= s %></option><% }) %></select></label>
   <label>Pillar <select name="pillar"><option value="">All</option><% pillars.forEach(p => { %><option value="<%= p.id %>" <%= String(filters.pillar) === String(p.id) ? 'selected' : '' %>><%= p.name %></option><% }) %></select></label>
   <label>Owner <select name="owner"><option value="">Anyone</option><option value="0" <%= filters.owner === '0' ? 'selected' : '' %>>Unassigned</option><% owners.forEach(o => { %><option value="<%= o.id %>" <%= String(filters.owner) === String(o.id) ? 'selected' : '' %>><%= o.name %></option><% }) %></select></label>
-  <label>Show <select name="view"><option value="">Active</option><option value="spam" <%= filters.view === 'spam' ? 'selected' : '' %>>Spam</option><option value="archived" <%= filters.view === 'archived' ? 'selected' : '' %>>Archived</option></select></label>
+  <label>Show <select name="view"><option value="">Active</option><option value="spam" <%= filters.view === 'spam' ? 'selected' : '' %>>Spam</option><option value="archived" <%= filters.view === 'archived' ? 'selected' : '' %>>Archived</option><option value="review" <%= filters.view === 'review' ? 'selected' : '' %>>Waiting for approval</option></select></label>
   <button class="button button--small" type="submit">Filter</button>
   <a class="small" href="/admin/inquiries">Clear</a>
 </form>
 
+<% if (toReview && filters.view !== 'review') { %>
+  <p class="alert" role="note"><strong><%= toReview %></strong> <%= toReview === 1 ? 'inquiry has' : 'inquiries have' %> an AI category or draft reply waiting for approval. <a href="/admin/inquiries?view=review">Show them</a></p>
+<% } %>
 <% const overdue = contacts.filter(c => c.overdue).length; if (overdue) { %>
   <p class="alert alert--error" role="note"><strong><%= overdue %></strong> <%= overdue === 1 ? 'contact has' : 'contacts have' %> had no staff reply for <%= crm.RESPONSE_DAYS %> or more business days.</p>
 <% } %>
@@ -27,7 +30,7 @@
   <tbody>
   <% contacts.forEach(c => { %>
     <tr class="<%= c.overdue ? 'overdue' : '' %>">
-      <td><a href="/admin/inquiries/<%= c.id %>"><strong><%= c.name %></strong></a><br><span class="small muted"><%= c.email %><%= c.organization ? ` · ${c.organization}` : '' %></span>
+      <td><a href="/admin/inquiries/<%= c.id %>"><strong><%= c.name %></strong></a><% if (c.toReview) { %> <span class="badge badge--warn">To approve</span><% } %><br><span class="small muted"><%= c.email %><%= c.organization ? ` · ${c.organization}` : '' %></span>
         <% if (c.overdue) { %><br><span class="badge badge--warn">No reply · <%= c.waitingDays %> business days</span><% } %></td>
       <td><%= crm.TYPE_LABELS[c.type] %></td>
       <td class="small"><%= c.pillars.join(', ') || '—' %></td>

@@ -120,7 +120,7 @@ The CRM, content, consent, donations and settings screens store their data only 
 
 | Screen | Who | What it does |
 | --- | --- | --- |
-| Inquiries & contacts | Manager, Admin | One contact per email (repeat submitters merged). Inquiries come from the public form. Filters: type, status, pillar, owner, search. Status pipeline New → Contacted → In conversation → Partner/Donor → Closed. Notes, extra people, owner, a flag after 5 business days with no reply, spam view, archive. AI triage suggestion (type, pillar, likely value, spam, owner); staff changes are logged in `triage_overrides` for the accuracy report. Draft reply → edit → send. Admins: CSV export (Exports) and permanent delete (type the email to confirm). |
+| Inquiries & contacts | Manager, Admin | One contact per email (repeat submitters merged). Inquiries come from the public form. Filters: type, status, pillar, owner, search. Status pipeline New → Contacted → In conversation → Partner/Donor → Closed. Notes, extra people, owner, a flag after 5 business days with no reply, spam view, archive. AI category suggestion (type, pillar, likely value, spam, owner) and a draft reply, both waiting for staff approval; changes to the suggestion are logged in `triage_overrides` for the accuracy report. Admins: CSV export (Exports) and permanent delete (type the email to confirm). |
 | Field entries | Manager, Admin review; Staff view their pillar | Approve, or reject with a note the field worker sees in the app. Self-approval allowed and flagged in the audit log. Sync conflicts screen: both versions side by side. |
 | Site content | Manager, Admin publish; Staff draft stories only | Pages, pillar pages, business profiles, stories. Every save is a new version; publish any version; restore old versions as drafts; take off the public site. Stories need recorded consent before publishing. |
 | Photos & consent | Manager, Admin | Every photo and story with who consented and when; children view; withdraw (off the public site immediately) and restore. |
@@ -139,13 +139,17 @@ Mounted before sessions, so visitors get no cookie. Protected by a same-site Ori
 
 ### AI (documented for the client)
 
-- **Service:** Anthropic Claude API (Messages endpoint), called from `lib/ai.js`. Model set by `AI_MODEL` (default: a small, low-cost model). The key goes in `ANTHROPIC_API_KEY` (Secrets Manager → Beanstalk environment property).
+- **Service:** Google's Gemini API (`generateContent`), called from `lib/ai.js`. The key goes in `GEMINI_API_KEY` (Secrets Manager → Beanstalk environment property); `GEMINI_MODEL` overrides the default Flash model. If no Gemini key is set, `ANTHROPIC_API_KEY` (Claude) is used instead.
+- **What it does, and how staff approve it:**
+  - *Category suggestion:* when an inquiry arrives, the AI suggests its type, pillar, likely value, spam flag and an owner. **Nothing on the record changes until a staff member approves it** on the contact page (they can adjust any field first, or dismiss it). Changes from the suggestion are logged in `triage_overrides`.
+  - *Draft reply:* a first reply is drafted at the same time (not for likely spam). It waits in the contact's reply box; **nothing is sent until a staff member edits it and clicks Approve and send**, or they discard it. *Redo the draft* asks for a new one.
+  - The standard auto-reply ("thanks, we got your message", Settings) is a fixed template and still goes out straight away; it isn't AI-written.
+  - Waiting items show on the dashboard ("AI categories and draft replies to approve") and with a *To approve* badge and filter on Inquiries & contacts.
 - **Data sent:**
-  - *Triage and reply drafts:* only what the inquirer wrote about themselves (type, organization, pillars, giving range, message), never their email or phone.
+  - Only what the inquirer wrote about themselves (type, organization, pillars, giving range, message), never their email or phone.
   - No beneficiary personal information is ever sent.
-- **A person approves everything:** nothing AI-written is sent automatically. Replies are sent by staff.
-- **If the service is unavailable** (no key, switched off in Settings, slow over 15 s, or erroring), every feature falls back to keyword rules and templates, labelled "Rules" or "template" in the UI.
-- **Monthly cost:** fill in from Anthropic's current pricing × expected volume, which is a few hundred short requests a month at SRCA's scale.
+- **If the service is unavailable** (no key, switched off in Settings, slow over 20 s, or erroring), both features fall back to keyword rules and a template, labelled "Rules" in the UI, and still wait for approval.
+- **Monthly cost:** fill in from Google's current Gemini pricing (a free tier exists for low volume) × expected volume, which is a few hundred short requests a month at SRCA's scale.
 - **Accuracy:** run the 30+ sample inquiries through the form. The CRM page shows how many suggestions staff changed (`triage_overrides`).
 
 ### Email
@@ -253,7 +257,7 @@ Tested against PostgreSQL 16 with these roles: the admin and role tests, plus th
 | `routes/media.js`, `lib/media.js` | Photos & consent |
 | `routes/settings.js`, `lib/catalog.js`, `lib/settings.js` | Settings |
 | `routes/public-api.js` | Public endpoints used by the website |
-| `lib/ai.js`, `lib/mailer.js` | Claude API with rules fallback; email outbox + SES |
+| `lib/ai.js`, `lib/mailer.js` | Gemini (or Claude) API with rules fallback; email outbox + SES |
 
 ## Adding a screen
 

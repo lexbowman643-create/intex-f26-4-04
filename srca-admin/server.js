@@ -174,13 +174,13 @@ app.use((err, req, res, next) => {
   if (res.headersSent) return next(err);
   const dbDown = DB_DOWN.includes(err.code) || /timeout exceeded when trying to connect/i.test(err.message);
   // A table the code needs doesn't exist: the database is behind the code.
-  if (err.code === '42P01') {
-    const table = (String(err.message).match(/relation "([^"]+)"/) || [])[1] || 'a table';
+  if (err.code === '42P01' || err.code === '42703') {
+    const table = (String(err.message).match(/(?:relation|column) "([^"]+)"/) || [])[1] || 'a table';
     console.error(`[db] Missing table ${table}: run srca-admin/db/schema.sql as srca_owner on this database.`);
     if (req.path.startsWith('/api/')) return res.status(503).json({ error: 'database-update-needed' });
     return res.status(503).render('error', {
       title: 'This page needs a database update',
-      message: `The database doesn’t have the “${table}” table yet. An admin needs to run srca-admin/db/schema.sql as srca_owner on this database (see the README). Nothing was lost.`,
+      message: `The database doesn’t have “${table}” yet. An admin needs to run srca-admin/db/schema.sql as srca_owner on this database (see the README). Nothing was lost.`,
     });
   }
   // Log a one-line reason for a down database; full details for anything else.

@@ -1,13 +1,17 @@
 // AI helpers: inquiry triage and draft replies.
 //
-// Service: Anthropic's Claude API (Messages endpoint), called with fetch.
-//   ANTHROPIC_API_KEY  enables it (store in Secrets Manager / Beanstalk env)
-//   AI_MODEL           optional; defaults to a small, cheap model
-// The "AI features" setting (Settings screen) can switch it off.
+// Services (called with fetch; the first key that is set is used):
+//   GEMINI_API_KEY     Google's Gemini API (generateContent endpoint)
+//   GEMINI_MODEL       optional; defaults to a fast, cheap Flash model
+//   ANTHROPIC_API_KEY  Anthropic's Claude API, if no Gemini key is set
+//   AI_MODEL           optional Claude model override
+// Keep keys in Beanstalk environment properties / Secrets Manager, never in git.
+// The "AI features" setting (Settings screen) can switch AI off.
 //
 // Rules for every feature (client requirements):
-//  - A person reviews and approves every output before it reaches anyone
-//    outside SRCA. Nothing here sends anything.
+//  - A person reviews and approves every output. Triage suggestions change
+//    nothing until a staff member approves them, and draft replies are only
+//    sent when a staff member clicks "Approve and send". Nothing here sends.
 //  - No beneficiary personal information and no photos are sent. Triage and
 //    replies send only what the inquirer wrote about themselves (no email or
 //    phone).
@@ -16,36 +20,59 @@
 
 const settings = require('./settings');
 
-const API_URL = 'https://api.anthropic.com/v1/messages';
-const MODEL = process.env.AI_MODEL || 'claude-haiku-5-5';
-const TIMEOUT_MS = 15000;
+const GEMINI_URL = process.env.GEMINI_API_URL || 'https://generativelanguage.googleapis.com/v1beta/models'; // override only for tests
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash';
+const CLAUDE_URL = 'https://api.anthropic.com/v1/messages';
+const CLAUDE_MODEL = process.env.AI_MODEL || 'claude-haiku-5-5';
+const TIMEOUT_MS = 20000;
 const TYPES = ['donor', 'funder', 'university', 'business', 'volunteer', 'other'];
 
+/** 'gemini', 'claude' or null, from which key is set. */
+function provider() {
+  if (process.env.GEMINI_API_KEY) return 'gemini';
+  if (process.env.ANTHROPIC_API_KEY) return 'claude';
+  return null;
+}
+const PROVIDER_LABELS = { gemini: 'Gemini', claude: 'Claude', rules: 'Rules' };
+const MODEL = provider() === 'claude' ? CLAUDE_MODEL : GEMINI_MODEL;
+
 async function available() {
-  return Boolean(process.env.ANTHROPIC_API_KEY) && (await settings.get('ai_enabled')) === 'on';
+  return Boolean(provider()) && (await settings.get('ai_enabled')) === 'on';
 }
 
-/** One call to Claude. Returns the text reply, or throws. */
-async function ask(system, prompt, maxTokens = 700) {
+async function post(url, headers, body) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
-    const response = await fetch(API_URL, {
-      method: 'POST',
-      signal: controller.signal,
-      headers: {
-        'content-type': 'application/json',
-        'x-api-key': process.env.ANTHROPIC_API_KEY,
-        'anthropic-version': '2023-06-01',
-      },
-      body: JSON.stringify({ model: MODEL, max_tokens: maxTokens, system, messages: [{ role: 'user', content: prompt }] }),
-    });
-    if (!response.ok) throw new Error(`Claude API ${response.status}`);
-    const data = await response.json();
-    return (data.content || []).filter(part => part.type === 'text').map(part => part.text).join('').trim();
+    const response = await fetch(url, { method: 'POST', signal: controller.signal, headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
+    if (!response.ok) {
+      const detail = await response.text().catch(() => '');
+      throw new Error(`${provider()} API ${response.status} ${detail.slice(0, 200)}`);
+    }
+    return await response.json();
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** One call to the configured AI. Returns the text reply, or throws. */
+async function ask(system, prompt, { maxTokens = 700, json = false } = {}) {
+  if (provider() === 'gemini') {
+    const data = await post(`${GEMINI_URL}/${encodeURIComponent(GEMINI_MODEL)}:generateContent`, { 'x-goog-api-key': process.env.GEMINI_API_KEY }, {
+      systemInstruction: { parts: [{ text: system }] },
+      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      // Room for the model's own reasoning as well as the answer.
+      generationConfig: { maxOutputTokens: maxTokens + 2048, temperature: json ? 0.1 : 0.6, ...(json ? { responseMimeType: 'application/json' } : {}) },
+    });
+    const parts = (((data.candidates || [])[0] || {}).content || {}).parts || [];
+    const text = parts.filter(part => typeof part.text === 'string' && !part.thought).map(part => part.text).join('').trim();
+    if (!text) throw new Error(`Gemini returned no text (${((data.candidates || [])[0] || {}).finishReason || 'no candidates'})`);
+    return text;
+  }
+  const data = await post(CLAUDE_URL, { 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' }, {
+    model: CLAUDE_MODEL, max_tokens: maxTokens, system, messages: [{ role: 'user', content: prompt }],
+  });
+  return (data.content || []).filter(part => part.type === 'text').map(part => part.text).join('').trim();
 }
 
 function firstJson(text) {
@@ -91,7 +118,7 @@ async function triage(inquiry) {
     const reply = await ask(
       'You triage inquiries for Solomon Rise & Care Association (SRCA), a small charity in the Solomon Islands working on three pillars: 1 Education, 2 Basic human needs (clean water, shelter), 3 Job creation (small businesses). Reply with JSON only.',
       `Classify this inquiry.\n\nVisitor-chosen type: ${inquiry.type}\nOrganization: ${inquiry.organization || '(none)'}\nPillars ticked: ${inquiry.interests || '(none)'}\nSupport offered: ${inquiry.supportType || '(none)'}\nGiving range: ${inquiry.givingRange || '(none)'}\nMessage:\n"""${String(inquiry.message).slice(0, 3000)}"""\n\nReturn {"type": one of ${JSON.stringify(TYPES)}, "pillar": 1, 2, 3 or null, "value": "low"|"medium"|"high" (likely value of the relationship to SRCA), "spam": true|false, "reason": one short sentence}.`,
-      300,
+      { maxTokens: 300, json: true },
     );
     const out = firstJson(reply);
     return {
@@ -100,7 +127,7 @@ async function triage(inquiry) {
       value: ['low', 'medium', 'high'].includes(out.value) ? out.value : 'medium',
       spam: out.spam === true,
       reason: String(out.reason || '').slice(0, 300),
-      source: 'claude',
+      source: provider(),
     };
   } catch (err) {
     console.warn(`[ai] triage fell back to rules: ${err.message}`);
@@ -134,13 +161,13 @@ async function draftReply(contact, inquiry, staffName) {
     const body = await ask(
       'You draft warm, brief first replies to inquiries for Solomon Rise & Care Association (SRCA), a small charity in the Solomon Islands (education, clean water and shelter, job creation through small businesses). A staff member will edit and send your draft. Never promise money, dates or outcomes. Plain text only, no subject line, under 150 words.',
       `Write the reply body. Sign it from "${staffName}, Solomon Rise & Care Association".\n\nTheir first name: ${String(contact.name || contact.fullName || '').split(' ')[0]}\nThey describe themselves as: ${inquiry.type}${contact.organization ? ` at ${contact.organization}` : ''}\nTheir message:\n"""${String(inquiry.message).slice(0, 3000)}"""`,
-      500,
+      { maxTokens: 500 },
     );
-    return { subject: 'Re: your message to SRCA', body, source: 'claude' };
+    return { subject: 'Re: your message to SRCA', body: body.replace(/^subject:.*\n+/i, ''), source: provider() };
   } catch (err) {
     console.warn(`[ai] draft reply fell back to rules: ${err.message}`);
     return replyRules(contact, inquiry, staffName);
   }
 }
 
-module.exports = { triage, triageRules, draftReply, available, MODEL };
+module.exports = { triage, triageRules, draftReply, available, provider, PROVIDER_LABELS, MODEL };

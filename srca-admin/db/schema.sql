@@ -337,6 +337,28 @@ CREATE TABLE IF NOT EXISTS entry_workers (
 );
 CREATE INDEX IF NOT EXISTS entry_workers_user ON entry_workers (user_id);
 
+-- ── AI suggestions wait for a person (Dec 1) ─────────────────────────────────
+-- AI (Gemini, or Claude) suggests each inquiry's type, pillar, owner and spam
+-- flag, and drafts a first reply. Nothing changes and nothing is sent until a
+-- staff member approves: ai_review and draft_status record that decision.
+ALTER TABLE inquiries DROP CONSTRAINT IF EXISTS inquiries_ai_source_check;
+ALTER TABLE inquiries ADD CONSTRAINT inquiries_ai_source_check CHECK (ai_source IN ('gemini', 'claude', 'rules'));
+ALTER TABLE inquiries ADD COLUMN IF NOT EXISTS ai_review VARCHAR(10);
+ALTER TABLE inquiries ADD COLUMN IF NOT EXISTS ai_reviewed_by INT REFERENCES staff_users (user_id);
+ALTER TABLE inquiries ADD COLUMN IF NOT EXISTS ai_reviewed_at TIMESTAMPTZ;
+ALTER TABLE inquiries ADD COLUMN IF NOT EXISTS draft_subject VARCHAR(200);
+ALTER TABLE inquiries ADD COLUMN IF NOT EXISTS draft_body TEXT;
+ALTER TABLE inquiries ADD COLUMN IF NOT EXISTS draft_source VARCHAR(10);
+ALTER TABLE inquiries ADD COLUMN IF NOT EXISTS draft_status VARCHAR(10);
+ALTER TABLE inquiries ADD COLUMN IF NOT EXISTS draft_created_at TIMESTAMPTZ;
+DO $$ BEGIN
+  ALTER TABLE inquiries ADD CONSTRAINT inquiries_ai_review_check CHECK (ai_review IN ('pending', 'approved', 'dismissed'));
+  ALTER TABLE inquiries ADD CONSTRAINT inquiries_draft_status_check CHECK (draft_status IN ('pending', 'sent', 'discarded'));
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+-- Suggestions made before this change were applied automatically: treat them as reviewed.
+UPDATE inquiries SET ai_review = 'approved' WHERE ai_source IS NOT NULL AND ai_review IS NULL;
+
 -- ── Time clock (Dec 1) ──────────────────────────────────────────────────────
 -- Staff clock in and out at a business from the field app. Business reports
 -- (hours_from = 'clock') take each person's hours for the month from here.

@@ -111,9 +111,10 @@ async function createInquiry(inquiry) {
 }
 
 /**
- * After a submission is saved: AI triage, then auto-reply and notification.
- * Runs after the visitor already has their "thank you", so a slow AI service
- * never delays them. Errors are logged, never lost silently.
+ * After a submission is saved: AI triage suggestion and a draft reply (both
+ * wait for a staff member to approve), then the standard auto-reply and a
+ * notification. Runs after the visitor already has their "thank you", so a
+ * slow AI service never delays them. Errors are logged, never lost silently.
  */
 async function afterSubmission(saved, inquiry) {
   try {
@@ -124,12 +125,20 @@ async function afterSubmission(saved, inquiry) {
     // Suggest the least-busy staff member (the current owner, if there is one).
     const staff = await owners();
     const suggestedOwner = saved.ownerId || (staff.slice().sort((a, b) => a.open - b.open)[0] || {}).id || null;
+    // A suggestion only: the contact's type, pillar, owner and spam flag stay as
+    // they are until a staff member approves it on the contact page.
     await query(
       `UPDATE inquiries SET ai_type = $2, ai_pillar_id = $3, ai_value = $4, ai_spam = $5, ai_owner_user_id = $6,
-         ai_source = $7, ai_reason = $8, is_spam = $5 WHERE inquiry_id = $1`,
+         ai_source = $7, ai_reason = $8, ai_review = 'pending' WHERE inquiry_id = $1`,
       [saved.inquiryId, suggestion.type, suggestion.pillarId, suggestion.value, suggestion.spam, suggestedOwner, suggestion.source, suggestion.reason],
     );
-    if (suggestion.spam) return; // no emails for likely spam; staff can un-flag it
+    if (suggestion.spam) return; // likely spam: no emails and no draft until a person looks
+
+    // A first reply, drafted now so it's ready when staff open the inquiry.
+    // It waits for approval; nothing is sent from here.
+    const signer = suggestedOwner ? ((staff.find(s => s.id === suggestedOwner) || {}).name || 'The SRCA team') : 'The SRCA team';
+    const draft = await ai.draftReply({ name: inquiry.name, organization: inquiry.organization }, { type: suggestion.type, message: inquiry.message }, signer);
+    await saveDraft(saved.inquiryId, draft);
 
     const values = await settings.all();
     const first = inquiry.name.split(' ')[0];
@@ -145,7 +154,7 @@ async function afterSubmission(saved, inquiry) {
       await mailer.send({
         kind: 'notify', to: r.email, inquiryId: saved.inquiryId,
         subject: `New ${TYPE_LABELS[inquiry.type].toLowerCase()} inquiry from ${inquiry.name}`,
-        body: `${inquiry.name}${inquiry.organization ? ` (${inquiry.organization})` : ''} sent an inquiry${saved.repeat ? ' (they have written before)' : ''}.\n\n${inquiry.message.slice(0, 500)}\n\nOpen it in the SRCA staff site: /admin/inquiries/${saved.contactId}`,
+        body: `${inquiry.name}${inquiry.organization ? ` (${inquiry.organization})` : ''} sent an inquiry${saved.repeat ? ' (they have written before)' : ''}.\n\n${inquiry.message.slice(0, 500)}\n\nA suggested category and a draft reply are waiting for your approval in the SRCA staff site: /admin/inquiries/${saved.contactId}`,
       });
     }
   } catch (err) {
@@ -164,6 +173,7 @@ async function listContacts({ type, status, pillar, owner, q, spam, archived } =
             (SELECT MIN(i.received_at) FROM inquiries i WHERE i.contact_id = c.contact_id AND i.first_response_at IS NULL AND NOT i.is_spam) AS oldest_unanswered,
             (SELECT COUNT(*) FROM inquiries i WHERE i.contact_id = c.contact_id)::int AS inquiry_count,
             (SELECT BOOL_AND(i.is_spam) FROM inquiries i WHERE i.contact_id = c.contact_id) AS all_spam,
+            (SELECT COUNT(*) FROM inquiries i WHERE i.contact_id = c.contact_id AND (i.ai_review = 'pending' OR i.draft_status = 'pending'))::int AS to_review,
             ARRAY(SELECT p.pillar_name FROM contact_pillars cp JOIN pillars p ON p.pillar_id = cp.pillar_id WHERE cp.contact_id = c.contact_id ORDER BY p.pillar_id) AS pillars
      FROM contacts c LEFT JOIN staff_users u ON u.user_id = c.owner_user_id
      WHERE ($1::text IS NULL OR c.contact_type = $1)
@@ -180,7 +190,7 @@ async function listContacts({ type, status, pillar, owner, q, spam, archived } =
     .map(r => ({
       id: r.contact_id, type: r.contact_type, name: r.full_name, email: r.email, organization: r.organization, status: r.status,
       ownerId: r.owner_user_id, ownerName: r.owner_name, lastInquiryAt: r.last_inquiry_at, inquiryCount: r.inquiry_count,
-      pillars: r.pillars, spam: r.all_spam === true,
+      pillars: r.pillars, spam: r.all_spam === true, toReview: r.to_review,
       overdue: Boolean(r.oldest_unanswered) && businessDaysSince(r.oldest_unanswered) >= RESPONSE_DAYS,
       waitingDays: r.oldest_unanswered ? businessDaysSince(r.oldest_unanswered) : null,
     }))
@@ -220,6 +230,68 @@ async function getContact(id) {
     })),
     emails: emails.rows,
   };
+}
+
+// ── Approving AI suggestions and drafts ─────────────────────────────────────
+
+async function saveDraft(inquiryId, draft) {
+  await query(
+    `UPDATE inquiries SET draft_subject = $2, draft_body = $3, draft_source = $4, draft_status = 'pending', draft_created_at = NOW() WHERE inquiry_id = $1`,
+    [inquiryId, text(draft.subject, 200), text(draft.body, 10000), draft.source],
+  );
+}
+
+async function discardDraft(contactId, inquiryId) {
+  const result = await query(
+    `UPDATE inquiries SET draft_status = 'discarded' WHERE inquiry_id = $1 AND contact_id = $2 AND draft_status = 'pending' RETURNING inquiry_id`,
+    [inquiryId, contactId],
+  );
+  return result.rowCount > 0;
+}
+
+/**
+ * A staff member approves (possibly after changing) or dismisses the AI's
+ * triage suggestion. Approving applies it: the contact's type, the pillar, the
+ * owner (if they have none) and the spam flag. Changes from the suggestion are
+ * logged for the accuracy report. Returns { overrides } or null if not found.
+ */
+async function reviewTriage(contactId, inquiryId, decision, values, user) {
+  const found = await query('SELECT * FROM inquiries WHERE inquiry_id = $1 AND contact_id = $2', [inquiryId, contactId]);
+  const inq = found.rows[0];
+  if (!inq) return null;
+  if (decision === 'dismiss') {
+    await query(`UPDATE inquiries SET ai_review = 'dismissed', ai_reviewed_by = $2, ai_reviewed_at = NOW() WHERE inquiry_id = $1`, [inquiryId, user.id]);
+    return { overrides: [] };
+  }
+  const type = TYPE_LABELS[values.type] ? values.type : inq.ai_type;
+  const pillarId = [1, 2, 3].includes(Number(values.pillarId)) ? Number(values.pillarId) : null;
+  const ownerId = values.ownerId ? Number(values.ownerId) : null;
+  const spam = values.spam === true;
+  const overrides = [];
+  if (await logOverride(inquiryId, 'type', inq.ai_type, type, user.id)) overrides.push('type');
+  if (await logOverride(inquiryId, 'pillar', inq.ai_pillar_id, pillarId == null ? 'none' : pillarId, user.id)) overrides.push('pillar');
+  if (ownerId && (await logOverride(inquiryId, 'owner', inq.ai_owner_user_id, ownerId, user.id))) overrides.push('owner');
+  if (await logOverride(inquiryId, 'spam', inq.ai_spam, spam, user.id)) overrides.push('spam');
+  await transaction(async client => {
+    await client.query('UPDATE contacts SET contact_type = $2, owner_user_id = COALESCE($3, owner_user_id), updated_at = NOW() WHERE contact_id = $1', [contactId, type, ownerId]);
+    if (pillarId) await client.query('INSERT INTO contact_pillars (contact_id, pillar_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [contactId, pillarId]);
+    await client.query(
+      `UPDATE inquiries SET is_spam = $2, ai_review = 'approved', ai_reviewed_by = $3, ai_reviewed_at = NOW(),
+         draft_status = CASE WHEN $2 AND draft_status = 'pending' THEN 'discarded' ELSE draft_status END
+       WHERE inquiry_id = $1`,
+      [inquiryId, spam, user.id],
+    );
+  });
+  return { overrides };
+}
+
+/** How many inquiries have an AI suggestion or draft waiting for a person. */
+async function waitingForReview() {
+  const result = await query(
+    `SELECT COUNT(*)::int AS n FROM inquiries i JOIN contacts c ON c.contact_id = i.contact_id
+     WHERE c.archived_at IS NULL AND (i.ai_review = 'pending' OR i.draft_status = 'pending')`,
+  );
+  return result ? result.rows[0].n : 0;
 }
 
 async function logOverride(inquiryId, fieldName, aiValue, staffValue, userId) {
@@ -294,7 +366,11 @@ async function sendReply(contactId, inquiryId, subject, body, user) {
   const inquiry = contact && contact.inquiries.find(i => i.inquiry_id === Number(inquiryId));
   if (!inquiry) return null;
   const outcome = await mailer.send({ kind: 'reply', to: contact.email, subject: text(subject, 200), body: text(body, 10000), inquiryId: inquiry.inquiry_id, userId: user.id });
-  await query('UPDATE inquiries SET first_response_at = COALESCE(first_response_at, NOW()) WHERE inquiry_id = $1', [inquiry.inquiry_id]);
+  await query(
+    `UPDATE inquiries SET first_response_at = COALESCE(first_response_at, NOW()),
+       draft_status = CASE WHEN draft_status = 'pending' THEN 'sent' ELSE draft_status END WHERE inquiry_id = $1`,
+    [inquiry.inquiry_id],
+  );
   if (contact.status === 'New') await query(`UPDATE contacts SET status = 'Contacted', updated_at = NOW() WHERE contact_id = $1`, [contactId]);
   if (!contact.ownerId) await query('UPDATE contacts SET owner_user_id = $2 WHERE contact_id = $1', [contactId, user.id]);
   return outcome;
@@ -319,7 +395,7 @@ async function aiAccuracy() {
   const result = await query(
     `SELECT (SELECT COUNT(*) FROM inquiries WHERE ai_source IS NOT NULL)::int AS triaged,
             (SELECT COUNT(DISTINCT inquiry_id) FROM triage_overrides)::int AS changed,
-            (SELECT COUNT(*) FROM inquiries WHERE ai_source = 'claude')::int AS by_claude`,
+            (SELECT COUNT(*) FROM inquiries WHERE ai_source IN ('gemini', 'claude'))::int AS by_claude`,
   );
   return result.rows[0];
 }
@@ -328,4 +404,5 @@ module.exports = {
   TYPES, TYPE_LABELS, STATUSES, RESPONSE_DAYS,
   cleanSubmission, createInquiry, afterSubmission, owners, listContacts, getContact, updateContact, setSpam,
   addNote, addPerson, removePerson, sendReply, markResponded, setArchived, hardDelete, aiAccuracy,
+  saveDraft, discardDraft, reviewTriage, waitingForReview,
 };

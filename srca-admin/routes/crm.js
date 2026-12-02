@@ -24,15 +24,17 @@ router.get('/', async (req, res, next) => {
       pillar: ['1', '2', '3'].includes(req.query.pillar) ? req.query.pillar : '',
       owner: /^\d+$/.test(req.query.owner || '') ? req.query.owner : '',
       q: field(req.query.q, 80),
-      view: ['spam', 'archived'].includes(req.query.view) ? req.query.view : '',
+      view: ['spam', 'archived', 'review'].includes(req.query.view) ? req.query.view : '',
     };
-    const [contacts, owners, pillars, accuracy] = await Promise.all([
+    const [all, owners, pillars, accuracy, toReview] = await Promise.all([
       crm.listContacts({ ...filters, spam: filters.view === 'spam', archived: filters.view === 'archived' }),
       crm.owners(),
       users.listPillars(),
       crm.aiAccuracy(),
+      crm.waitingForReview(),
     ]);
-    res.render('crm/list', { title: 'Inquiries & contacts', contacts, owners, pillars, filters, crm, accuracy, aiLive: await ai.available() });
+    const contacts = filters.view === 'review' ? all.filter(c => c.toReview > 0) : all;
+    res.render('crm/list', { title: 'Inquiries & contacts', contacts, owners, pillars, filters, crm, accuracy, toReview, aiLive: await ai.available(), aiName: ai.PROVIDER_LABELS[ai.provider()] || null });
   } catch (err) {
     next(err);
   }
@@ -42,7 +44,10 @@ async function showContact(req, res, extra = {}) {
   const contact = await crm.getContact(contactId(req));
   if (!contact) return res.status(404).render('error', { title: 'Not found', message: 'That contact doesn’t exist.' });
   const [owners, pillars] = await Promise.all([crm.owners(), users.listPillars()]);
-  res.render('crm/contact', { title: contact.name, contact, owners, pillars, crm, draft: null, ...extra });
+  // A draft waiting for approval fills the reply box (newest inquiry first).
+  const waiting = contact.inquiries.find(i => i.draft_status === 'pending' && !i.is_spam);
+  const draft = waiting ? { inquiryId: waiting.inquiry_id, subject: waiting.draft_subject, body: waiting.draft_body, source: waiting.draft_source, createdAt: waiting.draft_created_at, pending: true } : null;
+  res.render('crm/contact', { title: contact.name, contact, owners, pillars, crm, draft, sourceLabels: ai.PROVIDER_LABELS, ...extra });
 }
 
 router.get('/:id(\\d+)', async (req, res, next) => {
@@ -115,15 +120,47 @@ router.post('/:id(\\d+)/inquiries/:inquiryId(\\d+)/spam', edit, async (req, res,
   }
 });
 
-// AI draft: shown in the reply box for a person to edit. Nothing is sent.
+// AI draft (new or redone): saved as waiting for approval and shown in the
+// reply box for a person to edit. Nothing is sent.
 router.post('/:id(\\d+)/inquiries/:inquiryId(\\d+)/draft', edit, async (req, res, next) => {
   try {
     const contact = await crm.getContact(contactId(req));
     const inquiry = contact && contact.inquiries.find(i => i.inquiry_id === Number(req.params.inquiryId));
     if (!inquiry) return res.sendStatus(404);
     const draft = await ai.draftReply(contact, { type: contact.type, message: inquiry.message }, req.user.name);
+    await crm.saveDraft(inquiry.inquiry_id, draft);
     await audit.record(req, 'crm.aiDraft', { type: 'inquiry', id: inquiry.inquiry_id }, { source: draft.source });
-    await showContact(req, res, { draft: { ...draft, inquiryId: inquiry.inquiry_id } });
+    await showContact(req, res, { draft: { ...draft, inquiryId: inquiry.inquiry_id, pending: true } });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/:id(\\d+)/inquiries/:inquiryId(\\d+)/draft/discard', edit, async (req, res, next) => {
+  try {
+    if (await crm.discardDraft(contactId(req), Number(req.params.inquiryId))) {
+      await audit.record(req, 'crm.discardDraft', { type: 'inquiry', id: req.params.inquiryId });
+      flash(req, 'success', 'Draft discarded. Nothing was sent.');
+    }
+    back(res, contactId(req));
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Approve (possibly after changing) or dismiss the AI's triage suggestion.
+router.post('/:id(\\d+)/inquiries/:inquiryId(\\d+)/triage', edit, async (req, res, next) => {
+  try {
+    const decision = req.body.decision === 'dismiss' ? 'dismiss' : 'approve';
+    const result = await crm.reviewTriage(contactId(req), Number(req.params.inquiryId), decision, {
+      type: req.body.type, pillarId: req.body.pillarId, ownerId: req.body.ownerId, spam: req.body.spam === 'true',
+    }, req.user);
+    if (!result) return res.sendStatus(404);
+    await audit.record(req, decision === 'dismiss' ? 'crm.dismissTriage' : 'crm.approveTriage', { type: 'inquiry', id: req.params.inquiryId }, { changed: result.overrides });
+    flash(req, 'success', decision === 'dismiss'
+      ? 'Suggestion dismissed. Nothing on the record changed.'
+      : `Approved and applied.${result.overrides.length ? ` Your changes to the suggested ${result.overrides.join(', ')} were logged for the accuracy report.` : ''}`);
+    back(res, contactId(req));
   } catch (err) {
     next(err);
   }
@@ -139,7 +176,7 @@ router.post('/:id(\\d+)/inquiries/:inquiryId(\\d+)/reply', edit, async (req, res
     }
     const outcome = await crm.sendReply(contactId(req), req.params.inquiryId, subject, body, req.user);
     if (!outcome) return res.sendStatus(404);
-    await audit.record(req, 'crm.reply', { type: 'inquiry', id: req.params.inquiryId }, { delivery: outcome.status, fromAiDraft: req.body.fromAi === '1' });
+    await audit.record(req, 'crm.reply', { type: 'inquiry', id: req.params.inquiryId }, { delivery: outcome.status, fromAiDraft: req.body.fromAi === '1', approvedDraft: req.body.fromDraft === '1' });
     flash(req, outcome.status === 'failed' ? 'error' : 'success', {
       sent: 'Reply sent.',
       not_configured: 'Reply saved in the outbox. Email sending isn’t set up on this server yet (MAIL_FROM), so it wasn’t delivered.',

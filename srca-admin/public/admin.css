@@ -151,3 +151,5 @@ tr.overdue td:first-child { box-shadow: inset 4px 0 0 var(--danger); }
 .or-line { display: flex; align-items: center; gap: .75rem; color: var(--muted); font-size: .85rem; margin: 1rem 0; }
 .or-line::before, .or-line::after { content: ''; flex: 1; border-top: 1px solid var(--line); }
 .plain { list-style: none; margin: .25rem 0 0; padding: 0; }
+.form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: .6rem; align-items: end; }
+.form-grid .form-inline { grid-column: 1 / -1; }
