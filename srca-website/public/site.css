@@ -394,3 +394,27 @@ button, input, textarea, select { font: inherit; }
 .map-detail-kind { display: inline-block; margin-bottom: .4rem; padding: .15rem .6rem; border-radius: 999px; font-size: .72rem; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; background: #dce8e2; color: #153d32; }
 .map-detail-kind--project { background: #f3e0d6; color: #7d3516; }
 .map-detail-photo-note { margin-top: .6rem; font-size: .78rem; color: var(--muted); font-style: italic; }
+
+/* ── Donation celebration ("Pass the Impact Forward") ───────────────────── */
+.celebration-card{max-width:34rem;margin:0 auto;background:#fff;border:1px solid rgba(33,75,59,.15);border-radius:18px;padding:2rem 1.75rem;text-align:center;box-shadow:0 12px 30px rgba(33,75,59,.10);position:relative}
+.celebration-kicker{font-weight:700;letter-spacing:.04em;text-transform:uppercase;font-size:.8rem;color:#C6A15D;margin:0 0 .5rem}
+.celebration-card h2{font-size:1.5rem;margin:.25rem 0 .75rem;color:#214B3B}
+.share-actions{list-style:none;display:flex;flex-wrap:wrap;gap:.5rem;justify-content:center;margin:1.25rem 0 .5rem;padding:0}
+.share-btn{font:inherit;border:1px solid #214B3B;background:#214B3B;color:#F4EBDD;border-radius:999px;padding:.5rem 1rem;cursor:pointer}
+.share-btn:hover,.share-btn:focus-visible{background:#16342a}
+.share-meta{margin:0 0 .5rem;font-size:.9rem}
+.donate-back{margin-top:.5rem}
+.confetti-piece{position:fixed;top:-12px;width:10px;height:10px;border-radius:2px;pointer-events:none;z-index:2000;animation-name:confetti-fall;animation-timing-function:linear;animation-fill-mode:forwards}
+@keyframes confetti-fall{0
+/* ── Donation celebration ("Pass the Impact Forward") ─────────────────── */
+.celebration-card{max-width:34rem;margin:0 auto;background:#fff;border:1px solid rgba(33,75,59,.15);border-radius:18px;padding:2rem 1.75rem;text-align:center;box-shadow:0 12px 30px rgba(33,75,59,.10);position:relative}
+.celebration-kicker{font-weight:700;letter-spacing:.04em;text-transform:uppercase;font-size:.8rem;color:#C6A15D;margin:0 0 .5rem}
+.celebration-card h2{font-size:1.5rem;margin:.25rem 0 .75rem;color:#214B3B}
+.share-actions{list-style:none;display:flex;flex-wrap:wrap;gap:.5rem;justify-content:center;margin:1.25rem 0 .5rem;padding:0}
+.share-btn{font:inherit;border:1px solid #214B3B;background:#214B3B;color:#F4EBDD;border-radius:999px;padding:.5rem 1rem;cursor:pointer}
+.share-btn:hover,.share-btn:focus-visible{background:#16342a}
+.share-meta{margin:0 0 .5rem;font-size:.9rem}
+.donate-back{margin-top:.5rem}
+.confetti-piece{position:fixed;top:-12px;width:10px;height:10px;border-radius:2px;pointer-events:none;z-index:2000;animation-name:confetti-fall;animation-timing-function:linear;animation-fill-mode:forwards}
+@keyframes confetti-fall{0%{transform:translate(0,-10px) rotate(0)}100%{transform:translate(var(--drift,0),110vh) rotate(720deg);opacity:.9}}
+@media (prefers-reduced-motion: reduce){.confetti-piece{animation:none!important;display:none}}

@@ -26,12 +26,30 @@ const router = express.Router();
 // is registered before the JSON parser below.
 router.post('/stripe/webhook', express.raw({ type: 'application/json', limit: '256kb' }), async (req, res, next) => {
   try {
-    const event = donations.verifyWebhook(req.body.toString('utf8'), req.get('stripe-signature'));
-    if (!event) return res.status(400).json({ error: 'invalid signature' });
+    // Retry semantics (Stripe docs): Stripe retries on ANY non-2xx response,
+    // including 4xx, with exponential backoff for up to 3 days in live mode
+    // (3 retries over a few hours in sandbox), then marks the event failed.
+    // It generates a FRESH signature+timestamp for each retry. So:
+    //  - 200 = we processed it (idempotency makes re-delivery harmless).
+    //  - 503 = webhook not configured yet: transient; we WANT Stripe to keep
+    //         retrying so backfilled events flow once a signing secret is set.
+    //  - 400 = signature verification genuinely failed: an attack or a config
+    //         mismatch with the wrong secret; never process, Stripe retries.
+    // We never return 200 for work we did not verify/process.
+    if (!donations.webhookConfigured()) {
+      return res.status(503).json({ error: 'webhook not configured' });
+    }
+    let event;
+    try {
+      event = donations.constructEvent(req.body, req.get('stripe-signature'));
+    } catch (err) {
+      return res.status(400).json({ error: 'invalid signature' });
+    }
     const outcome = await donations.handleEvent(event);
     res.json({ received: true, outcome });
   } catch (err) {
-    next(err); // 500 makes Stripe retry later
+    // Unexpected error (e.g. DB down): 500 -> Stripe retries later.
+    next(err);
   }
 });
 
@@ -150,6 +168,65 @@ router.post('/donations/demo/:token/cancel', async (req, res, next) => {
   } catch (err) {
     next(err);
   }
+});
+
+// ── Donation referral & sharing analytics (public, no sign-in) ─────────────
+
+// Confirm a donation the webhook recorded, mint the donor's shareable referral
+// token, and report whether THIS load should play the celebration (once only).
+// Idempotent: a page refresh returns the same result without re-minting.
+router.get('/donations/status', needDatabase, async (req, res, next) => {
+  try {
+    const sessionId = String(req.query.session_id || '').slice(0, 255);
+    if (!sessionId) return reply(req, res, 400, { ok: false, errors: ['Missing payment session.'] });
+    const donation = await donations.recentDonationBySession(sessionId);
+    if (!donation) return reply(req, res, 404, { ok: false, errors: ['We could not confirm this donation yet.'] });
+    if (donation.status !== 'paid') return reply(req, res, 200, { ok: true, status: donation.status, celebration: false });
+
+    // Mint the shareable referral token exactly once per donation.
+    let token = null;
+    const tk = await db.query(
+      `SELECT token FROM donation_referrals WHERE created_by_donation_id = $1 ORDER BY referral_id LIMIT 1`,
+      [donation.donation_id],
+    );
+    token = tk.rows[0] ? tk.rows[0].token : await donations.issueReferralToken(donation.donation_id);
+
+    const celebrated = await donations.markCelebrationViewed(donation.donation_id);
+    const host = `${req.protocol}://${req.get('host')}`;
+    return reply(req, res, 200, {
+      ok: true, status: donation.status, celebration: celebrated,
+      amountCents: donation.amount_cents,
+      referralUrl: token ? `${host}/donate?ref=${encodeURIComponent(token)}` : null,
+      token,
+    });
+  } catch (err) { next(err); }
+});
+
+// Record a referral visit when a visitor lands on /donate?ref=<token>.
+router.get('/donations/visit', async (req, res, next) => {
+  try {
+    const token = String(req.query.ref || '').slice(0, 40);
+    if (token) await donations.recordReferralVisit(token);
+    res.sendStatus(204);
+  } catch (err) { next(err); }
+});
+
+// Record a donor sharing action (facebook/instagram/x/copylink). A click is a
+// *sharing action initiated*, not proof a post was published.
+const SHARE_PLATFORMS = new Set(['facebook', 'instagram', 'x', 'copylink']);
+router.get('/donations/share', async (req, res, next) => {
+  try {
+    const platform = String(req.query.platform || '').toLowerCase();
+    const token = String(req.query.ref || '').slice(0, 40);
+    if (SHARE_PLATFORMS.has(platform) && token) {
+      await db.query(
+        `INSERT INTO share_actions (referral_id, platform, created_at)
+         SELECT referral_id, $2, NOW() FROM donation_referrals WHERE token = $1`,
+        [token, platform],
+      );
+    }
+    res.sendStatus(204);
+  } catch (err) { next(err); }
 });
 
 // ── Read-only data for the public pages ─────────────────────────────────────

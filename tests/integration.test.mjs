@@ -322,3 +322,222 @@ test('local demo buttons stay enabled by default and DEV_LOGIN=off hides them', 
     assert.equal(html.includes('action="/dev-login"'), flag !== 'off');
   }
 });
+
+test('unified donation amount validation enforces $1..$10,000', () => {
+  const code = `
+    const assert = require('node:assert/strict');
+    const { cleanGift } = require('./srca-admin/lib/donations');
+    assert.deepEqual(cleanGift({ amount: '50', frequency: 'one_time', designation: 'education' }).gift, { cents: 5000, frequency: 'one_time', designation: 'education', phone: null, ref: null });
+    let r = cleanGift({ customAmount: '0.99' });
+    assert.ok(r.errors && r.errors[0].includes('at least $1'));
+    r = cleanGift({ customAmount: '10001' });
+    assert.ok(r.errors && r.errors[0].includes('$10,000'));
+    assert.ok(cleanGift({ customAmount: '10000' }).gift.cents === 1000000);
+    // frequency + designation defaults
+    const g = cleanGift({ amount: '25' }).gift;
+    assert.equal(g.frequency, 'one_time');
+    assert.equal(g.designation, 'where_needed');
+  `;
+  const result = spawnSync(process.execPath, ['-e', code], { env: environment(), encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+});
+
+test('unified webhook: idempotent donation recording and referral token creation', async () => {
+  const code = `
+    const assert = require('node:assert/strict');
+    // Real lib/donations.js against a small in-memory stand-in for the db. This
+    // exercises the UNIFIED flow: checkout.session.completed is applied once per
+    // event id (donation_events idempotency) and a paid donation mints a token.
+    const donationEvents = new Set();
+    let donationRows = [];
+    const refTokens = [];
+    const contacts = [];
+    const calls = [];
+    const db = {
+      query: (sql, params) => {
+        calls.push(sql.slice(0, 40));
+        if (sql.includes('INSERT INTO donation_events')) {
+          const id = params[0];
+          if (donationEvents.has(id)) return { rows: [] }; // duplicate
+          donationEvents.add(id);
+          return { rows: [{ event_id: id }] };
+        }
+        if (sql.includes('UPDATE donations SET status')) {
+          const row = { donation_id: Number(params[0]) || 1 };
+          donationRows.push({ id: row.donation_id, status: 'paid' });
+          return { rows: [row] };
+        }
+        if (sql.includes('SELECT contact_id FROM contacts')) return { rows: contacts };
+        if (sql.includes('INSERT INTO contacts')) return { rows: [{ contact_id: 900 }] };
+        if (sql.includes('INSERT INTO donation_referrals')) { refTokens.push(params[0]); return { rows: [{ referral_id: 5 }] }; }
+        if (sql.includes('SELECT token FROM donation_referrals')) return { rows: [] };
+        return { rows: [] };
+      },
+      transaction: async work => work({ query: db.query }),
+    };
+    require.cache[require.resolve('./srca-admin/lib/db')] = { exports: db };
+    const donations = require('./srca-admin/lib/donations');
+    const event = {
+      id: 'evt_1',
+      type: 'checkout.session.completed',
+      data: { object: {
+        id: 'cs_1', payment_status: 'paid', amount_total: 5000, currency: 'usd',
+        customer_details: { email: 'jane@example.com', name: 'Jane' },
+        metadata: { donation_id: '1' },
+      } },
+    };
+    (async () => {
+      const first = await donations.handleEvent(event);
+      assert.equal(first, 'paid');
+      // Stripe retries the same event id: must be seen as a duplicate.
+      const second = await donations.handleEvent(event);
+      assert.equal(second, 'duplicate');
+      assert.equal(donationEvents.size, 1, 'event applied once');
+      // A successful donation can get a shareable referral token.
+      const token = await donations.issueReferralToken(1);
+      assert.ok(token && token.length >= 20, 'opaque referral token minted');
+      assert.equal(refTokens.length, 1);
+    })().catch(err => { console.error(err); process.exit(1); });
+  `;
+  const result = spawnSync(process.execPath, ['-e', code], { env: environment(), encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+});
+
+
+test('webhook helper: reports unconfigured and rejects bad signatures clearly', async () => {
+  // lib-level check: without configure(), the webhook must be reported as
+  // unconfigured and constructEvent must refuse (so the route can send 503/400).
+  const code = `
+    const assert = require('node:assert/strict');
+    delete require.cache[require.resolve('./srca-admin/lib/donations')];
+    const donations = require('./srca-admin/lib/donations');
+    assert.equal(donations.webhookConfigured(), false, 'unconfigured until secrets are set');
+    assert.throws(() => donations.constructEvent(Buffer.from('{}'), 't=1,v1=x'), /not configured/);
+  `;
+  const result = spawnSync(process.execPath, ['-e', code], { env: environment(), encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+});
+
+test('delayed payment: completed-without-capture does NOT record, then async_payment_succeeded records paid once', () => {
+  const code = `
+    const assert = require('node:assert/strict');
+    const applied = new Set();        // donation_events (event_id ids)
+    let paidCount = 0;                // how many times a donation was marked paid
+    const db = {
+      query: (sql, params) => {
+        if (sql.includes('INSERT INTO donation_events')) {
+          const id = params[0];
+          if (applied.has(id)) return { rows: [] };   // duplicate -> ON CONFLICT DO NOTHING
+          applied.add(id);
+          return { rows: [{ event_id: id }] };
+        }
+        if (sql.includes("UPDATE donations SET status")) {
+          // markPaid's UPDATE ... RETURNING donation_id
+          paidCount++;
+          return { rows: [{ donation_id: 1 }] };
+        }
+        if (sql.includes('SELECT contact_id FROM contacts')) return { rows: [] };
+        if (sql.includes('INSERT INTO contacts')) return { rows: [{ contact_id: 900 }] };
+        if (sql.includes('SELECT token FROM donation_referrals')) return { rows: [] };
+        return { rows: [] };
+      },
+      transaction: async work => work({ query: db.query }),
+    };
+    require.cache[require.resolve('./srca-admin/lib/db')] = { exports: db };
+    const donations = require('./srca-admin/lib/donations');
+    const session = { id: 'cs_asyncdelay', payment_status: 'unpaid', amount_total: 10000, currency: 'usd' };
+    (async () => {
+      // 1) Stripe delivers checkout.session.completed for an async method; the
+      //    payment is NOT captured yet -> must not record it as paid.
+      const first = await donations.handleEvent({ id: 'evt_completed', type: 'checkout.session.completed', data: { object: session } });
+      assert.equal(first, 'awaiting payment');
+      assert.equal(paidCount, 0, 'no payment recorded on non-captured completed event');
+
+      // 2) Later Stripe delivers checkout.session.async_payment_succeeded with a
+      //    NEW event id and payment_status=paid -> applied exactly once.
+      const paid = await donations.handleEvent({ id: 'evt_asynchere', type: 'checkout.session.async_payment_succeeded', data: { object: { ...session, payment_status: 'paid', payment_intent: 'pi_x', customer_details: { email: 'a@b.co', name: 'A' } } } });
+      assert.equal(paid, 'paid');
+      assert.equal(paidCount, 1);
+
+      // 3) Stripe re-delivers the same async event (retry) -> duplicate, no second record.
+      const again = await donations.handleEvent({ id: 'evt_asynchere', type: 'checkout.session.async_payment_succeeded', data: { object: { ...session, payment_status: 'paid' } } });
+      assert.equal(again, 'duplicate');
+      assert.equal(paidCount, 1, 'async payment recorded exactly once across retries');
+
+      // 4) Failed delayed payment closes the pending donation.
+      const failed = await donations.handleEvent({ id: 'evt_asyncfail', type: 'checkout.session.async_payment_failed', data: { object: { id: 'cs_asyncdelay' } } });
+      assert.equal(failed, 'closed');
+    })().catch(err => { console.error(err); process.exit(1); });
+  `;
+  const result = spawnSync(process.execPath, ['-e', code], { env: environment(), encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+});
+
+
+test('webhook transaction is atomic: a mid-processing failure rolls back the claim so a Stripe retry succeeds', () => {
+  const code = `
+    const assert = require('node:assert/strict');
+    // Snapshot semantics mirror Postgres: a transaction keeps its own view, and
+    // on error nothing it did is visible to later transactions (ROLLBACK).
+    const committedEvents = new Set();   // donation_events rows that COMMITTED
+    const paidRows = [];                 // committed SET status='paid' effects
+    let failMarkPaid = false;
+    const db = {
+      transaction: async work => {
+        // Open a transaction: BEGIN
+        const view = {
+          events: new Set(committedEvents), // uncommitted adds stay here
+          paid: paidRows.slice(),
+          query: async (sql, params) => {
+            if (sql.includes('INSERT INTO donation_events')) {
+              if (view.events.has(params[0])) return { rows: [] }; // ON CONFLICT (same-tx or committed)
+              view.events.add(params[0]);
+              return { rows: [{ event_id: params[0] }] };
+            }
+            if (sql.includes("UPDATE donations SET status")) {
+              if (failMarkPaid) throw new Error('db down mid-transaction');
+              view.paid.push(params[0] || 'session');
+              return { rows: [{ donation_id: 1 }] };
+            }
+            if (sql.includes('INSERT INTO contacts')) return { rows: [{ contact_id: 900 }] };
+            if (sql.includes('SELECT contact_id FROM contacts')) return { rows: [] };
+            return { rows: [] };
+          },
+        };
+        try {
+          const r = await work({ query: view.query });
+          committedEvents.clear(); view.events.forEach(e => committedEvents.add(e)); // COMMIT
+          paidRows.length = 0; view.paid.forEach(p => paidRows.push(p));
+          return r;
+        } catch (e) {
+          // ROLLBACK: discard this transaction's view entirely.
+          return Promise.reject(e);
+        }
+      },
+    };
+    require.cache[require.resolve('./srca-admin/lib/db')] = { exports: db };
+    const donations = require('./srca-admin/lib/donations');
+    const evt = {
+      id: 'evt_atomic', type: 'checkout.session.completed',
+      data: { object: { id: 'cs_1', payment_status: 'paid', amount_total: 5000, currency: 'usd',
+        customer_details: { email: 'x@y.co', name: 'X' } } },
+    };
+    (async () => {
+      // First attempt fails mid-processing -> propagates so Stripe retries.
+      failMarkPaid = true;
+      let threw = false;
+      try { await donations.handleEvent(evt); } catch (e) { threw = true; }
+      assert.ok(threw, 'processing failure must propagate (so Stripe retries)');
+      // Because the failed tx rolled back, the event claim is NOT permanent.
+      assert.ok(!committedEvents.has('evt_atomic'), 'claim rolled back on failure');
+      // Stripe retry applies cleanly, exactly once overall.
+      failMarkPaid = false;
+      const outcome = await donations.handleEvent(evt);
+      assert.equal(outcome, 'paid');
+      assert.equal(committedEvents.has('evt_atomic'), true, 'event claimed on success');
+      assert.equal(paidRows.length, 1, 'donation recorded exactly once across failure + retry');
+    })().catch(err => { console.error(err); process.exit(1); });
+  `;
+  const result = spawnSync(process.execPath, ['-e', code], { env: environment(), encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+});

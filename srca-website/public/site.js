@@ -99,6 +99,81 @@ if (donationForm) {
   });
 }
 
+// ── Referral capture + "Pass the Impact Forward" celebration ───────────────
+// When a visitor lands on /donate?ref=<token>, carry the token through checkout
+// (so a successful gift is attributed to the sharing donor) and log the visit.
+const q = new URLSearchParams(window.location.search);
+const refParam = q.get('ref');
+if (refParam && donationForm) {
+  const refInput = donationForm.querySelector('[name="ref"]');
+  if (refInput) refInput.value = refParam.slice(0, 64);
+  fetch(`/api/public/donations/visit?ref=${encodeURIComponent(refParam.slice(0, 64))}`, { keepalive: true });
+}
+// On /donate/thanks (after a confirmed payment), confirm via the verified
+// webhook, mint the donor's referral token, play the celebration ONCE, and
+// wire up the tracked sharing buttons.
+if (document.querySelector('#share-meta')) {
+  const sessionId = q.get('session_id');
+  (async () => {
+    if (!sessionId) return;
+    let data;
+    try {
+      const r = await fetch(`/api/public/donations/status?session_id=${encodeURIComponent(sessionId)}`, { headers: { Accept: 'application/json' } });
+      data = await r.json();
+    } catch { return; }
+    if (!data.ok || data.status !== 'paid') {
+      const meta = document.querySelector('#share-meta');
+      if (meta) meta.textContent = data.errors ? data.errors.join(' ') : 'We could not confirm this donation yet.';
+      return;
+    }
+    if (data.celebration) playConfetti();
+    setupPassItForward(data);
+  })();
+}
+function setupPassItForward(data) {
+  if (!data.referralUrl) return;
+  const shareUrl = data.referralUrl;
+  const caption = 'I just joined SRCA in supporting communities in the Solomon Islands. Come be part of something meaningful with me!';
+  const intent = encodeURIComponent(`${caption} ${shareUrl}`);
+  const meta = document.querySelector('#share-meta');
+  document.querySelectorAll('[data-share]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const kind = btn.getAttribute('data-share');
+      fetch(`/api/public/donations/share?platform=${kind}&ref=${encodeURIComponent(data.token)}`, { keepalive: true }).catch(() => {});
+      if (kind === 'facebook') window.open(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`, '_blank', 'noopener');
+      if (kind === 'x') window.open(`https://twitter.com/intent/tweet?text=${intent}`, '_blank', 'noopener');
+      if (kind === 'instagram') {
+        navigator.clipboard && navigator.clipboard.writeText(`${caption} ${shareUrl}`).catch(() => {});
+        if (meta) meta.textContent = 'Caption + link copied. Open Instagram and paste into a post or Story.';
+        window.open('https://www.instagram.com/', '_blank', 'noopener');
+      }
+      if (kind === 'copy') {
+        navigator.clipboard && navigator.clipboard.writeText(shareUrl).catch(() => {});
+        if (meta) meta.textContent = 'Link copied to your clipboard. Share it anywhere.';
+        btn.textContent = 'Copied ✓';
+        setTimeout(() => { btn.textContent = 'Copy link'; }, 2500);
+      }
+    });
+  });
+}
+// Lightweight confetti, brief and skipped for prefers-reduced-motion.
+function playConfetti() {
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const colors = ['#214B3B', '#C6A15D', '#F4EBDD', '#3e7d68', '#D7B46A'];
+  const host = document.querySelector('.celebration-card') || document.body;
+  for (let i = 0; i < 60; i++) {
+    const piece = document.createElement('span');
+    piece.className = 'confetti-piece';
+    piece.style.left = `${Math.random() * 100}%`;
+    piece.style.background = colors[Math.floor(Math.random() * colors.length)];
+    piece.style.animationDelay = `${(Math.random() * 0.6).toFixed(2)}s`;
+    piece.style.animationDuration = `${(1.2 + Math.random() * 1.2).toFixed(2)}s`;
+    piece.style.setProperty('--drift', `${(Math.random() * 160 - 80).toFixed(0)}px`);
+    host.appendChild(piece);
+    piece.addEventListener('animationend', () => piece.remove());
+  }
+}
+
 /* ── Impact map ────────────────────────────────────────────────────────────
    Self-contained SVG map of the Solomon Islands. No tile server, no external
    libraries and no third-party requests: the coastline comes from the

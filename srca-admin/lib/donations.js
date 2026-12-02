@@ -1,27 +1,23 @@
-// Online donations.
+// Unified online donations — merged from two implementations.
 //
-// Provider: Stripe Checkout (Stripe's own hosted payment page). Card details
-// never touch SRCA's server, which keeps SRCA out of most card-security (PCI)
-// obligations. No Stripe library is needed; the two calls below use fetch.
+// Provider: Stripe (Sandbox, via the Stripe SDK) with a clearly-labelled DEMO
+// fallback so the whole flow runs and is testable before Stripe keys connect.
+// Card details never touch SRCA's server (hosted Checkout), which keeps SRCA
+// out of most card-security (PCI) obligations.
 //
-// Until Stripe keys are set, the site runs a DEMO provider: the Donate button
-// opens a clearly labelled demo checkout (no card fields, nothing charged) so
-// the whole flow can be shown and tested. Demo donations are marked is_test.
+// Secrets: resolved at boot through lib/stripe-secrets.js (env first for local
+// dev, otherwise AWS Secrets Manager via the EC2 instance role). The webhook
+// signing secret is separate and used only for signature verification.
 //
-// To connect Stripe later (README → Donations), set environment properties:
-//   STRIPE_SECRET_KEY      sk_test_… while testing, sk_live_… when SRCA goes live
-//   STRIPE_WEBHOOK_SECRET  whsec_… from the webhook endpoint you add in Stripe
-//   PUBLIC_BASE_URL        e.g. https://srca.4-04.is404.net (for return links)
+// Attribution: every successful donation can carry a shareable, opaque referral
+// token (/donate?ref=<token>) plus referral-visit and share-action analytics.
+// A share button click is a *sharing action initiated*, not proof a post was
+// published — the dashboard labels them accurately.
+'use strict';
 
 const crypto = require('crypto');
 const { query, transaction } = require('./db');
-
-const SECRET = process.env.STRIPE_SECRET_KEY || '';
-const WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET || '';
-const API = process.env.STRIPE_API_URL || 'https://api.stripe.com/v1'; // overridable only for tests
-
-const provider = SECRET ? 'stripe' : 'demo';
-const testMode = !SECRET || SECRET.startsWith('sk_test_') || SECRET.startsWith('rk_test_');
+const { getStripeSecrets } = require('./stripe-secrets');
 
 const DESIGNATIONS = {
   where_needed: 'Where it’s needed most',
@@ -29,10 +25,30 @@ const DESIGNATIONS = {
   basic_needs: 'Basic human needs',
   job_creation: 'Job creation',
 };
-const MIN_CENTS = 100; // $1
-const MAX_CENTS = 2500000; // $25,000 online; larger gifts are arranged with staff
+const MIN_CENTS = 100;      // $1   (approved bound)
+const MAX_CENTS = 1000000;  // $10,000 (approved bound; Calvin's draft used $25,000)
+const REFERRAL_DAYS = 30;   // attribution window (approved)
 
-const baseUrl = req => (process.env.PUBLIC_BASE_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
+let _stripe = null;         // Stripe SDK client once a key is present
+let _provider = 'demo';
+let _testMode = true;
+let _webhookSecret = '';
+
+/** Wire a Stripe client from resolved secrets; called at boot. */
+async function configure() {
+  const secrets = await getStripeSecrets();
+  if (!secrets.secretKey) {
+    _provider = 'demo'; _testMode = true; _stripe = null; _webhookSecret = '';
+    return _provider;
+  }
+  const Stripe = require('stripe');
+  _stripe = new Stripe(secrets.secretKey, { apiVersion: '2024-06-20' });
+  _provider = 'stripe';
+  _testMode = secrets.secretKey.startsWith('sk_test_') || secrets.secretKey.startsWith('rk_test_');
+  _webhookSecret = secrets.webhookSecret || '';
+  return _provider;
+}
+const isConfigured = () => !!_stripe;
 
 /** Clean the donate form, or { errors }. */
 function cleanGift(body) {
@@ -43,55 +59,59 @@ function cleanGift(body) {
     frequency: body.frequency === 'monthly' ? 'monthly' : 'one_time',
     designation: DESIGNATIONS[body.designation] ? body.designation : 'where_needed',
     phone: String(body.phone || '').trim().slice(0, 40) || null,
+    ref: String(body.ref || '').trim().slice(0, 40) || null,
   };
   if (!Number.isFinite(dollars) || cents < MIN_CENTS) return { errors: ['Please choose an amount of at least $1.'] };
-  if (cents > MAX_CENTS) return { errors: ['For gifts over $25,000, please contact us so we can arrange it with you.'] };
+  if (cents > MAX_CENTS) return { errors: ['Donations are limited to $10,000 online. For a larger gift, please contact us to arrange it.'] };
   return { gift };
 }
 
 const label = gift => `Donation to SRCA: ${DESIGNATIONS[gift.designation]}${gift.frequency === 'monthly' ? ' (monthly)' : ''}`;
 
+const baseUrl = req => (process.env.PUBLIC_BASE_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
+
 /**
- * Start a donation. Records it as pending, then returns where to send the
- * donor: Stripe's checkout page, or the demo checkout.
+ * Start a donation. Records it as pending (with any referral attribution), then
+ * returns where to send the donor: Stripe Checkout, or the demo checkout.
  */
 async function startCheckout(req, gift) {
-  const token = crypto.randomBytes(18).toString('hex');
+  const token = crypto.randomBytes(18).toString('base64url');
+  // Resolve an incoming opaque referral token to a donation_referrals row.
+  let referralId = null;
+  if (gift.ref) {
+    const ref = await query(
+      `SELECT referral_id FROM donation_referrals WHERE token = $1 AND created_at > NOW() - ($2::int || ' days')::interval`,
+      [gift.ref, REFERRAL_DAYS],
+    );
+    if (ref.rows[0]) referralId = ref.rows[0].referral_id;
+  }
   const inserted = await query(
-    `INSERT INTO donations (provider, public_token, amount_cents, currency, frequency, designation, donor_phone, is_test)
-     VALUES ($1, $2, $3, 'usd', $4, $5, $6, $7) RETURNING donation_id`,
-    [provider, token, gift.cents, gift.frequency, gift.designation, gift.phone, testMode],
+    `INSERT INTO donations (provider, public_token, amount_cents, currency, frequency, designation, donor_phone, referral_id, is_test)
+     VALUES ($1, $2, $3, 'usd', $4, $5, $6, $7, $8) RETURNING donation_id`,
+    [_provider, token, gift.cents, gift.frequency, gift.designation, gift.phone, referralId, _testMode],
   );
   const id = inserted.rows[0].donation_id;
-  if (provider === 'demo') return { url: `/api/public/donations/demo/${token}` };
+  if (_provider === 'demo') return { url: `/api/public/donations/demo/${token}` };
 
-  const base = baseUrl(req);
-  const params = new URLSearchParams({
+  const session = await _stripe.checkout.sessions.create({
     mode: gift.frequency === 'monthly' ? 'subscription' : 'payment',
-    'line_items[0][quantity]': '1',
-    'line_items[0][price_data][currency]': 'usd',
-    'line_items[0][price_data][unit_amount]': String(gift.cents),
-    'line_items[0][price_data][product_data][name]': label(gift),
-    success_url: `${base}/donate/thanks?session_id={CHECKOUT_SESSION_ID}`,
-    cancel_url: `${base}/donate?cancelled=1`,
-    client_reference_id: String(id),
-    'metadata[donation_id]': String(id),
-    'metadata[designation]': gift.designation,
+    submit_type: gift.frequency === 'one_time' ? 'donate' : undefined,
+    line_items: [{
+      quantity: 1,
+      price_data: {
+        currency: 'usd',
+        unit_amount: gift.cents,
+        product_data: { name: label(gift) },
+        ...(gift.frequency === 'monthly' ? { recurring: { interval: 'month' } } : {}),
+      },
+    }],
+    metadata: { donation_id: String(id), ...(gift.ref ? { ref: gift.ref } : {}) },
+    ...(gift.frequency === 'monthly' ? { subscription_data: { metadata: { donation_id: String(id) } } } : {
+      client_reference_id: String(id),
+    }),
+    success_url: `${baseUrl(req)}/donate/thanks?session_id={CHECKOUT_SESSION_ID}`,
+    cancel_url: `${baseUrl(req)}/donate?cancelled=1`,
   });
-  if (gift.frequency === 'monthly') {
-    params.set('line_items[0][price_data][recurring][interval]', 'month');
-    params.set('subscription_data[metadata][donation_id]', String(id));
-    params.set('subscription_data[metadata][designation]', gift.designation);
-  } else {
-    params.set('submit_type', 'donate');
-  }
-  const response = await fetch(`${API}/checkout/sessions`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${SECRET}`, 'Content-Type': 'application/x-www-form-urlencoded', 'Idempotency-Key': `donation-${token}` },
-    body: params,
-  });
-  const session = await response.json();
-  if (!response.ok) throw new Error(`Stripe: ${(session.error && session.error.message) || response.status}`);
   await query('UPDATE donations SET provider_session_id = $2 WHERE donation_id = $1', [id, session.id]);
   return { url: session.url };
 }
@@ -110,26 +130,31 @@ async function linkContact(client, donationId, email, name) {
   await client.query('UPDATE donations SET contact_id = $2 WHERE donation_id = $1', [donationId, contact.rows[0].contact_id]);
 }
 
-async function markPaid({ donationId, sessionId, paymentRef, subscriptionRef, email, name, amountCents }) {
-  return transaction(async client => {
-    const found = await client.query(
-      `UPDATE donations SET status = 'paid', paid_at = COALESCE(paid_at, NOW()), donor_email = COALESCE($3, donor_email), donor_name = COALESCE($4, donor_name),
-         provider_payment_id = COALESCE($5, provider_payment_id), provider_subscription_id = COALESCE($6, provider_subscription_id),
-         amount_cents = COALESCE($7, amount_cents)
-       WHERE ($1::int IS NOT NULL AND donation_id = $1) OR ($2::text IS NOT NULL AND provider_session_id = $2)
-       RETURNING donation_id`,
-      [donationId || null, sessionId || null, email || null, name || null, paymentRef || null, subscriptionRef || null, amountCents || null],
-    );
-    const id = found.rows[0] && found.rows[0].donation_id;
-    if (id) await linkContact(client, id, email, name);
-    return id || null;
-  });
+// Mark a donation paid, running on an EXISTING transaction client. Used by
+// handleEvent so the idempotency claim and the state change commit together.
+async function markPaidOnClient(client, { donationId, sessionId, paymentRef, subscriptionRef, email, name, amountCents }) {
+  const found = await client.query(
+    `UPDATE donations SET status = 'paid', paid_at = COALESCE(paid_at, NOW()), donor_email = COALESCE($3, donor_email), donor_name = COALESCE($4, donor_name),
+       provider_payment_id = COALESCE($5, provider_payment_id), provider_subscription_id = COALESCE($6, provider_subscription_id),
+       amount_cents = COALESCE($7, amount_cents)
+     WHERE ($1::int IS NOT NULL AND donation_id = $1) OR ($2::text IS NOT NULL AND provider_session_id = $2)
+     RETURNING donation_id`,
+    [donationId || null, sessionId || null, email || null, name || null, paymentRef || null, subscriptionRef || null, amountCents || null],
+  );
+  const id = found.rows[0] && found.rows[0].donation_id;
+  if (id) await linkContact(client, id, email, name);
+  return id || null;
 }
 
-// ── Demo checkout ───────────────────────────────────────────────────────────
+// Standalone wrapper (demo checkout path): runs in its own transaction.
+async function markPaid(args) {
+  return transaction(client => markPaidOnClient(client, args));
+}
+
+// ── Demo checkout (works before Stripe keys connect; nothing is charged) ─────
 
 async function findByToken(token) {
-  if (!/^[0-9a-f]{36}$/.test(String(token))) return null;
+  if (!/^[A-Za-z0-9_-]{20,}$/.test(String(token))) return null;
   const result = await query('SELECT * FROM donations WHERE public_token = $1', [token]);
   return result.rows[0] || null;
 }
@@ -145,71 +170,127 @@ async function cancelDemo(token) {
   await query(`UPDATE donations SET status = 'cancelled' WHERE public_token = $1 AND provider = 'demo' AND status = 'pending'`, [token]);
 }
 
-// ── Stripe webhook ──────────────────────────────────────────────────────────
+// ── Stripe webhook ───────────────────────────────────────────────────────────
 
-/** Verify Stripe's signature on the raw request body. Returns the event or null. */
-function verifyWebhook(rawBody, header) {
-  if (!WEBHOOK_SECRET || !header) return null;
-  const parts = Object.fromEntries(String(header).split(',').map(kv => kv.split('=')).filter(p => p.length === 2).map(([k, v]) => [k, v]));
-  const signatures = String(header).split(',').filter(p => p.startsWith('v1=')).map(p => p.slice(3));
-  const t = Number(parts.t);
-  if (!t || !signatures.length || Math.abs(Date.now() / 1000 - t) > 300) return null; // 5-minute tolerance blocks replays
-  const expected = crypto.createHmac('sha256', WEBHOOK_SECRET).update(`${t}.${rawBody}`).digest('hex');
-  const ok = signatures.some(sig => sig.length === expected.length && crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected)));
-  if (!ok) return null;
-  try {
-    return JSON.parse(rawBody);
-  } catch {
-    return null;
-  }
+/** True once a Stripe client AND webhook signing secret are both present. */
+function webhookConfigured() { return !!_stripe && !!_webhookSecret; }
+
+/** Verify Stripe's raw-body signature using the Stripe SDK. Throws if invalid. */
+function constructEvent(rawBody, header) {
+  if (!_stripe || !_webhookSecret) throw new Error('Webhook not configured.');
+  return _stripe.webhooks.constructEvent(rawBody, header, _webhookSecret);
 }
 
-/** Apply a verified Stripe event. Each event is applied once, however often Stripe resends it. */
+/** Apply a verified Stripe event, atomically.
+ *
+ * The idempotency claim (donation_events row) and the donation state change
+ * happen in ONE transaction. If any part fails, the transaction rolls back —
+ * including the claim — so a Stripe retry re-applies cleanly. A duplicate
+ * delivery (concurrent or retried) conflicts on the UNIQUE event_id and returns
+ * 'duplicate' without touching the donation again.
+ */
 async function handleEvent(event) {
-  const first = await query('INSERT INTO donation_events (event_id, event_type) VALUES ($1, $2) ON CONFLICT DO NOTHING RETURNING event_id', [event.id, event.type]);
-  if (!first.rows.length) return 'duplicate';
-  const obj = (event.data && event.data.object) || {};
-
-  if (event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded') {
-    if (obj.payment_status !== 'paid' && obj.payment_status !== 'no_payment_required') return 'awaiting payment';
-    await markPaid({
-      donationId: Number((obj.metadata || {}).donation_id) || null,
-      sessionId: obj.id,
-      paymentRef: obj.payment_intent || null,
-      subscriptionRef: obj.subscription || null,
-      email: obj.customer_details && obj.customer_details.email,
-      name: obj.customer_details && obj.customer_details.name,
-      amountCents: obj.amount_total,
-    });
-    return 'paid';
-  }
-  if (event.type === 'checkout.session.async_payment_failed' || event.type === 'checkout.session.expired') {
-    await query(`UPDATE donations SET status = $2 WHERE provider_session_id = $1 AND status = 'pending'`, [obj.id, event.type.endsWith('expired') ? 'cancelled' : 'failed']);
-    return 'closed';
-  }
-  if (event.type === 'invoice.paid') {
-    // Monthly renewals (the first month is counted from checkout).
-    if (obj.billing_reason !== 'subscription_cycle') return 'first invoice';
-    const subscription = obj.subscription || (obj.parent && obj.parent.subscription_details && obj.parent.subscription_details.subscription);
-    const original = await query('SELECT * FROM donations WHERE provider_subscription_id = $1 ORDER BY donation_id LIMIT 1', [subscription]);
-    const o = original.rows[0];
-    if (!o) return 'unknown subscription';
-    await query(
-      `INSERT INTO donations (provider, public_token, amount_cents, currency, frequency, designation, donor_email, donor_name, contact_id,
-         provider_payment_id, provider_subscription_id, status, paid_at, is_test, renewal_of)
-       VALUES ('stripe', $1, $2, $3, 'monthly', $4, $5, $6, $7, $8, $9, 'paid', NOW(), $10, $11)`,
-      [crypto.randomBytes(18).toString('hex'), obj.amount_paid, obj.currency || 'usd', o.designation, o.donor_email, o.donor_name, o.contact_id, obj.id, subscription, o.is_test, o.donation_id],
+  return transaction(async client => {
+    const first = await client.query(
+      `INSERT INTO donation_events (event_id, event_type) VALUES ($1, $2)
+       ON CONFLICT (event_id) DO NOTHING RETURNING event_id`,
+      [event.id, event.type],
     );
-    return 'renewal';
-  }
-  if (event.type === 'charge.refunded') {
-    await query(`UPDATE donations SET status = 'refunded' WHERE provider_payment_id = $1`, [obj.payment_intent]);
-    return 'refunded';
-  }
-  return 'ignored';
+    if (!first.rows.length) return 'duplicate'; // already claimed; nothing to do
+    const obj = (event.data && event.data.object) || {};
+
+    if (event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded') {
+      if (obj.payment_status !== 'paid' && obj.payment_status !== 'no_payment_required') return 'awaiting payment';
+      await markPaidOnClient(client, {
+        donationId: Number((obj.metadata || {}).donation_id) || null,
+        sessionId: obj.id,
+        paymentRef: obj.payment_intent || null,
+        subscriptionRef: obj.subscription || null,
+        email: obj.customer_details && obj.customer_details.email,
+        name: obj.customer_details && obj.customer_details.name,
+        amountCents: obj.amount_total,
+      });
+      return 'paid';
+    }
+    if (event.type === 'checkout.session.async_payment_failed' || event.type === 'checkout.session.expired') {
+      await client.query(
+        `UPDATE donations SET status = $2 WHERE provider_session_id = $1 AND status = 'pending'`,
+        [obj.id, event.type.endsWith('expired') ? 'cancelled' : 'failed'],
+      );
+      return 'closed';
+    }
+    if (event.type === 'invoice.paid') {
+      if (obj.billing_reason !== 'subscription_cycle') return 'first invoice';
+      const subscription = obj.subscription || (obj.parent && obj.parent.subscription_details && obj.parent.subscription_details.subscription);
+      const original = await client.query(
+        `SELECT * FROM donations WHERE provider_subscription_id = $1 ORDER BY donation_id LIMIT 1`,
+        [subscription],
+      );
+      const o = original.rows[0];
+      if (!o) return 'unknown subscription';
+      await client.query(
+        `INSERT INTO donations (provider, public_token, amount_cents, currency, frequency, designation, donor_email, donor_name, contact_id,
+           provider_payment_id, provider_subscription_id, status, paid_at, is_test, renewal_of)
+         VALUES ('stripe', $1, $2, $3, 'monthly', $4, $5, $6, $7, $8, $9, 'paid', NOW(), $10, $11)`,
+        [crypto.randomBytes(18).toString('base64url'), obj.amount_paid, obj.currency || 'usd', o.designation, o.donor_email, o.donor_name, o.contact_id, obj.id, subscription, o.is_test, o.donation_id],
+      );
+      return 'renewal';
+    }
+    if (event.type === 'charge.refunded') {
+      await client.query(
+        `UPDATE donations SET status = 'refunded' WHERE provider_payment_id = $1`,
+        [obj.payment_intent],
+      );
+      return 'refunded';
+    }
+    return 'ignored';
+  });
 }
 
-// ── Admin ───────────────────────────────────────────────────────────────────
+// ── Referral tokens// ── Referral tokens & analytics ──────────────────────────────────────────────
+
+/** Give a successful donation a shareable referral token; returns the token. */
+async function issueReferralToken(donationId) {
+  const token = crypto.randomBytes(18).toString('base64url');
+  const result = await query(
+    `INSERT INTO donation_referrals (token, created_by_donation_id, created_at)
+     VALUES ($1, $2, NOW()) ON CONFLICT DO NOTHING RETURNING referral_id`,
+    [token, donationId],
+  );
+  return result && result.rows[0] ? token : null;
+}
+
+/** Record a referral visit when a visitor lands on /donate?ref=<token>. */
+async function recordReferralVisit(token) {
+  if (!token) return null;
+  const result = await query(
+    `INSERT INTO referral_visits (referral_id, visited_at)
+     SELECT referral_id, NOW() FROM donation_referrals
+     WHERE token = $1 AND created_at > NOW() - ($2::int || ' days')::interval`,
+    [token.slice(0, 40), REFERRAL_DAYS],
+  );
+  return result && result.rows[0] ? result.rows[0].visit_id : null;
+}
+
+/** Mark a donation's celebration viewed exactly once (returns true on the first). */
+async function markCelebrationViewed(donationId) {
+  const claim = await query(
+    `UPDATE donations SET success_viewed_at = NOW() WHERE donation_id = $1 AND success_viewed_at IS NULL RETURNING donation_id`,
+    [donationId],
+  );
+  return !!claim.rows[0];
+}
+
+async function recentDonationBySession(sessionId) {
+  const result = await query(
+    `SELECT d.donation_id, d.amount_cents, d.status, d.success_viewed_at
+     FROM donations d WHERE d.provider_session_id = $1 ORDER BY d.donation_id DESC LIMIT 1`,
+    [sessionId],
+  );
+  return result.rows[0] || null;
+}
+
+// ── Admin ────────────────────────────────────────────────────────────────────
 
 async function list({ status, test } = {}) {
   const result = await query(
@@ -233,4 +314,13 @@ async function totals(test) {
   return result.rows[0];
 }
 
-module.exports = { provider, testMode, DESIGNATIONS, cleanGift, startCheckout, findByToken, completeDemo, cancelDemo, verifyWebhook, handleEvent, list, totals, label };
+module.exports = {
+  provider: () => _provider,
+  testMode: () => _testMode,
+  configure, isConfigured,
+  DESIGNATIONS, cleanGift, label, startCheckout,
+  findByToken, completeDemo, cancelDemo,
+  constructEvent, handleEvent, webhookConfigured,
+  issueReferralToken, recordReferralVisit, markCelebrationViewed, recentDonationBySession,
+  list, totals,
+};

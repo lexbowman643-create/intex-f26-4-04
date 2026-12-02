@@ -12,14 +12,14 @@ router.use(requirePermission('donations.view'), requireDatabase);
 const STATUSES = ['paid', 'pending', 'failed', 'cancelled', 'refunded'];
 
 // Test (demo / Stripe test mode) and real gifts are never mixed in one view.
-const view = req => (req.query.view === 'test' || (donations.testMode && req.query.view !== 'live') ? 'test' : 'live');
+const view = req => (req.query.view === 'test' || (donations.testMode() && req.query.view !== 'live') ? 'test' : 'live');
 
 router.get('/', async (req, res, next) => {
   try {
     const status = STATUSES.includes(req.query.status) ? req.query.status : null;
     const test = view(req) === 'test';
     const [list, totals] = await Promise.all([donations.list({ status, test }), donations.totals(test)]);
-    res.render('donations', { title: 'Donations', list, totals, status, statuses: STATUSES, test, provider: donations.provider, testMode: donations.testMode, designations: donations.DESIGNATIONS });
+    res.render('donations', { title: 'Donations', list, totals, status, statuses: STATUSES, test, provider: donations.provider(), testMode: donations.testMode(), designations: donations.DESIGNATIONS });
   } catch (err) {
     next(err);
   }

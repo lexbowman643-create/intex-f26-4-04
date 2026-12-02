@@ -210,6 +210,17 @@ const port = Number(process.env.PORT || 3001);
   }
   const photos = require('./lib/photos');
   console.log(`[photos] Storing photos ${photos.backend === 's3' ? `in S3 bucket ${process.env.PHOTO_BUCKET}` : 'on local disk (uploads/)'}.`);
+  // Configure Stripe before serving. Resolves the restricted Sandbox key from
+  // env (dev/test) or AWS Secrets Manager via the EC2 instance role (prod). If
+  // no key is present we keep a working DEMO provider so the whole flow is
+  // testable; donation routes then run against the demo checkout. Public pages
+  // are never held hostage to Stripe availability.
+  try {
+    await require('./lib/donations').configure();
+    console.log('[stripe] Donation provider ready (' + require('./lib/donations').provider() + ').');
+  } catch (err) {
+    console.warn('[stripe] Donations will use the demo provider:', err.message);
+  }
   const server = app.listen(port, () => console.log(`SRCA: http://localhost:${server.address().port}`));
 })().catch(err => { console.error(err); process.exit(1); });
 
