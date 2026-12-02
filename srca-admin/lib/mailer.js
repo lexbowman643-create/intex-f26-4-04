@@ -28,8 +28,10 @@ async function deliver(to, subject, body) {
  * problems: they are recorded on the outbox row instead, so a mail outage
  * can't lose an inquiry or block a staff action.
  */
-async function send({ kind, to, subject, body, inquiryId = null, userId = null }) {
-  const params = [kind, to, subject, body, inquiryId, userId, FROM ? 'queued' : 'not_configured'];
+async function send({ kind, to, subject, body, inquiryId = null, userId = null, storedSubject = subject, storedBody = body }) {
+  // storedSubject/storedBody: what the outbox keeps, when the real email holds
+  // something staff shouldn't be able to read later (a sign-in code).
+  const params = [kind, to, storedSubject, storedBody, inquiryId, userId, FROM ? 'queued' : 'not_configured'];
   const insert = `INSERT INTO email_outbox (kind, to_address, subject, body, inquiry_id, created_by, status)
      VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING email_id`;
   const automatic = inquiryId != null && (kind === 'autoreply' || kind === 'notify');

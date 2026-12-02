@@ -1,6 +1,6 @@
 // Create the first admin account in a fresh database.
 // Usage:  node scripts/create-admin.js "Full Name" email@example.org
-// Prints a temporary password. The admin replaces it and sets up MFA at first sign-in.
+// Prints a temporary password. The admin replaces it at first sign-in, then enters the code we email them.
 
 require('../lib/env');
 const users = require('../lib/users');

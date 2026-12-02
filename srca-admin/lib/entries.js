@@ -263,13 +263,13 @@ async function photosFor(db, entryIds) {
   return map;
 }
 
-async function selectEntries(db, where, params) {
+async function selectEntries(db, where, params, page = '') {
   const result = await db.query(
     `SELECT ${ENTRY_COLUMNS} FROM field_entries e
      LEFT JOIN businesses b ON b.business_id = e.business_id
      LEFT JOIN staff_users u ON u.user_id = e.recorded_by
      LEFT JOIN staff_users r ON r.user_id = e.reviewed_by
-     ${where} ORDER BY e.synced_at DESC`,
+     ${where} ORDER BY e.synced_at DESC, e.entry_id DESC ${page}`,
     params,
   );
   if (!result) return null;
@@ -304,17 +304,39 @@ async function listMine(user) {
 
 /** Entries visible in the admin site: all, or one pillar for field staff. */
 async function listForAdmin(user, { status } = {}) {
+  return (await pageForAdmin(user, { status, perPage: null })).entries;
+}
+
+/**
+ * One page of the admin list, newest first, plus the total, so the page
+ * (and its photos) stays small however many entries pile up.
+ * `clientId` narrows the list to a single entry.
+ */
+async function pageForAdmin(user, { status, page = 1, perPage = 25, clientId = null } = {}) {
   const pillar = pillarScope(user);
-  const rows = await selectEntries(
-    { query },
-    `WHERE ($1::int IS NULL OR e.pillar_id = $1) AND ($2::text IS NULL OR e.review_status = $2)`,
-    [pillar, status || null],
-  );
-  if (rows) return rows;
-  return memory.state.entries
-    .filter(e => (pillar === null || e.pillarId === pillar) && (!status || e.reviewStatus === status))
+  const where = `WHERE ($1::int IS NULL OR e.pillar_id = $1) AND ($2::text IS NULL OR e.review_status = $2) AND ($3::uuid IS NULL OR e.client_id = $3)`;
+  const params = [pillar, status || null, clientId];
+  const limit = perPage ? `LIMIT ${Number(perPage)} OFFSET ${(Math.max(1, Number(page) || 1) - 1) * Number(perPage)}` : '';
+  const rows = await selectEntries({ query }, where, params, limit);
+  if (rows) {
+    const total = perPage ? Number((await query(`SELECT COUNT(*)::int AS n FROM field_entries e ${where}`, params)).rows[0].n) : rows.length;
+    return { entries: rows, total };
+  }
+  const all = memory.state.entries
+    .filter(e => (pillar === null || e.pillarId === pillar) && (!status || e.reviewStatus === status) && (!clientId || e.clientId === clientId))
     .sort((a, b) => b.syncedAt - a.syncedAt)
     .map(memoryView);
+  const start = perPage ? (Math.max(1, Number(page) || 1) - 1) * perPage : 0;
+  return { entries: perPage ? all.slice(start, start + perPage) : all, total: all.length };
+}
+
+/** The entry with this number, if this user may see it. */
+async function findForAdminById(user, id) {
+  const pillar = pillarScope(user);
+  const rows = await selectEntries({ query }, 'WHERE e.entry_id = $1 AND ($2::int IS NULL OR e.pillar_id = $2)', [Number(id), pillar]);
+  if (rows) return rows[0] || null;
+  const entry = memory.state.entries.find(e => Number(e.id) === Number(id) && (pillar === null || e.pillarId === pillar));
+  return entry ? memoryView(entry) : null;
 }
 
 /** Which photo belongs to which entry (used to authorize photo uploads). */
@@ -577,6 +599,8 @@ module.exports = {
   keepServerVersion,
   listMine,
   listForAdmin,
+  pageForAdmin,
+  findForAdminById,
   findByClientId,
   findPhoto,
   markPhotoComplete,

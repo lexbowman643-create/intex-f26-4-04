@@ -45,12 +45,21 @@ router.get('/', requirePermission('dashboard.totals'), async (req, res, next) =>
 // pillar only (pillarScope inside listForAdmin).
 
 const STATUSES = ['pending', 'approved', 'rejected'];
+// Paged so the list (and its photo thumbnails) stays well under a megabyte.
+const ENTRIES_PER_PAGE = 25;
 
 router.get('/entries', requirePermission('entries.view'), takeFlash, async (req, res, next) => {
   try {
     const status = STATUSES.includes(req.query.status) ? req.query.status : null;
-    const [list, conflicts] = await Promise.all([entries.listForAdmin(req.user, { status }), entries.listConflicts(req.user)]);
-    res.render('entries', { title: 'Field entries', entries: list, status, statuses: STATUSES, conflictCount: conflicts.length });
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const one = entries.UUID.test(req.query.entry || '') ? req.query.entry : null;
+    const [{ entries: list, total }, conflicts] = await Promise.all([
+      entries.pageForAdmin(req.user, { status, page, perPage: ENTRIES_PER_PAGE, clientId: one }),
+      entries.listConflicts(req.user),
+    ]);
+    const pager = { page, pages: Math.max(1, Math.ceil(total / ENTRIES_PER_PAGE)), total,
+      link: n => `/admin/entries?${new URLSearchParams({ ...(status ? { status } : {}), ...(n > 1 ? { page: n } : {}) })}` };
+    res.render('entries', { title: 'Field entries', entries: list, status, statuses: STATUSES, conflictCount: conflicts.length, pager, single: Boolean(one) });
   } catch (err) {
     next(err);
   }
@@ -71,7 +80,10 @@ router.post('/entries/:clientId/review', requirePermission('entries.review'), as
     const selfApproved = decision === 'approved' && entry.recordedBy === req.user.id;
     await audit.record(req, `entry.${decision === 'approved' ? 'approve' : decision === 'rejected' ? 'reject' : 'reopen'}`, { type: 'field_entry', id: entry.clientId }, { note, selfApproved });
     flash(req, 'success', `${entry.businessName} (${entry.periodMonth}) ${decision === 'pending' ? 'moved back to pending' : decision}.${selfApproved ? ' Self-approval recorded in the audit log.' : ''}`);
-    res.redirect(`/admin/entries${req.body.returnStatus ? `?status=${encodeURIComponent(req.body.returnStatus)}` : ''}`);
+    const back = new URLSearchParams();
+    if (STATUSES.includes(req.body.returnStatus)) back.set('status', req.body.returnStatus);
+    if (Number(req.body.returnPage) > 1) back.set('page', String(Math.floor(Number(req.body.returnPage))));
+    res.redirect(`/admin/entries${back.size ? `?${back}` : ''}`);
   } catch (err) {
     next(err);
   }
@@ -80,10 +92,9 @@ router.post('/entries/:clientId/review', requirePermission('entries.review'), as
 // Jump to an entry by its number.
 router.get('/entries/by-id/:id(\\d+)', requirePermission('entries.view'), async (req, res, next) => {
   try {
-    const all = await entries.listForAdmin(req.user);
-    const entry = all.find(e => Number(e.id) === Number(req.params.id));
+    const entry = await entries.findForAdminById(req.user, req.params.id);
     if (!entry) return res.status(404).render('error', { title: 'Not found', message: 'That entry doesn’t exist or isn’t in your pillar.' });
-    res.redirect(`/admin/entries#entry-${entry.clientId}`);
+    res.redirect(`/admin/entries?entry=${entry.clientId}#entry-${entry.clientId}`);
   } catch (err) {
     next(err);
   }
@@ -117,6 +128,13 @@ router.get('/photos/:photoId', requirePermission('entries.view'), async (req, re
     const photo = await entries.findPhoto(req.params.photoId);
     const scope = pillarScope(req.user);
     if (!photo || (scope !== null && photo.pillarId !== scope)) return res.sendStatus(404);
+    // ?size=thumb or ?size=card: a small copy for list pages; no size: the full photo.
+    if (photos.SIZES[req.query.size]) {
+      const small = await photos.thumbnail(photo.photoId, req.query.size);
+      if (!small) return res.sendStatus(404);
+      res.set('Cache-Control', 'private, max-age=604800');
+      return res.type('jpeg').send(small);
+    }
     const file = await photos.open(photo.photoId);
     if (!file) return res.sendStatus(404);
     res.set('Cache-Control', 'private, max-age=86400');

@@ -9,12 +9,12 @@
   <a href="/admin/media?view=withdrawn"<%- view === 'withdrawn' ? ' aria-current="true"' : '' %>>Withdrawn</a>
 </nav>
 
-<h2 class="h3">Photos (<%= photos.length %>)</h2>
+<h2 class="h3">Photos (<%= pager.total %>)</h2>
 <% if (!photos.length) { %><p class="note">No photos here. Photos arrive with field entries.</p><% } %>
 <div class="media-grid">
 <% photos.forEach(p => { %>
   <article class="media-card <%= p.withdrawn_at ? 'withdrawn' : '' %>">
-    <% if (p.upload_complete) { %><img src="/admin/photos/<%= p.photo_id %>" alt="Photo from <%= p.business_name %><%= p.consents.length ? ', showing ' + p.consents.map(c => c.name).join(', ') : '' %>" loading="lazy"><% } else { %><div style="height: 11rem; display: grid; place-items: center; background: var(--sea)"><span class="badge">Still uploading</span></div><% } %>
+    <% if (p.upload_complete) { %><a href="/admin/photos/<%= p.photo_id %>" target="_blank" rel="noopener" title="Open full size"><img src="/admin/photos/<%= p.photo_id %>?size=card" alt="Photo from <%= p.business_name %><%= p.consents.length ? ', showing ' + p.consents.map(c => c.name).join(', ') : '' %>" width="480" height="360" loading="lazy"></a><% } else { %><div style="height: 11rem; display: grid; place-items: center; background: var(--sea)"><span class="badge">Still uploading</span></div><% } %>
     <div class="body">
       <strong><%= p.business_name %></strong>
       <span class="muted small"><%= p.period_month %> · by <%= p.recorded_by_name %> · entry <span class="badge"><%= p.review_status %></span></span>
@@ -34,6 +34,7 @@
   </article>
 <% }) %>
 </div>
+<%- include('partials/pager') %>
 
 <h2 class="h3">Stories (<%= stories.length %>)</h2>
 <% if (!stories.length) { %><p class="note">No stories here. Create them under <a href="/admin/content/new?type=story">Site content</a>.</p><% } else { %>

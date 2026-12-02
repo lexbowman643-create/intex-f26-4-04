@@ -8,9 +8,9 @@ import { createRequire } from 'node:module';
 import { chromium } from 'playwright';
 import selfsigned from 'selfsigned';
 const require = createRequire(import.meta.url);
-const { codeAt, STEP_SECONDS } = require('../srca-admin/lib/totp');
+const { waitForCode } = require('./fixtures/email-code.cjs');
 
-test('real HTTPS browser forms retain provenance, CSRF, MFA and hostname boundaries', { timeout: 120000 }, async t => {
+test('real HTTPS browser forms retain provenance, CSRF, email-code sign-in and hostname boundaries', { timeout: 120000 }, async t => {
   const pem = await selfsigned.generate([{ name: 'commonName', value: 'srca.test' }], { days: 1, keySize: 2048 });
   let backend;
   const observed = [];
@@ -43,8 +43,8 @@ test('real HTTPS browser forms retain provenance, CSRF, MFA and hostname boundar
     MFA_TEST_MODE: 'off', PUBLIC_BASE_URL: publicSite, STAFF_BASE_URL: staff });
   const child = spawn(process.execPath, ['tests/fixtures/browser-server.cjs'], { env, stdio: ['ignore', 'pipe', 'pipe'] });
   t.after(() => child.kill());
+  let output = '';
   backend = await new Promise((resolve, reject) => {
-    let output = '';
     const timer = setTimeout(() => reject(new Error(output)), 15000);
     child.stderr.on('data', c => { output += c; });
     child.stdout.on('data', c => {
@@ -84,12 +84,12 @@ test('real HTTPS browser forms retain provenance, CSRF, MFA and hostname boundar
   await page.locator('[name=email]').fill('admin@srca.test');
   await page.locator('[name=password]').fill('srca-demo-password');
   assert.equal((await submit(page, 'form[action="/login"] button', '/login')).status(), 302);
-  await page.waitForURL(staff + '/login/mfa');
+  await page.waitForURL(staff + '/login/code');
   assert.equal(observed.at(-1).origin, staff);
   assert.equal(observed.at(-1).site, 'same-origin');
   assert.equal(observed.at(-1).referer, staff + '/login');
-  await page.locator('[name=code]').fill(codeAt('JBSWY3DPEHPK3PXP', Math.floor(Date.now() / 1000 / STEP_SECONDS)));
-  assert.equal((await submit(page, 'form[action="/login/mfa"] button', '/login/mfa')).status(), 302);
+  await page.locator('[name=code]').fill(await waitForCode(() => output, 'admin@srca.test'));
+  assert.equal((await submit(page, 'form[action="/login/code"] button', '/login/code')).status(), 302);
   await page.waitForURL(staff + '/admin');
   const cookie = (await context.cookies(staff)).find(c => c.name === '__Host-srca.sid');
   assert.ok(cookie?.secure && cookie.httpOnly);

@@ -9,13 +9,17 @@ const { requirePermission } = require('../lib/middleware');
 const { requireDatabase, flash, takeFlash } = require('../lib/web');
 
 const router = express.Router();
+// 20 photo cards (about 35 KB each) keep the page under 750 KB even fully scrolled.
+const PER_PAGE = 20;
 router.use(requirePermission('media.manage'), requireDatabase, takeFlash);
 
 router.get('/', async (req, res, next) => {
   try {
     const view = ['withdrawn', 'children'].includes(req.query.view) ? req.query.view : '';
-    const [photos, stories] = await Promise.all([media.listPhotos({ view }), media.listStories({ view })]);
-    res.render('media', { title: 'Photos & consent', photos, stories, view });
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const [{ photos, total }, stories] = await Promise.all([media.listPhotos({ view, page, perPage: PER_PAGE }), media.listStories({ view })]);
+    const pager = { page, pages: Math.max(1, Math.ceil(total / PER_PAGE)), total, link: n => `/admin/media?${new URLSearchParams({ ...(view ? { view } : {}), ...(n > 1 ? { page: n } : {}) })}` };
+    res.render('media', { title: 'Photos & consent', photos, stories, view, pager });
   } catch (err) {
     next(err);
   }

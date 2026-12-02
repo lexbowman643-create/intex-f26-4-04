@@ -96,6 +96,7 @@ async function create({ email, name, role, pillarId, passwordHash }) {
 // field's column name, so no user input ever becomes part of the SQL text.
 const COLUMNS = {
   name: 'full_name',
+  email: 'email',
   role: 'role_code',
   pillarId: 'pillar_id',
   passwordHash: 'password_hash',

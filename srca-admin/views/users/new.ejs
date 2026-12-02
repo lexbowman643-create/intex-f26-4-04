@@ -18,7 +18,7 @@
       <% pillars.forEach(p => { %><option value="<%= p.id %>" <%= String(values.pillarId) === String(p.id) ? 'selected' : '' %>><%= p.name %></option><% }) %>
     </select>
   </label>
-  <p class="muted small">They’ll get a temporary password to replace at first sign-in, then set up two-step sign-in.</p>
+  <p class="muted small">They’ll get a temporary password to replace at first sign-in, then enter a code we email them each time they sign in. Use an email address they can read.</p>
   <button class="button" type="submit">Create account</button>
 </form>
 <%- include('../partials/foot') %>

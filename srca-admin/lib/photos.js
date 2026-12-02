@@ -13,6 +13,10 @@
 //    are joined into photos/<id>.jpg and the pieces are deleted. Credentials
 //    come from the server's IAM role; no keys in code or settings.
 //  - Local disk (no PHOTO_BUCKET): for running on a laptop. Files go in uploads/.
+//
+// Staff list pages never load full photos. They ask for a small copy
+// (thumbnail()), which is made once on first request and then kept next to the
+// original, so a page of photos stays well under a megabyte.
 
 const fs = require('fs/promises');
 const fsSync = require('fs');
@@ -62,6 +66,17 @@ const disk = {
   async open(id) {
     const size = await sizeOf(donePath(id));
     return size === null ? null : { stream: fsSync.createReadStream(donePath(id)), size };
+  },
+  async readCopy(name) {
+    try {
+      return await fs.readFile(path.join(DIR, 'copies', name));
+    } catch {
+      return null;
+    }
+  },
+  async saveCopy(name, buf) {
+    await fs.mkdir(path.join(DIR, 'copies'), { recursive: true });
+    await fs.writeFile(path.join(DIR, 'copies', name), buf);
   },
 };
 
@@ -143,6 +158,18 @@ const bucket = {
       throw err;
     }
   },
+  async readCopy(name) {
+    try {
+      const obj = await s3().send(new (cmd('GetObjectCommand'))({ Bucket: BUCKET, Key: `photos/copies/${name}` }));
+      return await readAll(obj.Body);
+    } catch (err) {
+      if (err.$metadata?.httpStatusCode === 404 || err.name === 'NoSuchKey') return null;
+      throw err;
+    }
+  },
+  async saveCopy(name, buf) {
+    await s3().send(new (cmd('PutObjectCommand'))({ Bucket: BUCKET, Key: `photos/copies/${name}`, Body: buf, ContentType: 'image/jpeg' }));
+  },
 };
 
 const store = BUCKET ? bucket : disk;
@@ -191,4 +218,77 @@ function open(photoId) {
   return store.open(photoId);
 }
 
-module.exports = { status, appendChunk, open, backend: BUCKET ? 's3' : 'disk' };
+// ── Small copies for list pages ─────────────────────────────────────────────
+
+// thumb: the 56 px squares in Field entries (112 px, so sharp on phones and Retina screens).
+// card:  the photo cards in Photos & consent.
+const SIZES = { thumb: { side: 112, quality: 68 }, card: { side: 480, quality: 72 } };
+
+/** Shrink a JPEG so its longer side is at most `side` px (box filter: averages every source pixel). */
+function shrinkJpeg(buf, side, quality) {
+  const jpeg = require('jpeg-js');
+  const src = jpeg.decode(buf, { useTArray: true, maxMemoryUsageInMB: 256, maxResolutionInMP: 40 });
+  const scale = Math.min(1, side / Math.max(src.width, src.height));
+  const w = Math.max(1, Math.round(src.width * scale));
+  const h = Math.max(1, Math.round(src.height * scale));
+  const out = Buffer.alloc(w * h * 4);
+  const sum = new Float64Array(w * h * 3);
+  const count = new Uint32Array(w * h);
+  const xs = new Uint32Array(src.width);
+  for (let x = 0; x < src.width; x++) xs[x] = Math.min(w - 1, Math.floor(x * w / src.width));
+  for (let y = 0; y < src.height; y++) {
+    const row = Math.min(h - 1, Math.floor(y * h / src.height)) * w;
+    for (let x = 0; x < src.width; x++) {
+      const i = (y * src.width + x) * 4;
+      const o = row + xs[x];
+      sum[o * 3] += src.data[i];
+      sum[o * 3 + 1] += src.data[i + 1];
+      sum[o * 3 + 2] += src.data[i + 2];
+      count[o]++;
+    }
+  }
+  for (let o = 0; o < w * h; o++) {
+    const n = count[o] || 1;
+    out[o * 4] = sum[o * 3] / n;
+    out[o * 4 + 1] = sum[o * 3 + 1] / n;
+    out[o * 4 + 2] = sum[o * 3 + 2] / n;
+    out[o * 4 + 3] = 255;
+  }
+  return jpeg.encode({ data: out, width: w, height: h }, quality).data;
+}
+
+const making = new Map();
+/**
+ * A small copy of a finished photo as a Buffer (made and stored on first
+ * request), or null if the photo isn't there. `size` is 'thumb' or 'card'.
+ */
+async function thumbnail(photoId, size) {
+  const spec = SIZES[size];
+  if (!spec) throw new Error('Unknown size');
+  const name = `${photoId}-${size}.jpg`;
+  const saved = await store.readCopy(name);
+  if (saved) return saved;
+  if (making.has(name)) return making.get(name);
+  const job = (async () => {
+    const file = await store.open(photoId);
+    if (!file) return null;
+    const original = await readAll(file.stream);
+    let small;
+    try {
+      small = shrinkJpeg(original, spec.side, spec.quality);
+    } catch (err) {
+      console.error(`[photos] Couldn't make a ${size} copy of ${photoId}: ${err.message}`);
+      return original.length <= 120 * 1024 ? original : null; // tiny originals can stand in
+    }
+    await store.saveCopy(name, small);
+    return small;
+  })();
+  making.set(name, job);
+  try {
+    return await job;
+  } finally {
+    making.delete(name);
+  }
+}
+
+module.exports = { status, appendChunk, open, thumbnail, shrinkJpeg, SIZES, backend: BUCKET ? 's3' : 'disk' };

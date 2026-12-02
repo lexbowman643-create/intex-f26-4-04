@@ -1,0 +1,18 @@
+<%- include('../partials/head') %>
+<section class="card narrow">
+  <h1>Check your email</h1>
+  <p>We sent a 6-digit code to <strong><%= to %></strong>. Enter it here to finish signing in. It works for <%= minutes %> minutes.</p>
+  <%- include('../partials/errors') %>
+  <% if (notice) { %><p class="alert alert--success" role="status"><%= notice %></p><% } %>
+  <form method="post" action="/login/code" class="form">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <label>6-digit code <input name="code" inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7" autocomplete="one-time-code" required autofocus></label>
+    <button class="button" type="submit">Sign in</button>
+  </form>
+  <form method="post" action="/login/code/resend" class="form-inline">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <span class="muted small">No email? Check spam, then</span> <button class="link small" type="submit">send a new code</button>
+  </form>
+  <p class="muted small"><a href="/login">Use a different account</a></p>
+</section>
+<%- include('../partials/foot') %>

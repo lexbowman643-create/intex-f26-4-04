@@ -3,7 +3,7 @@
 One Node server for Solomon Rise & Care Association staff:
 
 - **Field app** at `/app/`: an installable mobile web app (PWA) that field staff use to record business results with or without signal. Business metrics is the first entry type.
-- **Admin site** at `/admin`: sign-in with two-step verification (MFA), three roles (Admin, Manager, Staff), and these screens:
+- **Admin site** at `/admin`: sign-in with two-step verification (a 6-digit code emailed at every sign-in), three roles (Admin, Manager, Staff), and these screens:
   - **Dashboard:** headline results and work waiting.
   - **Inquiries & contacts:** lite CRM, fed by the public inquiry form.
   - **Field entries:** approve or reject, and resolve sync conflicts.
@@ -32,7 +32,7 @@ Open http://localhost:3001 (admin site) or http://localhost:3001/app/ (field app
 | editor@srca.test | Manager |
 | field@srca.test | Staff (Job creation) |
 
-All demo accounts use the password `srca-demo-password`. On first sign-in, each one walks through MFA setup: scan the QR code with Google Authenticator or Microsoft Authenticator. Restarting the server resets everything, including MFA.
+All demo accounts use the password `srca-demo-password`. After the password, the app emails a 6-digit code. Locally, without `MAIL_FROM`, the code is printed in the server log instead (look for `[sign-in]`). Restarting the server resets everything.
 
 ## Field app
 
@@ -83,28 +83,28 @@ Three roles: Admins control access, money and exports; Managers run the CRM, rev
 ## Local demo sign-in and temporary hosted testing
 
 Calvin's one-click demo buttons and warning banner remain on by default for local
-development. Set `DEV_LOGIN=off` to use the normal local password/MFA flow.
+development. Set `DEV_LOGIN=off` to use the normal local password + email code flow.
 With `NODE_ENV=production`, passwordless demo login is always disabled, even if
 `DEV_LOGIN=on`. Production also refuses the demo-user seeding command.
 
 For temporary hosted testing only, explicitly set `MFA_TEST_MODE=on` in the
 Beanstalk environment properties. Only the exact value `on` enables it. Users
 must still enter a valid password for an active account, and temporary passwords
-must still be changed. MFA enrollment/challenge is skipped, a warning banner is
-shown, and `auth.mfaTestBypass` is recorded in the audit log. Existing MFA secrets,
-accounts and database records are not reset. Existing roles/permissions apply.
+must still be changed. The emailed code step is skipped, a warning banner is
+shown, and `auth.mfaTestBypass` is recorded in the audit log. Accounts and
+database records are not reset. Existing roles/permissions apply.
 
 Before judging or client handoff, remove `MFA_TEST_MODE` or set it to `off` and
-allow the environment update to restart all instances. Normal MFA is the default.
+allow the environment update to restart all instances. The emailed code is the default.
 Sessions created with the testing bypass are invalidated on their next request
-once the flag is disabled; users must then sign in with password and MFA. Confirm
-the warning has disappeared and a fresh password login requires MFA. Do not rely
+once the flag is disabled; users must then sign in with password and email code. Confirm
+the warning has disappeared and a fresh password login asks for the code. Do not rely
 on `DEV_LOGIN=off` to disable this separate hosted testing mode.
 
 ## Security features
 
 - Passwords hashed with scrypt; 12+ characters; temporary passwords must be replaced at first sign-in.
-- MFA with TOTP (authenticator apps work offline); codes can't be reused.
+- Two-step sign-in by email: after the password (or Facebook), a 6-digit code is emailed. It works once, for 10 minutes; a new one can be sent every 30 seconds, 5 per sign-in. Only a salted hash is kept, in the session; the outbox stores the email with the code hidden. Production needs `MAIL_FROM` (SES): without working email nobody can finish signing in, so check it before turning `MFA_TEST_MODE` off.
 - Rate limiting on password and code entry; 5 wrong codes ends the sign-in attempt.
 - Session ID regenerated at each sign-in step; cookie is HttpOnly, SameSite=Lax, Secure in production, 8-hour idle timeout.
 - The user and role are re-read on every request, so deactivating someone or changing their role takes effect on their next click.
@@ -158,7 +158,7 @@ Every email (auto-reply, staff notification, reply) is written to `email_outbox`
 
 ## Facebook sign-in (staff)
 
-Staff can sign in with "Continue with Facebook" instead of their password. The 6-digit authenticator code is still required, so MFA stays intact (in `MFA_TEST_MODE` it is skipped exactly as it is for passwords).
+Staff can sign in with "Continue with Facebook" instead of their password. The emailed 6-digit code is still required, so two-step sign-in stays intact (in `MFA_TEST_MODE` it is skipped exactly as it is for passwords).
 
 - **Connect, never create:** a staff member signs in normally, then clicks **Connect Facebook** on My account. Facebook sign-in only works for connected accounts. One Facebook account maps to one staff account.
 - **Disconnecting:** staff disconnect on My account; admins can disconnect anyone on Staff accounts. Connect, disconnect, Facebook sign-ins and refusals are all in the audit log.
@@ -247,9 +247,9 @@ Tested against PostgreSQL 16 with these roles: the admin and role tests, plus th
 | `lib/permissions.js` | Roles and who can do what |
 | `lib/screens.js` | Menu (one entry per screen, with its permission) |
 | `lib/middleware.js` | Load user, `requirePermission`, CSRF |
-| `lib/totp.js`, `lib/passwords.js` | MFA codes and password hashing |
+| `lib/email-code.js`, `lib/passwords.js` | Emailed sign-in codes and password hashing |
 | `lib/users.js`, `lib/audit.js`, `lib/metrics.js` | Data access (SQL with demo fallback) |
-| `routes/auth.js` | Sign-in, MFA, my account |
+| `routes/auth.js` | Sign-in, email code, my account |
 | `routes/users.js` | Staff account management |
 | `routes/admin.js` | Dashboard, field entries (review, conflicts), photos, exports, audit log |
 | `routes/crm.js`, `lib/crm.js` | Inquiries & contacts |
@@ -274,9 +274,8 @@ Tested against PostgreSQL 16 with these roles: the admin and role tests, plus th
 - The public pages still show hard-coded text and results. They need to read `/api/public/results` and `/api/public/content/:slug` (public-site work).
 - The field app records business metrics only; visit, people-served and story entry types (and choosing a project) are next.
 - Bulk CSV import of existing donors isn't built.
-- MFA secrets are stored as plain text; encrypt them with a key from Secrets Manager before launch.
 - New staff get a temporary password from an admin until SRCA's email domain can send invitation links.
-- No recovery codes yet: a lost phone means an admin resets MFA.
+- Two-step sign-in is only as strong as the staff member's email account: staff should use an inbox with its own two-step sign-in. If someone loses access to their email, an admin changes the address on Staff accounts.
 - Business-day counting ignores Solomon Islands and US public holidays.
 
 ## Time clock

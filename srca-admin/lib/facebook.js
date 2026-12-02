@@ -3,8 +3,8 @@
 // Rules (see README → Facebook sign-in):
 //  - Facebook never creates accounts. A staff member signs in normally, then
 //    connects Facebook on My account. Only connected accounts can use it.
-//  - Facebook replaces the password, not MFA: after Facebook confirms who they
-//    are, the 6-digit authenticator code is still required.
+//  - Facebook replaces the password, not two-step sign-in: after Facebook
+//    confirms who they are, the 6-digit code we email is still required.
 //  - We ask only for public_profile (Facebook's app-scoped user id and name),
 //    which needs no Meta app review. No Facebook JavaScript SDK is loaded, so
 //    visitors to the public site aren't tracked by Facebook.

@@ -95,6 +95,9 @@ tr.inactive td { color: var(--muted); }
 .filters a[aria-current] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .thumbs { display: flex; flex-wrap: wrap; gap: .3rem; margin-bottom: .2rem; }
 .thumbs img { display: block; object-fit: cover; border-radius: 4px; border: 1px solid var(--line); }
+.pager { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin: 1rem 0 1.5rem; }
+.pager a { padding: .35rem .9rem; border: 1px solid var(--line); border-radius: 999px; text-decoration: none; background: var(--card); }
+.media-card > a { display: block; }
 .status { display: inline-block; font-size: .78rem; font-weight: 700; text-transform: capitalize; border-radius: 4px; padding: .1rem .45rem; background: var(--gold); }
 .status--approved { background: var(--ok-bg); }
 .status--rejected { background: var(--danger-bg); color: var(--danger); }
