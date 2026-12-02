@@ -412,3 +412,60 @@ button, input, textarea, select { font: inherit; }
 .confetti-piece{position:fixed;top:-12px;width:10px;height:10px;border-radius:2px;pointer-events:none;z-index:2000;animation-name:confetti-fall;animation-timing-function:linear;animation-fill-mode:forwards}
 @keyframes confetti-fall{0%{transform:translate(0,-10px) rotate(0)}100%{transform:translate(var(--drift,0),110vh) rotate(720deg);opacity:.9}}
 @media (prefers-reduced-motion: reduce){.confetti-piece{animation:none!important;display:none}}
+/* Get Involved — inspirational story */
+.involvement-story-inner {
+  background: var(--sea);
+  border-left: 5px solid var(--gold);
+  border-radius: 1rem;
+  padding: clamp(1.5rem, 5vw, 4rem);
+}
+
+.involvement-story h2 {
+  max-width: 20ch;
+  margin-bottom: 1.5rem;
+}
+
+.involvement-story p:not(.eyebrow) {
+  font-size: 1.15rem;
+  margin-bottom: 1rem;
+  max-width: 65ch;
+}
+
+.involvement-story h3 {
+  margin-top: 2rem;
+}
+
+.involvement-story small {
+  display: block;
+  margin-top: 1rem;
+  color: var(--muted);
+  font-style: italic;
+}
+.involvement-photo {
+  float: right;
+  width: 43%;
+  margin: 0 0 1rem 2rem;
+}
+
+.involvement-photo img {
+  width: 100%;
+  border-radius: 1rem;
+  display: block;
+}
+
+.involvement-photo figcaption {
+  font-size: .75rem;
+  margin-top: .5rem;
+}
+
+.involvement-story-inner {
+  display: flow-root;
+}
+
+@media (max-width: 700px) {
+  .involvement-photo {
+    float: none;
+    width: 100%;
+    margin: 0 0 1.5rem;
+  }
+}

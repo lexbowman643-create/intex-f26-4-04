@@ -9,6 +9,7 @@ const assets = new Map([
   ['/site.js', ['site.js', 'text/javascript; charset=utf-8']],
   ['/solomon-islands.geojson', ['solomon-islands.geojson', 'application/geo+json; charset=utf-8']],
   ['/coast.png', ['coast.png', 'image/png']],
+  ['/involvement.jpg', ['involvement.jpg', 'image/jpeg']],
   ['/corey-lindley.jpg', ['corey-lindley.jpg', 'image/jpeg']],
   ['/srca-mark.svg', ['srca-mark.svg', 'image/svg+xml; charset=utf-8']],
   ['/srca-emblem.png', ['srca-emblem.png', 'image/png']],
@@ -70,7 +71,23 @@ function home(hero = undefined) {
 const pages = new Map([
   ['/', ['Home', home]],
   ['/about', ['About', (founder = managedSections[1]) => `<section class="about-purpose section"><div class="wrap about-story grid two"><div><p class="eyebrow">Our purpose</p><h2>Opportunity with dignity.</h2></div><div><p>Solomon Rise &amp; Care Association (SRCA) is a charitable organization established in 2025 and based in Honiara. Its mission is to uplift families in the Solomon Islands by bridging the gap between need and opportunity, with dignity, faith and self-reliance.</p><p>SRCA was established by Corey Lindley and his wife while they were serving a mission in the Solomon Islands. The association responds to needs identified by local Church leaders and community members.</p></div></div></section><section class="wrap section founder-section"><figure class="founder-portrait"><img src="${founder.hasPhoto ? `/media/founder/${founder.versionId}` : '/corey-lindley.jpg'}" alt="Portrait of ${escape(founder.summary || managedSections[1].summary)}"><figcaption><strong>${escape(founder.summary || managedSections[1].summary)}</strong><span>Co-founder</span></figcaption></figure><div class="founder-copy"><p class="eyebrow">The people behind the work</p><h2>${escape(founder.title)}</h2>${founder.body.split(/\r?\n\s*\r?\n/).map(paragraph => `<p>${escape(paragraph)}</p>`).join('')}</div></section><section class="about-team-impact section"><div class="wrap"><p class="eyebrow">Local people. Lasting impact.</p><h2>Our team is helping communities move forward.</h2><p class="team-impact-lead">Our local team is at the heart of this work. Together, they help deliver safe water and sanitation, support families facing hardship, and create meaningful local employment.</p><div class="about-stats"><div><strong>450+</strong><span>people served with safe water and sanitation</span></div><div><strong>65</strong><span>widows and single mothers receiving food support</span></div><div><strong>110</strong><span>local employees, all members of the Church</span></div></div></div></section><section class="about-approach section"><div class="wrap about-callout"><p class="eyebrow">Creating pathways to opportunity</p><h2>Build experience. Grow confidence. Create opportunity.</h2><p>SRCA’s approach to job creation starts with practical, paid work. By giving people the chance to gain experience and develop skills, the organization hopes to help them build a stronger foundation before starting a business of their own.</p>${link('/contact', 'Learn about partnering')}</div></section>`]],
-  ['/join', ['Get involved', () => `${intro('Get involved', 'There’s more than one way to help.', 'Tell us what you’re interested in and we can talk about where your support could fit.')}<section class="wrap section grid three">${[['Volunteer', 'Ask about ways to contribute your time or skills.', 'Volunteering', 'gold'], ['Give', 'Support education, essential needs and pathways to local work.', 'Donation inquiry', 'sea'], ['Partner', 'Start a conversation about sponsorship or collaboration.', 'Partnership', 'leaf']].map(([title, copy, subject, tone]) => `<article class="program ${tone}"><h2>${title}</h2><p>${copy}</p>${title === 'Give' ? link('/donate', 'Explore giving', true) : link(`/contact?subject=${encodeURIComponent(subject)}`, 'Contact us', true)}</article>`).join('')}</section>`]],
+  ['/join', ['Get involved', () => `${intro('Get involved', 'There’s more than one way to help.', 'Tell us what you’re interested in and we can talk about where your support could fit.')}<section class="wrap section involvement-story">
+  <div class="involvement-story-inner"><figure class="involvement-photo">
+  <img src="/involvement.jpg"
+       alt="Students attending an English lesson in the Solomon Islands"
+       loading="lazy">
+  <figcaption>Illustrative photo: U.S. Navy / Jacob Woitzel, 2022. Not an SRCA activity.</figcaption>
+</figure>
+    <p class="eyebrow">An illustrative story</p>
+    <h2>One opportunity can change everything.</h2>
+    <p>Imagine a young girl in the Solomon Islands who dreams of becoming a teacher. Her family works hard, but school supplies and everyday necessities are difficult to afford.</p>
+    <p>Now imagine what becomes possible when clean water is closer to home, her parents have reliable employment, and she has the resources to continue her education.</p>
+    <p>One opportunity becomes another. A family grows stronger. A community begins to thrive.</p>
+    <h3>Be part of what comes next.</h3>
+    <small>This fictional story illustrates the possibilities created through community support.</small>
+  </div>
+</section>
+<section class="wrap section grid three">${[['Volunteer', 'Ask about ways to contribute your time or skills.', 'Volunteering', 'gold'], ['Give', 'Support education, essential needs and pathways to local work.', 'Donation inquiry', 'sea'], ['Partner', 'Start a conversation about sponsorship or collaboration.', 'Partnership', 'leaf']].map(([title, copy, subject, tone]) => `<article class="program ${tone}"><h2>${title}</h2><p>${copy}</p>${title === 'Give' ? link('/donate', 'Explore giving', true) : link(`/contact?subject=${encodeURIComponent(subject)}`, 'Contact us', true)}</article>`).join('')}</section>`]],
   ['/donate/thanks', ['Donation status', () => `<section class="wrap section"><p class="eyebrow">Your donation</p><h1 id="donation-heading">Awaiting payment confirmation</h1><p id="donation-status" role="status" aria-live="polite">We have not confirmed a payment. Returning to this page alone does not confirm a donation.</p><button type="button" id="check-donation">Check payment status</button><noscript>Enable JavaScript to check confirmation and access sharing, or contact SRCA for help.</noscript></section><section class="wrap section celebration-card" id="share-card" hidden>
 <p class="celebration-kicker">Pass the Impact Forward</p><h2>Invite someone to make a difference.</h2>
 <p>Share SRCA's work with someone who may want to support families in the Solomon Islands.</p>
