@@ -19,10 +19,22 @@
 <section aria-label="Sharing analytics">
   <h2><%= test ? 'Test' : 'Real' %> referral activity</h2>
   <p>Sharing actions initiated are not proof of published posts. Visits count landings, not unique people. Referral links expire after 30 days.</p>
+  <form class="range-form" method="get" action="/admin/donations">
+    <input type="hidden" name="view" value="<%= test ? 'test' : 'live' %>">
+    <label>From <input type="date" name="from" value="<%= range?.from ? range.from.toISOString().slice(0,10) : '' %>"></label>
+    <label>To <input type="date" name="to" value="<%= range?.to ? range.to.toISOString().slice(0,10) : '' %>"></label>
+    <button class="button button--small button--quiet" type="submit">Filter</button>
+    <% if (range?.present) { %><a class="button button--small button--quiet" href="/admin/donations?view=<%= test ? 'test' : 'live' %>">Clear</a><% } %>
+  </form>
   <dl class="tiles">
     <div><dt>Referral visits</dt><dd><%= sharing.visits %></dd></div>
     <div><dt>Sharing actions initiated</dt><dd><%= sharing.shares %></dd></div>
+    <div><dt>Facebook</dt><dd><%= sharing.shares_facebook %></dd></div>
+    <div><dt>Instagram</dt><dd><%= sharing.shares_instagram %></dd></div>
+    <div><dt>X</dt><dd><%= sharing.shares_x %></dd></div>
+    <div><dt>Copy link</dt><dd><%= sharing.shares_copylink %></dd></div>
     <div><dt>Confirmed referred gifts</dt><dd><%= sharing.gifts %></dd></div>
+    <div><dt>Referred gross total</dt><dd><%= usd(sharing.gross_cents) %></dd></div>
     <div><dt>Referred net total, including renewals</dt><dd><%= usd(sharing.net_cents) %></dd></div>
   </dl>
 </section>

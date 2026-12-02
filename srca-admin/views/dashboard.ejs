@@ -10,6 +10,20 @@
   </dl>
 </section>
 <% } %>
+<% if (typeof completion !== 'undefined' && completion) { %>
+<section aria-label="Inquiry completion">
+  <h2>Inquiry completion</h2>
+  <dl class="tiles">
+    <div><dt>Total inquiries</dt><dd><%= completion.total %></dd></div>
+    <div><dt>New</dt><dd><%= completion.fresh %></dd></div>
+    <div><dt>In progress</dt><dd><%= completion.inProgress %></dd></div>
+    <div><dt>Completed</dt><dd><%= completion.completed %></dd></div>
+    <div><dt>Completion rate</dt><dd><%= Math.round(completion.completionRate * 100) %>%</dd></div>
+    <div><dt>Avg time to completion</dt><dd><%= completion.avgDaysToComplete == null ? '—' : completion.avgDaysToComplete.toFixed(1) + ' days' %></dd></div>
+    <div><dt>Completed this week / month</dt><dd><%= completion.completedThisWeek %> / <%= completion.completedThisMonth %></dd></div>
+  </dl>
+</section>
+<% } %>
 <p class="muted">Results as of <%= new Date().toLocaleDateString('en-US', { dateStyle: 'long' }) %>, from approved field entries<% if (user.role === 'field') { %> in <%= user.pillarName %><% } %>.</p>
 
 <section aria-labelledby="totals-h">

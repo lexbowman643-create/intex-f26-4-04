@@ -14,7 +14,7 @@ const { businessDaysSince, EMAIL } = require('./web');
 
 const TYPES = ['donor', 'funder', 'university', 'business', 'volunteer', 'other'];
 const TYPE_LABELS = { donor: 'Donor', funder: 'Funder', university: 'University', business: 'Business', volunteer: 'Volunteer / mentor', other: 'Other' };
-const STATUSES = ['New', 'Contacted', 'In conversation', 'Partner/Donor', 'Closed'];
+const STATUSES = ['New', 'Contacted', 'In conversation', 'Partner/Donor', 'Closed', 'Completed'];
 const RESPONSE_DAYS = 5;
 
 // The public form's wording → our inquiry types and pillars.
@@ -217,7 +217,11 @@ async function listContacts({ type, status, pillar, owner, q, spam, archived } =
 
 async function getContact(id) {
   const contact = await query(
-    `SELECT c.*, u.full_name AS owner_name FROM contacts c LEFT JOIN staff_users u ON u.user_id = c.owner_user_id WHERE c.contact_id = $1`,
+    `SELECT c.*, u.full_name AS owner_name, cu.full_name AS completed_by_name,
+            c.completed_by_user_id, c.completed_at, c.completion_note
+     FROM contacts c LEFT JOIN staff_users u ON u.user_id = c.owner_user_id
+     LEFT JOIN staff_users cu ON cu.user_id = c.completed_by_user_id
+     WHERE c.contact_id = $1`,
     [id],
   );
   const row = contact.rows[0];
@@ -239,6 +243,7 @@ async function getContact(id) {
     id: row.contact_id, type: row.contact_type, name: row.full_name, email: row.email, phone: row.phone, organization: row.organization,
     country: row.country, status: row.status, ownerId: row.owner_user_id, ownerName: row.owner_name, newsletter: row.newsletter_opt_in,
     consentAt: row.contact_consent_at, createdAt: row.created_at, archivedAt: row.archived_at,
+    completedAt: row.completed_at, completedByName: row.completed_by_name, completionNote: row.completion_note,
     pillarIds: pillars.rows.map(p => p.pillar_id),
     people: people.rows,
     notes: notes.rows,
@@ -419,9 +424,82 @@ async function aiAccuracy() {
   return result.rows[0];
 }
 
+/**
+ * Mark a contact/inquiry Completed. Requires a note explaining how the inquiry
+ * was resolved; records the completion time and the acting staff member. The
+ * contact's original information and inquiry history are preserved (status and
+ * past statuses remain, notes/list untouched). Returns { completed, note } or
+ * null if the contact is missing. Throws if no completion note is supplied.
+ */
+async function completeContact(id, note, user) {
+  if (!note || !String(note).trim()) {
+    const err = new Error('A completion note is required before an inquiry can be marked Completed.');
+    err.code = 'NO_COMPLETION_NOTE';
+    throw err;
+  }
+  const contact = await getContact(id);
+  if (!contact) return null;
+  const cleaned = text(note, 5000);
+  await query(
+    `UPDATE contacts SET status = 'Completed', completed_at = NOW(), completed_by_user_id = $2, completion_note = $3, updated_at = NOW()
+     WHERE contact_id = $1`,
+    [id, user.id, cleaned],
+  );
+  return { id, completedAt: new Date().toISOString(), note: cleaned };
+}
+
+/** Completion metrics for the dashboard (total / new / in-progress / completed,
+ *  completion rate, average business-day time to completion, and weekly /
+ *  monthly completed counts). */
+async function completionMetrics() {
+  const active = "archived_at IS NULL";
+  const result = await query(`
+    SELECT
+      (SELECT COUNT(*)::int FROM contacts WHERE ${active}) AS total,
+      (SELECT COUNT(*)::int FROM contacts WHERE ${active} AND status = 'New') AS fresh,
+      (SELECT COUNT(*)::int FROM contacts WHERE ${active} AND status IN ('Contacted', 'In conversation', 'Partner/Donor')) AS in_progress,
+      (SELECT COUNT(*)::int FROM contacts WHERE ${active} AND status = 'Completed') AS completed,
+      (SELECT COUNT(*)::int FROM contacts WHERE ${active} AND status = 'Completed' AND completion_note IS NOT NULL) AS completed_with_note
+  `);
+  const base = result.rows[0];
+  const rateRow = await optionalCount(
+    `SELECT (SELECT COUNT(*) FROM contacts WHERE ${active} AND status = 'Completed')
+       FILTER (WHERE TRUE) AS done_global`);
+  const total = base.total || 0;
+  const completed = base.completed || 0;
+  // Average time to completion in whole business days, using the completion
+  // timestamp and the contact's creation time.
+  const avgRow = await optionalCount(
+    `SELECT COALESCE(AVG(EXTRACT(EPOCH FROM (completed_at - created_at)) / 86400.0), 0)::float AS avg_days
+       FROM contacts WHERE ${active} AND completed_at IS NOT NULL`);
+  const weekRow = await optionalCount(
+    `SELECT COUNT(*)::int AS n FROM contacts WHERE ${active} AND completed_at IS NOT NULL
+       AND completed_at >= date_trunc('week', NOW())`);
+  const monthRow = await optionalCount(
+    `SELECT COUNT(*)::int AS n FROM contacts WHERE ${active} AND completed_at IS NOT NULL
+       AND completed_at >= date_trunc('month', NOW())`);
+  return {
+    total,
+    fresh: base.fresh || 0,
+    inProgress: base.in_progress || 0,
+    completed,
+    completedWithNote: base.completed_with_note || 0,
+    completionRate: total ? (completed / total) : 0,
+    avgDaysToComplete: avgRow ? Number(avgRow.avg_days || 0) : null,
+    completedThisWeek: weekRow ? Number(weekRow.n || 0) : null,
+    completedThisMonth: monthRow ? Number(monthRow.n || 0) : null,
+  };
+}
+
+function optionalCount(...args) {
+  try { return require('./db').query(...args).then(r => r.rows[0] || null).catch(() => null); }
+  catch { return Promise.resolve(null); }
+}
+
 module.exports = {
   TYPES, TYPE_LABELS, STATUSES, RESPONSE_DAYS,
   cleanSubmission, createInquiry, afterSubmission, owners, listContacts, getContact, updateContact, setSpam,
   addNote, addPerson, removePerson, sendReply, markResponded, setArchived, hardDelete, aiAccuracy,
   saveDraft, discardDraft, reviewTriage, waitingForReview,
+  completeContact, completionMetrics,
 };

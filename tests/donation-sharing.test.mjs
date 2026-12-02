@@ -36,7 +36,7 @@ test('delayed payments, unknown sessions and full refunds cannot claim success o
   assert.equal((await h.sharing.status({ sessionId: d.provider_session_id })).status, 'paid');
   await h.donations.handleEvent({ id: 'evt_refund', type: 'charge.refunded', created: paid.created, livemode: false,
     data: { object: { id: 'ch_delayed', payment_intent: 'pi_delayed', amount: 2500, amount_refunded: 2500, currency: 'usd' } } });
-  assert.deepEqual(await h.sharing.status({ sessionId: d.provider_session_id }), { status: 'refunded', celebration: false, isTest: true });
+  assert.deepEqual(await h.sharing.status({ sessionId: d.provider_session_id }), { status: 'refunded', celebration: false, isTest: true, isDemo: false });
   const failed = await h.gift();
   await h.donations.handleEvent({ ...event('evt_fail', 'checkout.session.async_payment_failed'), data: { object: { id: failed.provider_session_id } } });
   assert.equal((await h.sharing.status({ sessionId: failed.provider_session_id })).status, 'failed');
@@ -55,7 +55,7 @@ test('referrals expire after 30 days and sandbox activity cannot enter real repo
   const live = await h.gift({ paid: true, isTest: false });
   // Deliberately corrupt legacy cross-mode attribution must still be excluded.
   await h.pg.query('UPDATE donations SET referral_id = $2 WHERE donation_id = $1', [live.donation_id, id]);
-  assert.deepEqual(await h.sharing.analytics(false), { visits: 0, shares: 0, gifts: 0, net_cents: 0 });
+  assert.deepEqual(await h.sharing.analytics(false), { visits: 0, shares: 0, shares_facebook: 0, shares_instagram: 0, shares_x: 0, shares_copylink: 0, gifts: 0, net_cents: 0, gross_cents: 0 });
   const testTotals = await h.sharing.analytics(true);
   assert.equal(testTotals.visits, 1); assert.equal(testTotals.shares, 1);
   assert.equal(testTotals.gifts, 1); assert.equal(Number(testTotals.net_cents), 2000);

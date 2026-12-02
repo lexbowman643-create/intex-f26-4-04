@@ -212,6 +212,31 @@ router.post('/:id(\\d+)/archive', edit, async (req, res, next) => {
   }
 });
 
+// Mark a contact's inquiries Completed. Requires a completion note and is
+// restricted to crm.edit staff (authorization checked above). Records who and
+// when; emits an audit entry.
+router.post('/:id(\\d+)/complete', edit, async (req, res, next) => {
+  try {
+    const note = field(req.body.note, 5000);
+    if (!note) {
+      flash(req, 'error', 'Write a note explaining how this inquiry was resolved before marking it Completed.');
+      return back(res, contactId(req), '#completion');
+    }
+    const done = await crm.completeContact(contactId(req), note, req.user);
+    if (!done) return res.sendStatus(404);
+    await audit.record(req, 'crm.markCompleted', { type: 'contact', id: contactId(req) }, { note });
+    flash(req, 'success', 'Marked as Completed. The resolution note and completion time were recorded.');
+    back(res, contactId(req), '#completion');
+  } catch (err) {
+    if (err.code === 'NO_COMPLETION_NOTE') {
+      flash(req, 'error', err.message);
+      return back(res, contactId(req), '#completion');
+    }
+    next(err);
+  }
+});
+
+
 // Permanent deletion (e.g. a privacy request). Admin only, with confirmation.
 router.post('/:id(\\d+)/delete', requirePermission('records.hardDelete'), async (req, res, next) => {
   try {

@@ -22,13 +22,19 @@ router.get('/', requirePermission('dashboard.totals'), async (req, res, next) =>
   try {
     const [totals, queue] = await Promise.all([metrics.totals(req.user), metrics.workQueue(req.user)]);
     let donationSummary = null;
-    if (can(req.user, 'donations.view') && require('../lib/db').configured) {
-      try {
-        const donations = require('../lib/donations');
-        donationSummary = { live: await donations.totals(false), test: await donations.totals(true) };
-      } catch (err) { if (!['42P01', '42703'].includes(err.code)) throw err; }
+    let completion = null;
+    if (require('../lib/db').configured) {
+      if (can(req.user, 'donations.view')) {
+        try {
+          const donations = require('../lib/donations');
+          donationSummary = { live: await donations.totals(false), test: await donations.totals(true) };
+        } catch (err) { if (!['42P01', '42703'].includes(err.code)) throw err; }
+      }
+      if (can(req.user, 'crm.view')) {
+        try { completion = await require('../lib/crm').completionMetrics(); } catch (err) { if (!['42P01', '42703'].includes(err.code)) throw err; }
+      }
     }
-    res.render('dashboard', { title: 'Dashboard', totals, queue, donationSummary, responseDays: metrics.RESPONSE_DAYS });
+    res.render('dashboard', { title: 'Dashboard', totals, queue, donationSummary, completion, responseDays: metrics.RESPONSE_DAYS });
   } catch (err) {
     next(err);
   }
