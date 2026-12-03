@@ -446,7 +446,7 @@ function playConfetti() {
     const caption = document.createElement('figcaption');
     caption.className = 'map-credit';
     caption.textContent = landOk
-      ? 'Coastlines: Solomon Islands National Statistics Office & UN OCHA, via geoBoundaries (CC BY 3.0 IGO), simplified. Temotu is shown in an inset at reduced scale.'
+      ? 'Coastlines: Solomon Islands National Statistics Office & UN OCHA, via geoBoundaries (CC BY 3.0 IGO), simplified. Temotu is approximately 400 km east of Makira and is shown in an inset at reduced scale.'
       : 'The coastline layer could not be loaded; marker positions are still shown.';
     figure.append(svg, caption);
     const side = document.createElement('div');
@@ -524,11 +524,30 @@ function playConfetti() {
       if (!width || width === lastWidth) return;
       lastWidth = width;
       const unit = VW / width; // viewBox units per CSS pixel
-      for (const text of svg.querySelectorAll('text[data-size]')) text.setAttribute('font-size', (Number(text.getAttribute('data-size')) * Math.max(unit, 0.9)).toFixed(1));
+      for (const text of svg.querySelectorAll('text[data-size]')) {
+        // Fixed inset geometry must not receive unbounded screen-size text.
+        const inInset = !!text.closest('.map-inset');
+        const compactTitle = width < 520 && text.classList.contains('map-inset-title');
+        const factor = inInset && !compactTitle ? Math.min(Math.max(unit, 0.9), 1.35) : Math.max(unit, 0.9);
+        text.setAttribute('font-size', (Number(text.getAttribute('data-size')) * factor).toFixed(1));
+      }
+      // On compact maps show a short inset title; geographic detail remains in the caption.
+      insetFrame.querySelector('.map-inset-title').textContent = width < 520 ? 'Temotu' : 'Temotu Province (inset)';
+      insetFrame.querySelector('.map-inset-note').style.display = width < 520 ? 'none' : '';
+      // A single scale label avoids the two labels colliding as the bar shrinks.
+      scale.querySelector('text').style.display = width < 520 ? 'none' : '';
       svg.classList.toggle('map-svg--compact', width < 520);
       capitalDot.setAttribute('r', (3.5 * unit).toFixed(1));
       capitalLabel.setAttribute('x', (honiara.x + 10 * unit).toFixed(1));
       capitalLabel.setAttribute('y', (honiara.y + 4 * unit).toFixed(1));
+      // Keep geographic labels inside the SVG, not merely inside the page viewport.
+      for (const text of labels.querySelectorAll('text')) {
+        if (getComputedStyle(text).display === 'none') continue;
+        const box = text.getBBox();
+        const padding = 8 * unit;
+        const shift = box.x < padding ? padding - box.x : Math.min(0, VW - padding - box.x - box.width);
+        text.setAttribute('transform', `translate(${shift.toFixed(1)} 0)`);
+      }
       // Cluster markers closer than ~28px, then fan each cluster out on an
       // arc to the north (open sea for most coastal towns, e.g. Honiara).
       const clusters = [];
@@ -555,6 +574,7 @@ function playConfetti() {
       }
     };
     layout();
+    if (document.fonts) document.fonts.ready.then(() => { lastWidth = 0; layout(); });
     if (window.ResizeObserver) new ResizeObserver(layout).observe(svg);
     else window.addEventListener('resize', layout);
 

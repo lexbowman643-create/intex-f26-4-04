@@ -1,0 +1,192 @@
+{
+  "/coast.png": [
+    {
+      "src": "/optimized/coast-480-4e68772e8cd6.webp",
+      "width": 480,
+      "height": 320,
+      "bytes": 42012
+    },
+    {
+      "src": "/optimized/coast-960-9896c5ea660f.webp",
+      "width": 960,
+      "height": 640,
+      "bytes": 149550
+    },
+    {
+      "src": "/optimized/coast-1536-6e0addfa1d0d.webp",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 339364
+    }
+  ],
+  "/schoolhouse.jpg": [
+    {
+      "src": "/optimized/schoolhouse-480-498d995d3535.webp",
+      "width": 480,
+      "height": 320,
+      "bytes": 54634
+    },
+    {
+      "src": "/optimized/schoolhouse-960-d0896927ddc9.webp",
+      "width": 960,
+      "height": 640,
+      "bytes": 231356
+    },
+    {
+      "src": "/optimized/schoolhouse-1600-b72aa766ecd8.webp",
+      "width": 1600,
+      "height": 1067,
+      "bytes": 637170
+    }
+  ],
+  "/village-water.jpg": [
+    {
+      "src": "/optimized/village-water-480-5f0daae3bcb1.webp",
+      "width": 480,
+      "height": 740,
+      "bytes": 86546
+    },
+    {
+      "src": "/optimized/village-water-960-6344ad94054a.webp",
+      "width": 960,
+      "height": 1480,
+      "bytes": 238852
+    },
+    {
+      "src": "/optimized/village-water-1600-4c21801dc42c.webp",
+      "width": 1600,
+      "height": 2468,
+      "bytes": 476454
+    }
+  ],
+  "/agriculture.jpg": [
+    {
+      "src": "/optimized/agriculture-480-07642cda0788.webp",
+      "width": 480,
+      "height": 321,
+      "bytes": 27496
+    },
+    {
+      "src": "/optimized/agriculture-960-e7390da5ab07.webp",
+      "width": 960,
+      "height": 642,
+      "bytes": 76514
+    },
+    {
+      "src": "/optimized/agriculture-1600-de8a8fdecfc7.webp",
+      "width": 1600,
+      "height": 1071,
+      "bytes": 157144
+    }
+  ],
+  "/involvement.jpg": [
+    {
+      "src": "/optimized/involvement-480-b41dabb5bcab.webp",
+      "width": 480,
+      "height": 320,
+      "bytes": 33838
+    },
+    {
+      "src": "/optimized/involvement-960-6197b8a930e2.webp",
+      "width": 960,
+      "height": 639,
+      "bytes": 96014
+    },
+    {
+      "src": "/optimized/involvement-1000-da77e8afd02a.webp",
+      "width": 1000,
+      "height": 666,
+      "bytes": 106354
+    }
+  ],
+  "/corey-lindley.jpg": [
+    {
+      "src": "/optimized/corey-lindley-480-d7b4692361f1.webp",
+      "width": 480,
+      "height": 720,
+      "bytes": 39158
+    },
+    {
+      "src": "/optimized/corey-lindley-600-670debebf407.webp",
+      "width": 600,
+      "height": 900,
+      "bytes": 64092
+    }
+  ],
+  "/about-schoolhouse.jpg": [
+    {
+      "src": "/optimized/about-schoolhouse-480-26caf71450ef.webp",
+      "width": 480,
+      "height": 320,
+      "bytes": 53948
+    },
+    {
+      "src": "/optimized/about-schoolhouse-800-d13bc5d3cce6.webp",
+      "width": 800,
+      "height": 533,
+      "bytes": 146506
+    }
+  ],
+  "/about-village-water.jpg": [
+    {
+      "src": "/optimized/about-village-water-480-d57269e60be6.webp",
+      "width": 480,
+      "height": 740,
+      "bytes": 81078
+    },
+    {
+      "src": "/optimized/about-village-water-519-eef33bf2d2ce.webp",
+      "width": 519,
+      "height": 800,
+      "bytes": 92174
+    }
+  ],
+  "/about-agriculture.jpg": [
+    {
+      "src": "/optimized/about-agriculture-480-1a8e708b39e7.webp",
+      "width": 480,
+      "height": 321,
+      "bytes": 26608
+    },
+    {
+      "src": "/optimized/about-agriculture-800-afa86b9ebeae.webp",
+      "width": 800,
+      "height": 535,
+      "bytes": 57070
+    }
+  ],
+  "/srca-emblem.png": [
+    {
+      "src": "/optimized/srca-emblem-64-47f1b423c431.webp",
+      "width": 64,
+      "height": 49,
+      "bytes": 3378
+    },
+    {
+      "src": "/optimized/srca-emblem-128-eb7b5e6b16a8.webp",
+      "width": 128,
+      "height": 97,
+      "bytes": 9392
+    }
+  ],
+  "/coast.avif": [
+    {
+      "src": "/optimized/coast-480-49bc0aa44779.avif",
+      "width": 480,
+      "height": 320,
+      "bytes": 33250
+    },
+    {
+      "src": "/optimized/coast-960-36c62cb88da1.avif",
+      "width": 960,
+      "height": 640,
+      "bytes": 119604
+    },
+    {
+      "src": "/optimized/coast-1536-546eab9aaa99.avif",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 260617
+    }
+  ]
+}

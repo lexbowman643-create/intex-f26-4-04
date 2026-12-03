@@ -47,7 +47,7 @@ for (const [engine, browserType] of [['chromium', chromium], ['webkit', webkit]]
         assert.equal(await thumbnail.getAttribute('src'), '/mission-documentary.webp');
         await thumbnail.evaluate(image => image.decode());
         assert.equal(await thumbnail.evaluate(image => image.naturalWidth), 960);
-        assert.equal(await thumbnail.getAttribute('loading'), null, 'thumbnail loads immediately');
+        assert.equal(await thumbnail.getAttribute('loading'), 'lazy', 'below-fold thumbnail defers network work');
         const imageResponse = await context.request.get(base + '/mission-documentary.webp');
         assert.equal(imageResponse.headers()['content-type'], 'image/webp');
         assert.ok((await imageResponse.body()).length < 20 * 1024);
