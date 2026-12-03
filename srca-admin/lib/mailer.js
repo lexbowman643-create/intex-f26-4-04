@@ -30,10 +30,10 @@ async function deliver(to, subject, body) {
  * problems: they are recorded on the outbox row instead, so a mail outage
  * can't lose an inquiry or block a staff action.
  */
-async function send({ kind, to, subject, body, inquiryId = null, userId = null, storedSubject = subject, storedBody = body, staffSignIn = false }) {
+async function send({ kind, to, subject, body, inquiryId = null, userId = null, storedSubject = subject, storedBody = body, staffSignIn = false, publicTransactional = false }) {
   // storedSubject/storedBody: what the outbox keeps, when the real email holds
   // something staff shouldn't be able to read later (a sign-in code).
-  const allowed = staffSignIn || allowedRecipients.has(String(to).trim().toLowerCase());
+  const allowed = staffSignIn || (kind === 'other' && publicTransactional) || allowedRecipients.has(String(to).trim().toLowerCase());
   const params = [kind, to, storedSubject, storedBody, inquiryId, userId, FROM && allowed ? 'queued' : 'not_configured'];
   const insert = `INSERT INTO email_outbox (kind, to_address, subject, body, inquiry_id, created_by, status)
      VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING email_id`;

@@ -13,7 +13,7 @@ versions can display equivalent definitions differently.
 | Area | Required schema and access |
 | --- | --- |
 | Admin and field baseline | Auth, sessions, audit, businesses, entries, photos, consent, and conflicts. These are prerequisites for the upgrade script. |
-| Admin features | `app_settings`, `projects`, business coordinates and description, CRM contacts, inquiries, notes, people, pillars, triage overrides, and email outbox. |
+| Admin features | `app_settings`, `projects`, business coordinates and description, CRM contacts, inquiries, notes, people, pillars, triage overrides, and email outbox. Newsletter consent and confirmation fields are added to the existing `contacts` table; there is no separate subscriber database. |
 | Content and consent | `content_items`, `content_versions`, both story photo columns, and `entry_photos.withdrawn_by`. |
 | Donations | `donations` and `donation_events`, with the keys and indexes in the current schema. Facebook sign-in was removed: `staff_identities` and `facebook_deletion_requests` are dropped. |
 | Field reporting | `entry_workers`, `time_shifts`, their keys and indexes, and `field_entries.hours_from`. Legacy reports retain their totals. Existing reports with named worker rows are tagged `people`. |
@@ -32,6 +32,11 @@ check, backfills status labels, and repairs application grants. It assumes
 existing tables have the expected owner and compatible definitions. A
 partially created table or a conflicting custom constraint may need a
 targeted repair based on verification results.
+
+Newsletter signups use the existing contacts table and approved-newsletter
+audience. The migration adds consent, confirmation, token-expiry, and existing
+unsubscribe fields, then backfills consent/confirmation dates for current
+opt-ins. Run and verify this migration before deploying the application code.
 
 ## Destructive changes for separate review
 

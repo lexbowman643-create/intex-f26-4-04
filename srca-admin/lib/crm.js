@@ -84,15 +84,18 @@ async function createInquiry(inquiry) {
       // Fill in details we didn't have; never overwrite what staff edited.
       await client.query(
         `UPDATE contacts SET phone = COALESCE(phone, $2), organization = COALESCE(organization, $3), country = COALESCE(country, $4),
-           newsletter_opt_in = newsletter_opt_in OR $5, contact_consent_at = NOW(), updated_at = NOW(),
+           newsletter_opt_in = newsletter_opt_in OR $5,
+           newsletter_consent_at = CASE WHEN $5 THEN COALESCE(newsletter_consent_at, NOW()) ELSE newsletter_consent_at END,
+           newsletter_confirmed_at = CASE WHEN $5 THEN COALESCE(newsletter_confirmed_at, NOW()) ELSE newsletter_confirmed_at END,
+           contact_consent_at = NOW(), updated_at = NOW(),
            status = CASE WHEN status = 'Closed' THEN 'New' ELSE status END, archived_at = NULL
          WHERE contact_id = $1`,
         [contactId, inquiry.phone, inquiry.organization, inquiry.country, inquiry.newsletter],
       );
     } else {
       const created = await client.query(
-        `INSERT INTO contacts (contact_type, full_name, email, phone, organization, country, newsletter_opt_in, contact_consent_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, NOW()) RETURNING contact_id`,
+        `INSERT INTO contacts (contact_type, full_name, email, phone, organization, country, newsletter_opt_in, contact_consent_at, newsletter_consent_at, newsletter_confirmed_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), CASE WHEN $7 THEN NOW() ELSE NULL END, CASE WHEN $7 THEN NOW() ELSE NULL END) RETURNING contact_id`,
         [inquiry.type, inquiry.name, inquiry.email, inquiry.phone, inquiry.organization, inquiry.country, inquiry.newsletter],
       );
       contactId = created.rows[0].contact_id;

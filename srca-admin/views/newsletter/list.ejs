@@ -4,6 +4,7 @@
 <% if (flash) { %><p class="alert alert--<%= flash.type %>" role="<%= flash.type === 'error' ? 'alert' : 'status' %>"><%= flash.message %></p><% } %>
 <p class="muted small">Drafts use approved service reports and business reports from active businesses. Check each [entry N] citation before approval. Managers or Admins approve; only Admins send.</p>
 <p class="muted small"><strong><%= subscribers %></strong> <%= subscribers === 1 ? 'contact' : 'contacts' %> opted in. Delivery is limited to approved prototype recipients. Emails omit citations and include an unsubscribe link.</p>
+<% if (can('newsletter.send')) { %><p><a href="/admin/newsletter/subscribers">Manage subscribers and export CSV</a></p><% } %>
 
 <section class="card">
   <h2 class="h3">Write a new draft</h2>

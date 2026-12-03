@@ -66,6 +66,15 @@ CREATE TABLE IF NOT EXISTS contacts (
   archived_at        TIMESTAMPTZ                             -- archive instead of delete
 );
 CREATE INDEX IF NOT EXISTS contacts_status_owner ON contacts (status, owner_user_id);
+ALTER TABLE contacts ADD COLUMN IF NOT EXISTS newsletter_consent_at TIMESTAMPTZ;
+ALTER TABLE contacts ADD COLUMN IF NOT EXISTS newsletter_confirmed_at TIMESTAMPTZ;
+ALTER TABLE contacts ADD COLUMN IF NOT EXISTS newsletter_confirmation_token_hash CHAR(64);
+ALTER TABLE contacts ADD COLUMN IF NOT EXISTS newsletter_confirmation_expires_at TIMESTAMPTZ;
+ALTER TABLE contacts ADD COLUMN IF NOT EXISTS newsletter_unsubscribed_at TIMESTAMPTZ;
+-- Preserve existing explicit opt-ins in the shared newsletter audience.
+UPDATE contacts SET newsletter_consent_at = COALESCE(newsletter_consent_at, contact_consent_at, created_at),
+  newsletter_confirmed_at = COALESCE(newsletter_confirmed_at, contact_consent_at, created_at)
+WHERE newsletter_opt_in;
 
 CREATE TABLE IF NOT EXISTS contact_pillars (
   contact_id INT NOT NULL REFERENCES contacts (contact_id) ON DELETE CASCADE,
