@@ -101,7 +101,7 @@ async function start(t, extra = {}, entry = 'srca-admin/server.js') {
 }
 test('public pages, assets, reserved routes and standalone preview', async t => {
   const base = await start(t);
-  for (const route of ['/', '/about', '/join', '/donate', '/blog', '/contact', '/privacy-policy', '/terms-and-conditions', '/site.css', '/site.js', '/coast.png', '/corey-lindley.jpg', '/srca-emblem.png', '/srca-full-logo.png', '/srca-mark.svg', '/app/', '/app/sw.js', '/app/sync.js', '/app/manifest.webmanifest', '/admin-assets/admin.css']) {
+  for (const route of ['/', '/about', '/join', '/donate', '/blog', '/contact', '/privacy-policy', '/terms-and-conditions', '/image-credits', '/site.css', '/site.js', '/coast.png', '/corey-lindley.jpg', '/srca-emblem.png', '/srca-full-logo.png', '/srca-mark.svg', '/app/', '/app/sw.js', '/app/sync.js', '/app/manifest.webmanifest', '/admin-assets/admin.css']) {
     const res = await fetch(base + route);
     assert.equal(res.status, 200, route);
     assert.equal(res.headers.get('set-cookie'), null, route);
