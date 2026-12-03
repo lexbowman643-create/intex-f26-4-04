@@ -101,11 +101,15 @@ test('real HTTPS browser forms retain provenance, CSRF, email-code sign-in and h
   await page.locator('[name=name]').fill('Browser Regression');
   await page.locator('[name=email]').fill('browser-regression@example.invalid');
   assert.equal(await page.locator('[name=pillarId]').inputValue(), 'all');
+  // A temporary password is already suggested, visible, and can be replaced.
+  const suggested = await page.locator('[name=password]').inputValue();
+  assert.match(suggested, /^[a-z]+-[a-z]+-\d{4}-[a-z]+$/);
+  assert.equal(await page.locator('[name=password]').getAttribute('type'), 'text');
+  assert.equal(await page.locator('[name=confirmPassword]').count(), 0, 'No retyping');
+  await page.getByRole('button', { name: 'New suggestion' }).click();
+  assert.notEqual(await page.locator('[name=password]').inputValue(), suggested);
   const temporary = 'test-only-tide-coral-7268';
   await page.locator('[name=password]').fill(temporary);
-  await page.getByRole('button', { name: 'Show password', exact: true }).click();
-  assert.equal(await page.locator('[name=password]').getAttribute('type'), 'text');
-  await page.locator('[name=confirmPassword]').fill(temporary);
   assert.equal((await submit(page, 'form[action="/admin/users/new"] button[type=submit]', '/admin/users/new')).status(), 302);
   await page.waitForURL(staff + '/admin/users');
   assert.match(await page.locator('main').innerText(), /Browser Regression/);

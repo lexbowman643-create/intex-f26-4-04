@@ -66,24 +66,25 @@ router.get('/', async (req, res, next) => {
 // ── Add ─────────────────────────────────────────────────────────────────────
 
 router.get('/new', async (req, res) => {
-  res.render('users/new', { title: 'Add staff', pillars: await users.listPillars(), values: { role: 'field', pillarId: 'all' }, minLength: MIN_LENGTH, error: null });
+  res.render('users/new', { title: 'Add staff', pillars: await users.listPillars(), values: { role: 'field', pillarId: 'all', password: temporaryPassword() }, minLength: MIN_LENGTH, error: null });
 });
 
 router.post('/new', async (req, res, next) => {
   try {
-    const values = { name: String(req.body.name || '').trim(), email: users.normalizeEmail(req.body.email), role: req.body.role, pillarId: req.body.pillarId };
+    const password = String(req.body.password || '').trim();
+    const values = { name: String(req.body.name || '').trim(), email: users.normalizeEmail(req.body.email), role: req.body.role, pillarId: req.body.pillarId, password };
     const access = await cleanAccess(req.body);
     let error = access.error;
     if (!values.name) error = 'Enter a name.';
     else if (!EMAIL.test(values.email)) error = 'Enter a valid email address.';
     else if (await users.findByEmail(values.email)) error = 'A staff account with that email already exists.';
-    const password = req.body.password;
-    if (!error) error = passwordProblem(password, values.email) || (password !== req.body.confirmPassword ? 'The passwords do not match.' : null);
+    // One field, already filled with a suggested temporary password the admin can keep or edit.
+    if (!error) error = passwordProblem(password, values.email);
     if (error) return res.status(400).render('users/new', { title: 'Add staff', pillars: await users.listPillars(), values, minLength: MIN_LENGTH, error });
 
     const id = await users.create({ email: values.email, name: values.name, ...access, passwordHash: await hashPassword(password) });
     await audit.record(req, 'user.create', { type: 'staff_user', id }, { email: values.email, ...access });
-    flash(req, 'success', `Account created for ${values.name}. They’ll replace the temporary password at first sign-in.`);
+    flash(req, 'success', `Account created for ${values.name}. Give them the temporary password you copied; they replace it at first sign-in.`);
     res.redirect('/admin/users');
   } catch (err) {
     next(err);

@@ -19,16 +19,13 @@
       <% pillars.forEach(p => { %><option value="<%= p.id %>" <%= String(values.pillarId) === String(p.id) ? 'selected' : '' %>><%= p.name %></option><% }) %>
     </select>
   </label>
-  <div class="password-fields">
-    <% for (const [name, label] of [['password', 'Password'], ['confirmPassword', 'Confirm password']]) { %>
-      <label for="staff-<%= name %>"><%= label %></label>
-      <div class="password-control">
-        <input id="staff-<%= name %>" name="<%= name %>" type="password" autocomplete="new-password" minlength="<%= minLength %>" maxlength="200" required>
-        <button type="button" class="link" data-password-toggle aria-controls="staff-<%= name %>" aria-pressed="false" aria-label="Show <%= label.toLowerCase() %>">Show</button>
-      </div>
-    <% } %>
+  <label for="staff-password">Temporary password</label>
+  <div class="password-control">
+    <input id="staff-password" name="password" type="text" value="<%= values.password || '' %>" autocomplete="off" spellcheck="false" minlength="<%= minLength %>" maxlength="200" required aria-describedby="staff-password-help">
+    <button type="button" class="link" data-password-suggest="staff-password">New suggestion</button>
+    <button type="button" class="link" data-password-copy="staff-password">Copy</button>
   </div>
-  <p class="muted small">Use at least <%= minLength %> characters. Staff replace the temporary password at first sign-in, then verify with a code sent to their email.</p>
-  <button class="button" type="submit">Create account</button>
+  <p class="muted small" id="staff-password-help">We suggested one; keep it or type your own (at least <%= minLength %> characters). Copy it and give it to them: it isn’t shown again after you save. They replace it at first sign-in, then verify with a code sent to their email.</p>
+  <button class="button" type="submit">Save</button>
 </form>
 <%- include('../partials/foot') %>

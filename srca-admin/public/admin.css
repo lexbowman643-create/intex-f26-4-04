@@ -402,3 +402,4 @@ tr.overdue td:first-child { box-shadow: inset 4px 0 0 var(--danger); }
 .toolbar input, .toolbar select, .form-inline input, .form-inline select { max-width: 100%; }
 .overview-section-title { flex-wrap: wrap; gap: .5rem 1rem; }
 .message, .meta, .card p { overflow-wrap: anywhere; }
+.password-control .link { white-space: nowrap; }
