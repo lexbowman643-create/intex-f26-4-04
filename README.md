@@ -1,100 +1,51 @@
-# BYU Fall 2026 INTEX — Team 4-04
+# Solomon Rise & Care Association
 
-Project repository for Solomon Rise & Care Association.
+BYU Fall 2026 INTEX · Team 4-04. This academic prototype gives SRCA a public presence for education, basic human needs and job creation, a staff portal, and an offline field app.
 
-## Shared deployment, separate websites
+- [Public website](https://srca.4-04.is404.net)
+- [Staff portal](https://staff.4-04.is404.net/admin)
+- [Field app](https://staff.4-04.is404.net/app/)
 
-Production serves the charity website at https://srca.4-04.is404.net and staff
-operations (including `/app/`) at https://staff.4-04.is404.net.
-See [hostname separation](docs/hostname-separation.md) before rollout.
-Both origins are required production environment properties; no new infrastructure or database is needed.
+## Features and roles
 
-## Local application
-
-Automatic production deployment and rollback: [deployment guide](docs/deployment.md).
-Pushes to main run tests, package the apps, and deploy to the existing Beanstalk
-environment using GitHub OIDC. Manual dispatch is permitted from main only.
-
-From the repository root, run `npm install`, then `npm start` (PowerShell may
-require `npm.cmd`). Open http://localhost:3001: public pages at `/`, staff at
-`/admin`, and the offline field app at `/app/`. `PORT` overrides 3001.
-Before the first test run, use `npx playwright install chromium webkit` (CI also installs
-browser system dependencies). `npm test` runs integration, production-configuration,
-and real HTTPS browser form/security checks. `npm run test:unit` runs without a browser.
-The existing folder-level preview commands still work. Without database
-configuration, local development can use in-memory fixtures with password sign-in. Production requires PostgreSQL.
-
-The deployment entry point is `srca-admin/server.js`. Bundle the repository
-contents with the root package.json/package-lock.json and both application
-folders and `certs/`. Exclude `.git`, `.env` files, node_modules, and local uploads.
-Root installation installs admin dependencies from its existing lockfile.
-No build step or second Node process is needed.
-
-### Production configuration
-
-- `NODE_ENV=production`, `SESSION_SECRET`, and the database settings below.
-- Generate a secret with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`.
-  Production requires at least 64 hexadecimal characters and rejects obviously
-  repetitive values. Use cryptographic randomness; validation cannot prove entropy.
-- Database: `RDS_HOSTNAME`, `RDS_PORT`, `RDS_DB_NAME=intex`, `RDS_USERNAME=srca_app`,
-  `RDS_PASSWORD` (or corresponding PGHOST/PGPORT/PGDATABASE/PGUSER/PGPASSWORD).
-- The official public AWS RDS CA bundle is included as `certs/global-bundle.pem`
-  from https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem. Set
-  `PGSSLROOTCERT=/var/app/current/certs/global-bundle.pem` on Beanstalk.
-  Keep it current when AWS rotates certificates. TLS verifies both the server
-  certificate and hostname. `PGSSL=off` is permitted only outside production.
-  See [AWS RDS TLS documentation](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.SSL.html).
-- Set `PHOTO_BUCKET` and `AWS_REGION`, with the instance role's S3 permissions
-  described in srca-admin/README.md. Local uploads are not durable on Beanstalk.
-- Configure HTTPS and the load balancer health-check path `/health` (HTTP 200).
-  This is liveness only: it bypasses redirects, sessions and database queries.
-  Database outages leave public pages/health available; staff database operations
-  return an error rather than saving records to temporary storage. Invalid production configuration prevents startup.
-- Keep secrets in deployment settings/secret storage, never in the bundle.
-  Production ignores the development `.env` file.
-
-### Database maintenance
-
-The production application uses the existing PostgreSQL database. Application deployments do not apply SQL. Treat `srca-admin/db/schema.sql` as initialization for an empty database. It contains migration-era cleanup statements, so replaying it against populated RDS is unsafe. Review and coordinate any narrowly scoped upgrade with the database owner before applying it. The operational unification uses existing tables and columns.
-
-### Staff workflows and metric definitions
-
-| Measure | Source and action |
+| User | What to do |
 | --- | --- |
-| People served | Sum of recorded service encounters on approved reports in scope. A repeat encounter may count again. Staff select **People served** for pillar-only activity or enter a count on a business report. |
-| Active businesses | Count of active business rows in scope. **Businesses** manages names, locations, pillars and activation. A business appears on the map once it has coordinates and an eligible approved business report. |
-| Total employees | One identity per active Staff account in scope. Add or deactivate that account in **Staff accounts**. Manager and Admin roles are excluded. The database has no roster for workers without Staff accounts. |
-| Approved field entries | Every approved report in the same scope as the filtered **Field entries** page. Review, rejection and reopening change the totals immediately. |
-| Field review progress | Approved plus rejected reports divided by all submitted reports in scope. Pending reports remain in the denominator. Empty populations have no percentage. |
-| Inquiry completion | Completed contacts divided by unarchived contacts with a non-spam inquiry. Duration runs from the first qualifying inquiry to recorded completion. Open work uses New, Contacted and In conversation. |
-| Donations and donors | One history of all confirmed gifts, including renewals and historical providers. Confirmed USD amounts less refunds form the net total. Identified donors are distinct normalized donor email identities, with a linked contact as fallback. Refunds adjust net value; the confirmed transaction stays in history. Status and dates filter both the history and CSV. Stripe accepts sandbox credentials only. |
+| Visitor or donor | Explore the pillars, news and province-level impact. Use Donate for a simulated Stripe checkout or Contact to send an inquiry and opt into the newsletter. |
+| University partner | Choose **University partnership or student project** in Contact, then enter the program and proposal. Staff handle the request in the CRM. |
+| Staff / field worker | Sign in online once. In the field app, clock in or out where assigned, record business metrics or a people-served entry, and attach photos with consent. Reconnect and check pending uploads. |
+| Manager | Use **Field entries** to approve, reject or resolve conflicts. Assign and follow up on inquiries in **Inquiries & contacts**, review AI suggestions, and publish eligible site content. |
+| Admin | Manage staff access, businesses, donations, exports, audit logs and service settings. Review newsletter drafts and control sending. |
 
-The dashboard links to the records behind its headline totals. The reports and inquiry completion panels show observed progress without assuming target values. Historical November 2026 figures are managed in **Site Content → Historical impact figures**, separately from field reports. Public business counts use the latest eligible approved report for each active business. The map groups eligible activity by province. Names, exact locations, report months and per-business worker counts stay in the staff portal. Public worker counts are report snapshots, so a person can appear in more than one snapshot and those figures differ from the employee roster. Public service encounters use the same approved-report calculation as the global staff total. The legacy Projects table has no report link, so it does not drive map pins.
+Donor and partner are public visitor personas. The three staff permission levels are Admin, Manager and Staff.
 
-CRM classification and draft replies use minimized inputs and retain human review. Newsletter figures are rendered from approved cited reports, with AI used to select source IDs and a deterministic fallback when unavailable. Outbound prototype communications require an exact address in `PROTOTYPE_MAIL_RECIPIENTS`. Staff sign-in codes use the configured staff email flow. Consent and archive rules still apply.
+## Using the results
 
-See the [admin guide](srca-admin/README.md), [payment safeguards](docs/donations.md), and [deployment and rollback](docs/deployment.md).
+Approved reports feed public impact aggregates by province. Exact locations, business names and business-level worker counts stay with staff. People served counts recorded encounters, and repeat encounters can count again. Active Staff accounts drive the internal employee count. Historical November 2026 figures are managed under **Site content → Historical impact figures**. The standalone newsletter form is a prototype. Use the Contact opt-in to record a subscription. See the [staff and field guide](srca-admin/README.md) for detailed instructions.
 
-## IS 404 pull request workflow
+## Architecture and build decisions
 
-1. Update your local `main` and create a branch for your task, such as `feature/donation-form`.
-2. Commit and push to that branch, then open a pull request targeting `main`. Describe the change and how you tested it.
-3. Ask a teammate to review. Address feedback and merge through GitHub after approval.
-4. Save the URL of at least one pull request merged into `main` for the IS 404 submission.
+One Node.js/Express deployment serves the public site and the EJS staff portal on separate hostnames. The installable field app caches assets, queues entries and photos locally, and syncs with duplicate and conflict checks. Elastic Beanstalk runs the server, RDS PostgreSQL stores operational data, and S3 stores photos.
 
-## Secrets
+- **CRM**. We built a small CRM around pillar assignments, field data and contact deduplication. Configuring a general CRM would add integration work, and a paid CRM would add recurring fees and administration. University proposals use the existing inquiry workflow. The dedicated board, scoring and milestone workflow was retired.
+- **Site content**. We built draft and publish workflows around consent and approved reports. A configured CMS could speed up generic editing but would still need those integrations. A paid CMS would add another service to maintain.
+- **Email and payments**. SES handles email delivery, which avoids running a mail server or adopting a separate marketing suite. The app owns templates and approvals. Stripe hosts sandbox checkout so the app does not process card details. Gemini can assist with triage and draft replies and select approved records for newsletters. Staff review outputs and the app has local fallbacks.
 
-Store credentials in local environment files or the deployment platform’s secret settings. Before staging files, check that local `.env` files are ignored. Any committed `.env.example` should contain placeholders only.
+## Setup and maintenance
 
-## SRCA university partnership scope
+Use Node.js 24. From the root run `npm ci` and `npm start`. Open `http://localhost:3001`, `/admin` or `/app/`. Without PostgreSQL, local fixtures support a subset of workflows. Production requires PostgreSQL, separate public and staff origins, and secrets provided through the deployment environment.
 
-SRCA consolidated university partnerships and student project proposals into the
-general Contact form and the staff CRM. Visitors can choose **University
-partnership or student project**, include their program and describe their proposal.
-Staff can filter **Inquiries & contacts** by that category and use the existing
-assignment, review, notes, reply and completion workflow.
+Pushes to `main` run validation and can deploy through GitHub Actions using AWS OIDC. Check `/health` on both hosts for process liveness, then verify a database-backed staff screen separately. Application deployments do not apply SQL. Treat `schema.sql` as empty-database initialization and use the [production database upgrade guide](srca-admin/db/production-upgrade.md) for an existing database.
 
-The project board, applications, rubric scoring and milestone funding workflows
-are retired. Historical records remain in their existing tables. The inquiry flow
-uses the existing university category and program field, so this change requires
-no database migration.
+[Deployment and rollback](docs/deployment.md) · [Hostnames and callbacks](docs/hostname-separation.md) · [Stripe safeguards](docs/donations.md) · [Android packaging](docs/android-app.md)
+
+## Security and testing
+
+Production code uses server-side role checks, password and emailed-code sign-in by default, rate limits, secure cookies, CSRF protection, audit logs and PostgreSQL TLS with certificate and hostname validation. Never commit credentials. Confirm that hosted MFA test mode is off and that actual code delivery works before operational use. Verify consent before publishing photos or stories.
+
+Run `npm run test:unit` for non-browser tests. Install Chromium and WebKit with `npx playwright install chromium webkit` and run `npm test` for integration and browser checks. See [documented QA](docs/final-qa.md) and the [acceptance plan](docs/acceptance-approval-plan.md) for physical-device sync and client workflow verification.
+
+## Ownership, costs and limitations
+
+The INTEX team maintains the demo. SRCA should own and control the production cloud, DNS, repository, email, payments and AI accounts at handoff. Transfer access through the providers and confirm a billing owner. AWS planning estimate is **$55–$75/month before credits** for a low-traffic deployment with one EC2 instance, one RDS instance and an ALB. Actual invoices and provider charges vary. AI billing is unverified and Stripe is sandbox-only.
+
+The team confirmed the IS 402 normalization workbook is complete. Confirm hosted schema and grants separately. Backup retention and restore testing, account ownership, live email and MFA, device testing, and client privacy, accessibility and governance acceptance are tracked as operational handoff items. Fictional records and simulated donations are labeled for the academic demo.
