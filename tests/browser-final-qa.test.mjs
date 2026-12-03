@@ -299,10 +299,11 @@ test('full database browser regression: content publishing, university inquiries
   assert.match(await admin.locator('main').innerText(), /2 of 2 reports reviewed/);
   await admin.getByRole('link', { name: 'Approved field entries', exact: true }).click();
   assert.equal(await admin.locator('tbody tr').count(), 2);
-  assert.equal((await readResults()).serviceEncounters, null);
-  assert.equal((await readResults()).approvedFieldReports, 0);
+  assert.equal((await readResults()).serviceEncounters, 12);
+  assert.equal((await readResults()).approvedFieldReports, 1);
   await visitor.reload();
-  assert.equal(await visitor.locator('[data-live-impact]').isVisible(), false);
+  await visitor.getByText('Service encounters', { exact: true }).waitFor();
+  assert.equal(await visitor.locator('[data-live-impact] dd').last().textContent(), '12');
   await admin.getByRole('row').filter({ hasText: 'QA service activity' }).getByRole('button', { name: 'Move back to pending' }).click();
   assert.equal(await headline('People served'), 0);
   assert.equal(await headline('Approved field entries'), 1);
