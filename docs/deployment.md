@@ -16,9 +16,11 @@ setup instructions; this handoff and the linked rollout guides are the reference
 - Bundled articles, the fictional Get Involved story and illustrative images are
   not evidence of verified project outcomes. Retain the concise contextual labels
   and image credits; do not replace an empty live response with sample results.
-- The standalone newsletter signup form does not persist subscriptions. Its
-  notice and result message must say that no subscription occurred and direct
-  people to the contact form. Newsletter opt-in through that form is operational.
+- The public newsletter form stores signups in the existing CRM contacts table.
+  New signups join the same newsletter audience as contacts who opted in through
+  the inquiry form after confirming by email. Confirmation and campaign delivery
+  require `MAIL_FROM` and SES permissions. Campaign sends remain subject to the
+  configured recipient allowlist until production delivery settings are reviewed.
 - Keep Stripe sandbox credentials and its webhook configuration. The application refuses live credentials. See [donations](donations.md).
 - Missing payment configuration uses `STRIPE_SECRET_KEY` and
   `STRIPE_WEBHOOK_SECRET`; missing AI configuration uses `GEMINI_API_KEY`;

@@ -32,6 +32,37 @@ router.get('/', async (req, res, next) => {
   }
 });
 
+router.get('/subscribers', requirePermission('newsletter.send'), async (req, res, next) => {
+  try { res.render('newsletter/subscribers', { title: 'Newsletter subscribers', subscribers: await newsletter.listSubscribers() }); }
+  catch (err) { next(err); }
+});
+
+router.get('/subscribers/export.csv', requirePermission('newsletter.send'), async (req, res, next) => {
+  try {
+    const rows = await newsletter.listSubscribers();
+    const columns = ['email', 'status', 'consent_at', 'confirmed_at', 'unsubscribed_at'];
+    const cell = value => {
+      let text = value == null ? '' : value instanceof Date ? value.toISOString() : String(value);
+      if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+      return `"${text.replace(/"/g, '""')}"`;
+    };
+    const csv = [columns.join(','), ...rows.map(row => columns.map(column => cell(row[column])).join(','))].join('\r\n');
+    await audit.record(req, 'newsletter.export', { type: 'newsletter_subscribers' }, { rows: rows.length });
+    res.set('Content-Type', 'text/csv; charset=utf-8');
+    res.set('Content-Disposition', `attachment; filename="srca-newsletter-subscribers-${new Date().toISOString().slice(0, 10)}.csv"`);
+    res.set('Cache-Control', 'no-store').send(`\uFEFF${csv}\r\n`);
+  } catch (err) { next(err); }
+});
+
+router.post('/subscribers/:id(\\d+)/remove', requirePermission('newsletter.send'), async (req, res, next) => {
+  try {
+    const removed = await newsletter.removeSubscriber(Number(req.params.id));
+    if (removed) await audit.record(req, 'newsletter.subscriberRemove', { type: 'contact', id: removed.contact_id });
+    flash(req, removed ? 'success' : 'error', removed ? 'Removed from the newsletter audience.' : 'That contact is not a newsletter subscriber.');
+    res.redirect('/admin/newsletter/subscribers');
+  } catch (err) { next(err); }
+});
+
 router.post('/new', async (req, res, next) => {
   try {
     const { start, end } = req.body;

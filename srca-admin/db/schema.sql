@@ -223,6 +223,10 @@ CREATE TABLE IF NOT EXISTS contacts (
   owner_user_id      INT REFERENCES staff_users (user_id),
   newsletter_opt_in  BOOLEAN NOT NULL DEFAULT FALSE,
   contact_consent_at TIMESTAMPTZ,                            -- when they agreed to be contacted
+  newsletter_consent_at TIMESTAMPTZ,                         -- newsletter consent independent of an inquiry
+  newsletter_confirmed_at TIMESTAMPTZ,
+  newsletter_confirmation_token_hash CHAR(64),
+  newsletter_confirmation_expires_at TIMESTAMPTZ,
   completed_at       TIMESTAMPTZ,                            -- when the inquiry was marked Completed
   completed_by_user_id INT REFERENCES staff_users (user_id), -- who marked it Completed
   completion_note    TEXT,                                   -- required note explaining the resolution
@@ -635,3 +639,11 @@ CREATE TABLE IF NOT EXISTS newsletter_deliveries (
 );
 
 ALTER TABLE contacts ADD COLUMN IF NOT EXISTS newsletter_unsubscribed_at TIMESTAMPTZ;
+ALTER TABLE contacts ADD COLUMN IF NOT EXISTS newsletter_consent_at TIMESTAMPTZ;
+ALTER TABLE contacts ADD COLUMN IF NOT EXISTS newsletter_confirmed_at TIMESTAMPTZ;
+ALTER TABLE contacts ADD COLUMN IF NOT EXISTS newsletter_confirmation_token_hash CHAR(64);
+ALTER TABLE contacts ADD COLUMN IF NOT EXISTS newsletter_confirmation_expires_at TIMESTAMPTZ;
+-- Existing explicit opt-ins remain subscribed; preserve the best available consent date.
+UPDATE contacts SET newsletter_consent_at = COALESCE(newsletter_consent_at, contact_consent_at, created_at),
+  newsletter_confirmed_at = COALESCE(newsletter_confirmed_at, contact_consent_at, created_at)
+WHERE newsletter_opt_in;

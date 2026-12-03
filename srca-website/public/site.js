@@ -43,11 +43,21 @@ if (subjectSelect && [...subjectSelect.options].some(option => option.value === 
   subjectSelect.value = subject;
 }
 
-for (const form of document.querySelectorAll('[data-preview-form]')) {
+for (const form of document.querySelectorAll('[data-newsletter-form]')) {
   form.addEventListener('submit', event => {
     event.preventDefault();
-    form.reset();
-    form.querySelector('[role="status"]').textContent = 'You have not been subscribed. Please use the contact form to request updates.';
+    const status = form.querySelector('[role="status"]');
+    const button = form.querySelector('button[type="submit"]');
+    button.disabled = true;
+    status.textContent = 'Submitting…';
+    fetch(form.action, { method: 'POST', headers: { Accept: 'application/json' }, body: new URLSearchParams(new FormData(form)) })
+      .then(async response => ({ result: await response.json() }))
+      .then(({ result }) => {
+        if (result.ok) { form.reset(); status.textContent = result.message; }
+        else status.textContent = result.message || result.errors?.join(' ') || 'Something went wrong. Please try again.';
+      })
+      .catch(() => { status.textContent = 'Something went wrong. Please try again.'; })
+      .finally(() => { button.disabled = false; });
   });
 }
 

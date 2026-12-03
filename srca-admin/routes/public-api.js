@@ -130,6 +130,45 @@ router.post('/donations/share', sameSite, analyticsLimiter, needDatabase, async 
 const page = (title, body) => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>
 <body style="font:1.05rem/1.6 system-ui,sans-serif;max-width:32rem;margin:3rem auto;padding:0 1rem;color:#153d32;background:#faf8ef">${body}</body></html>`;
 
+router.post('/newsletter/subscribe', sameSite, limiter(), needDatabase, async (req, res, next) => {
+  try {
+    if (req.body.website) return reply(req, res, 200, { ok: true, message: 'If your address can be subscribed, a confirmation email will arrive shortly.' });
+    if (!['on', 'true', '1'].includes(String(req.body.consent || '').toLowerCase())) return newsletterReply(req, res, 400, false, 'Please check the consent box to subscribe.');
+    const result = await newsletter.subscribe(req.body.email, require('../lib/origins').origin('public', req));
+    const outcomes = {
+      invalid: [400, 'Please enter a valid email address.'],
+      unavailable: [503, 'Something went wrong. Please try again.'],
+      already_subscribed: [200, 'This email is already subscribed.'],
+      pending: [200, 'Please check your email for the confirmation link.'],
+      created: [200, 'Thanks for your interest! Please check your email to confirm your subscription.'],
+      email_unavailable: [503, 'We could not send a confirmation email right now. Please try again later.'],
+    };
+    const [status, message] = outcomes[result.status];
+    newsletterReply(req, res, status, status < 300, message);
+  } catch (err) { next(err); }
+});
+
+function newsletterReply(req, res, status, ok, message) {
+  if (req.is('application/json') || req.accepts(['json', 'html']) === 'json') return res.status(status).json({ ok, message });
+  const safe = message.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  res.status(status).type('html').send(page('SRCA newsletter', `<h1>SRCA email updates</h1><p>${safe}</p><p><a href="/">Back to the SRCA website</a></p>`));
+}
+
+router.get('/newsletter/confirm', (req, res) => {
+  const token = typeof req.query.token === 'string' ? req.query.token : '';
+  if (!/^[A-Za-z0-9_-]{40,60}$/.test(token)) return res.set('Cache-Control', 'no-store').status(400).type('html').send(page('Link not valid', '<h1>Link expired or invalid</h1><p>Please sign up again to receive a new confirmation link.</p>'));
+  res.set('Cache-Control', 'no-store').type('html').send(page('Confirm your subscription', `<h1 style="font-family:Georgia,serif;font-weight:500">Confirm email updates</h1><p>Confirm that you want occasional email updates from SRCA.</p><form method="post" action="/api/public/newsletter/confirm"><input type="hidden" name="token" value="${token}"><button style="padding:.7rem 1rem;border:0;border-radius:999px;background:#153d32;color:#fff;font-weight:700">Confirm subscription</button></form>`));
+});
+
+router.post('/newsletter/confirm', sameSite, limiter(), needDatabase, async (req, res, next) => {
+  try {
+    const contactId = await newsletter.confirmSubscription(req.body.token);
+    if (!contactId) return res.set('Cache-Control', 'no-store').status(400).type('html').send(page('Link not valid', '<h1>Link expired or invalid</h1><p>Please sign up again to receive a new confirmation link.</p>'));
+    const unsubscribe = `/api/public/newsletter/unsubscribe?c=${contactId}&t=${newsletter.unsubscribeToken(contactId)}`;
+    res.set('Cache-Control', 'no-store').type('html').send(page('Subscription confirmed', `<h1 style="font-family:Georgia,serif;font-weight:500">Subscription confirmed</h1><p>Your subscription has been confirmed. Welcome!</p><p><a href="${unsubscribe}">Unsubscribe from email updates</a></p><p><a href="/">Back to SRCA</a></p>`));
+  } catch (err) { next(err); }
+});
+
 // ── Newsletter unsubscribe (the link at the bottom of every issue) ──────────
 // The link opens a page with a button, so mail scanners that follow links
 // don't unsubscribe people by accident.

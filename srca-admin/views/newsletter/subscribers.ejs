@@ -1,0 +1,17 @@
+<%- include('../partials/head') %>
+<% const day = value => value ? new Date(value).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) : '—'; %>
+<p class="small"><a href="/admin/newsletter">← Newsletter</a></p>
+<h1>Newsletter subscribers</h1>
+<% if (flash) { %><p class="alert alert--<%= flash.type %>" role="<%= flash.type === 'error' ? 'alert' : 'status' %>"><%= flash.message %></p><% } %>
+<p>These contacts are the audience for approved SRCA newsletters. New homepage signups join after confirming their email.</p>
+<p><a class="button button--quiet" href="/admin/newsletter/subscribers/export.csv">Export CSV</a></p>
+<% if (!subscribers.length) { %><p class="note">No newsletter contacts yet.</p><% } else { %>
+<div class="table-wrap"><table>
+  <thead><tr><th scope="col">Email</th><th scope="col">Consent date</th><th scope="col">Confirmation date</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead>
+  <tbody><% subscribers.forEach(s => { %>
+    <tr><td><%= s.email %></td><td><%= day(s.consent_at) %></td><td><%= day(s.confirmed_at) %></td><td><%= s.status %></td><td>
+      <% if (s.status !== 'unsubscribed') { %><form method="post" action="/admin/newsletter/subscribers/<%= s.contact_id %>/remove" data-confirm="Remove <%= s.email %> from newsletter emails?"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="link" type="submit">Remove</button></form><% } else { %>—<% } %>
+    </td></tr>
+  <% }) %></tbody>
+</table></div><% } %>
+<%- include('../partials/foot') %>

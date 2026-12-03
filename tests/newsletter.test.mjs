@@ -96,6 +96,44 @@ test('only managers and admins see the newsletter screen', async () => {
   assert.match(html, /<strong>2<\/strong> contacts/, 'Opted-in, unarchived contacts only');
 });
 
+test('public newsletter signup confirms into the shared audience and admin manages it', async () => {
+  const post = async (path, body) => fetch(base + path, { method: 'POST', headers: {
+    'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json', Origin: base,
+  }, body: new URLSearchParams(body) });
+  assert.equal((await post('/api/public/newsletter/subscribe', { email: 'new@example.org' })).status, 400, 'Consent is required');
+  const first = await post('/api/public/newsletter/subscribe', { email: ' New@Example.org ', consent: 'on' });
+  assert.equal(first.status, 200);
+  assert.match((await first.json()).message, /check your email to confirm/);
+  const contact = (await pg.query("SELECT * FROM contacts WHERE email = 'new@example.org'")).rows[0];
+  assert.equal(contact.newsletter_opt_in, false, 'Unconfirmed contacts are excluded from sends');
+  assert.ok(contact.newsletter_consent_at);
+  assert.equal((await post('/api/public/newsletter/subscribe', { email: 'new@example.org', consent: 'on' })).status, 200);
+  assert.equal((await pg.query("SELECT count(*)::int AS n FROM contacts WHERE email = 'new@example.org'")).rows[0].n, 1);
+  const confirmation = sent.findLast(message => message.to === 'new@example.org');
+  assert.equal(confirmation.publicTransactional, true);
+  assert.equal(confirmation.storedBody, 'Confirmation link withheld from the email outbox.');
+  const token = confirmation.body.match(/confirm\?token=([A-Za-z0-9_-]+)/)[1];
+  assert.equal((await fetch(base + `/api/public/newsletter/confirm?token=${token}`)).status, 200, 'GET does not confirm');
+  const confirmed = await post('/api/public/newsletter/confirm', { token });
+  assert.equal(confirmed.status, 200);
+  assert.match(await confirmed.text(), /Your subscription has been confirmed/);
+  assert.equal((await pg.query("SELECT newsletter_opt_in FROM contacts WHERE email = 'new@example.org'")).rows[0].newsletter_opt_in, true);
+  assert.match((await (await post('/api/public/newsletter/subscribe', { email: 'new@example.org', consent: 'on' })).json()).message, /already subscribed/);
+
+  as = 'editor';
+  assert.equal((await request('/admin/newsletter/subscribers')).status, 403, 'Editors cannot access subscriber PII');
+  as = 'admin';
+  assert.match(await (await request('/admin/newsletter/subscribers')).text(), /new@example.org/);
+  const csv = await request('/admin/newsletter/subscribers/export.csv');
+  assert.equal(csv.status, 200);
+  assert.match(await csv.text(), /new@example.org/);
+  const removed = await request(`/admin/newsletter/subscribers/${contact.contact_id}/remove`, {});
+  assert.equal(removed.status, 302);
+  assert.equal((await pg.query("SELECT newsletter_opt_in FROM contacts WHERE email = 'new@example.org'")).rows[0].newsletter_opt_in, false);
+  sent.length = 0;
+  as = 'editor';
+});
+
 test('without AI the template cites only approved entries and nothing is drafted for an empty period', async () => {
   delete process.env.GEMINI_API_KEY;
   const empty = await request('/admin/newsletter/new', { start: '2025-01-01', end: '2025-01-31' });

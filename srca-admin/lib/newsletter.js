@@ -7,6 +7,7 @@ const crypto = require('crypto');
 const { query } = require('./db');
 const ai = require('./ai');
 const mailer = require('./mailer');
+const { EMAIL } = require('./web');
 
 const text = (value, max) => String(value == null ? '' : value).trim().slice(0, max);
 
@@ -113,9 +114,91 @@ function tokenOk(contactId, token) {
 
 async function unsubscribe(contactId) {
   const result = await query(
-    `UPDATE contacts SET newsletter_opt_in = FALSE, newsletter_unsubscribed_at = NOW(), updated_at = NOW() WHERE contact_id = $1 RETURNING email`,
+    `UPDATE contacts SET newsletter_opt_in = FALSE, newsletter_unsubscribed_at = NOW(),
+       newsletter_confirmation_token_hash = NULL, newsletter_confirmation_expires_at = NULL, updated_at = NOW()
+     WHERE contact_id = $1 RETURNING email`,
     [contactId],
   );
+  return result.rows[0] || null;
+}
+
+const tokenHash = token => crypto.createHash('sha256').update(token).digest('hex');
+
+/** Add a public signup to the same CRM audience used by approved newsletters. */
+async function subscribe(value, publicOrigin) {
+  const email = text(value, 254).toLowerCase();
+  if (!EMAIL.test(email)) return { status: 'invalid' };
+  const confirmationToken = crypto.randomBytes(32).toString('base64url');
+  const saved = await query(`INSERT INTO contacts
+      (contact_type, full_name, email, newsletter_opt_in, newsletter_consent_at,
+       newsletter_confirmation_token_hash, newsletter_confirmation_expires_at)
+    VALUES ('other', 'Newsletter subscriber', $1, FALSE, NOW(), $2, NOW() + INTERVAL '48 hours')
+    ON CONFLICT (email) DO UPDATE SET newsletter_opt_in = FALSE, newsletter_consent_at = NOW(),
+      newsletter_confirmed_at = NULL, newsletter_confirmation_token_hash = EXCLUDED.newsletter_confirmation_token_hash,
+      newsletter_confirmation_expires_at = EXCLUDED.newsletter_confirmation_expires_at,
+      newsletter_unsubscribed_at = NULL, archived_at = NULL, updated_at = NOW()
+    WHERE contacts.newsletter_opt_in = FALSE AND
+      (contacts.newsletter_confirmation_token_hash IS NULL OR contacts.newsletter_confirmation_expires_at <= NOW() OR contacts.newsletter_unsubscribed_at IS NOT NULL)
+    RETURNING contact_id`, [email, tokenHash(confirmationToken)]);
+  if (!saved.rowCount) {
+    const current = await query(`SELECT newsletter_opt_in,
+        newsletter_confirmation_token_hash IS NOT NULL AND newsletter_confirmation_expires_at > NOW() AS pending
+      FROM contacts WHERE email = $1`, [email]);
+    if (current.rows[0]?.newsletter_opt_in) return { status: 'already_subscribed' };
+    if (current.rows[0]?.pending) return { status: 'pending' };
+    return { status: 'unavailable' };
+  }
+  const contactId = saved.rows[0].contact_id;
+  const link = `${publicOrigin}/api/public/newsletter/confirm?token=${encodeURIComponent(confirmationToken)}`;
+  const message = {
+    kind: 'other', to: email, subject: 'Confirm your SRCA email updates',
+    body: `Please confirm that you want to receive occasional email updates from Solomon Rise & Care Association. This link expires in 48 hours:\n\n${link}\n\nIf you didn’t request updates, you can ignore this email.`,
+    storedSubject: 'Newsletter subscription confirmation',
+    storedBody: 'Confirmation link withheld from the email outbox.',
+    publicTransactional: true,
+  };
+  let delivery;
+  try { delivery = await mailer.send(message); }
+  catch (error) {
+    await query('UPDATE contacts SET newsletter_confirmation_expires_at = NOW() WHERE contact_id = $1 AND newsletter_opt_in = FALSE', [contactId]);
+    throw error;
+  }
+  if (delivery.status !== 'sent') {
+    await query('UPDATE contacts SET newsletter_confirmation_expires_at = NOW() WHERE contact_id = $1 AND newsletter_opt_in = FALSE', [contactId]);
+    return { status: 'email_unavailable' };
+  }
+  return { status: 'created' };
+}
+
+/** Confirm once, only while the email token is current. */
+async function confirmSubscription(rawToken) {
+  if (typeof rawToken !== 'string' || !/^[A-Za-z0-9_-]{40,60}$/.test(rawToken)) return null;
+  const result = await query(`UPDATE contacts SET newsletter_opt_in = TRUE, newsletter_confirmed_at = NOW(),
+      newsletter_confirmation_token_hash = NULL, newsletter_confirmation_expires_at = NULL,
+      newsletter_unsubscribed_at = NULL, updated_at = NOW()
+    WHERE newsletter_confirmation_token_hash = $1 AND newsletter_confirmation_expires_at > NOW()
+      AND newsletter_opt_in = FALSE RETURNING contact_id`, [tokenHash(rawToken)]);
+  return result.rows[0]?.contact_id || null;
+}
+
+async function listSubscribers() {
+  const result = await query(`SELECT contact_id, email, newsletter_consent_at AS consent_at,
+      newsletter_confirmed_at AS confirmed_at, newsletter_unsubscribed_at AS unsubscribed_at,
+      CASE WHEN newsletter_opt_in THEN 'confirmed'
+           WHEN newsletter_confirmation_token_hash IS NOT NULL AND newsletter_confirmation_expires_at > NOW() THEN 'pending'
+           WHEN newsletter_confirmation_token_hash IS NOT NULL THEN 'expired'
+           ELSE 'unsubscribed' END AS status
+    FROM contacts
+    WHERE newsletter_opt_in OR newsletter_confirmation_token_hash IS NOT NULL OR newsletter_unsubscribed_at IS NOT NULL
+    ORDER BY newsletter_consent_at DESC NULLS LAST, contact_id DESC`);
+  return result.rows;
+}
+
+async function removeSubscriber(contactId) {
+  const result = await query(`UPDATE contacts SET newsletter_opt_in = FALSE, newsletter_unsubscribed_at = NOW(),
+      newsletter_confirmation_token_hash = NULL, newsletter_confirmation_expires_at = NULL, updated_at = NOW()
+    WHERE contact_id = $1 AND (newsletter_opt_in OR newsletter_confirmation_token_hash IS NOT NULL)
+    RETURNING contact_id`, [contactId]);
   return result.rows[0] || null;
 }
 
@@ -180,5 +263,5 @@ async function deliver(id, userId, publicOrigin) {
 
 module.exports = {
   sources, periodLabel, draft, list, get, badCitations, save, approve, reopen, remove,
-  subscriberCount, unsubscribeToken, tokenOk, unsubscribe, emailBody, sendTest, startSending, deliver,
+  subscriberCount, unsubscribeToken, tokenOk, unsubscribe, subscribe, confirmSubscription, listSubscribers, removeSubscriber, emailBody, sendTest, startSending, deliver,
 };
