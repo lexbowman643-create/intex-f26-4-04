@@ -15,6 +15,7 @@ const assets = new Map([
   ['/srca-mark.svg', ['srca-mark.svg', 'image/svg+xml; charset=utf-8']],
   ['/srca-emblem.png', ['srca-emblem.png', 'image/png']],
   ['/srca-full-logo.png', ['srca-full-logo.png', 'image/png']],
+  ...['schoolhouse', 'village-water', 'agriculture'].map(name => ['/about-' + name + '.jpg', ['about-' + name + '.jpg', 'image/jpeg']]),
   ['/schoolhouse.jpg', ['schoolhouse.jpg', 'image/jpeg']],
   ['/village-water.jpg', ['village-water.jpg', 'image/jpeg']],
   ['/agriculture.jpg', ['agriculture.jpg', 'image/jpeg']],
@@ -91,6 +92,33 @@ function home(hero = undefined) {
   <section class="newsletter section"><div class="wrap split"><div><p class="eyebrow">Email updates</p><h2>Stay in touch</h2></div>${form('newsletter')}</div></section>`;
 }
 
+function about(founder = managedSections[1], results = null) {
+  const pillars = [
+    { name: programs[0].name, id: 'education', image: '/about-schoolhouse.jpg', alt: 'School community in the Solomon Islands', stats: [impact[0]],
+      mission: programs[0].description,
+      detail: 'School fees can keep children out of the classroom. SRCA supports fees from nursery through Form 7. For families without income, support can also include uniforms, books and school supplies.' },
+    { name: programs[1].name, id: 'basic-needs', image: '/about-village-water.jpg', alt: 'Water collection at a village tap', stats: [impact[1], impact[2], impact[4]],
+      mission: programs[1].description,
+      detail: 'Water, sanitation, shelter and food are foundations for daily life. SRCA supports WASH stations with water tanks, toilets, showers and sinks, repairs and rebuilds homes, and provides food support for widows and single mothers in need.' },
+    { name: programs[2].name, id: 'job-creation', image: '/about-agriculture.jpg', alt: 'Practical agriculture instruction', stats: [impact[3], impact[5]],
+      mission: programs[2].description,
+      detail: 'A job first, then a business. SRCA focuses on practical, paid work so people can build experience and skills before taking on the risks of running an enterprise. Its microloan experience helped shape this approach.' },
+  ];
+  const sections = pillars.map((pillar, index) => {
+    const profiles = (results?.businesses || []).filter(profile => profile.pillar === pillar.name);
+    return `<section class="about-pillar section about-pillar--${pillar.id}" aria-labelledby="pillar-${pillar.id}"><div class="wrap">
+      <div class="about-pillar-main${index % 2 ? ' about-pillar-main--reverse' : ''}"><figure><img src="${pillar.image}" alt="${escape(pillar.alt)}" width="800" height="600" loading="lazy" decoding="async"><figcaption>Illustrative image. <a href="/asset-credits.txt">Image credits</a>.</figcaption></figure>
+      <div class="about-pillar-copy"><p class="eyebrow">Our three pillars</p><h2 id="pillar-${pillar.id}">${escape(pillar.name)}</h2><p class="lead">${escape(pillar.mission)}</p><p>${escape(pillar.detail)}</p>
+      <p class="data-note">Historical program results as of November 2026.</p><dl class="about-pillar-stats">${pillar.stats.map(stat => `<div><dt>${escape(stat.label)}</dt><dd>${escape(stat.value)}</dd></div>`).join('')}</dl></div></div>
+      ${profiles.length ? `<div class="about-pillar-profiles"><h3>Approved business profiles</h3><p class="data-note">Latest approval: ${escape(results.asOf ? new Date(results.asOf).toISOString().slice(0, 10) : 'date unavailable')}. Employee positions are not unique beneficiaries; reporting months may differ.</p><div class="grid three">${profiles.map(profile => `<article class="program"><h4>${escape(profile.name)}</h4>${profile.province ? `<p>${escape(profile.province)}</p>` : ''}<p>Reporting month: ${escape(profile.month || 'not recorded')}</p><p>Employee positions: ${escape(profile.employees ?? 'not reported')}</p></article>`).join('')}</div></div>` : ''}
+    </div></section>`;
+  }).join('');
+  return `<section class="about-purpose section"><div class="wrap about-story grid two"><div><p class="eyebrow">About SRCA</p><h1>Opportunity with dignity.</h1></div><div><p>Solomon Rise &amp; Care Association (SRCA) is a charitable organization based in Honiara. Its mission is to uplift families in the Solomon Islands by bridging the gap between need and opportunity, with dignity, faith and self-reliance.</p><p>Education, basic human needs and job creation guide the work. Historical program figures below are separate from approved live reporting.</p></div></div></section>
+  ${sections}
+  <section class="wrap section founder-section"><figure class="founder-portrait"><img src="${founder.hasPhoto ? `/media/founder/${founder.versionId}` : '/corey-lindley.jpg'}" alt="Portrait of ${escape(founder.summary || managedSections[1].summary)}" loading="lazy"><figcaption><strong>${escape(founder.summary || managedSections[1].summary)}</strong><span>Co-founder</span></figcaption></figure><div class="founder-copy"><p class="eyebrow">Our beginnings</p><h2>${escape(founder.title)}</h2><p>Established in 2025, SRCA responds to needs identified by local Church leaders and community members.</p>${founder.body.split(/\r?\n\s*\r?\n/).map(paragraph => `<p>${escape(paragraph)}</p>`).join('')}</div></section>
+  <section class="wrap reading section"><h2>Accountability and transparency</h2><p><a href="/accountability">How we measure, review and publish results</a>, including the organizational information available today.</p>${link('/join', 'Get involved')}</section>`;
+}
+
 const pages = new Map([
   ['/accountability', ['Accountability and transparency', () => `${intro('Accountability', 'How we report our work.', 'Understand where our public results come from, what they measure and what is not yet published.')}<section class="wrap reading section">
     <h2>From field reports to public results</h2><p>Staff record field activity for review. Authorized managers and administrators can approve reports, reject them or return them to pending review. Approval is an internal review step, not an independent audit.</p>
@@ -103,7 +131,7 @@ const pages = new Map([
     <h2>Privacy, questions and corrections</h2><p>Public reporting does not publish private field notes, beneficiary identities or individual consent records. Read the <a href="/privacy-policy">privacy information</a> and <a href="/terms-and-conditions">terms information</a>; these pages identify material still awaiting organizational approval.</p><p>Use the <a href="/contact">contact form</a> to ask about governance, partnerships, a reported result or a correction. Verified direct public phone, email and mailing details have not been supplied for this website.</p>
   </section>`]],
   ['/', ['Home', home]],
-  ['/about', ['About', (founder = managedSections[1]) => `<section class="about-purpose section"><div class="wrap about-story grid two"><div><p class="eyebrow">Our purpose</p><h2>Opportunity with dignity.</h2></div><div><p>Solomon Rise &amp; Care Association (SRCA) is a charitable organization established in 2025 and based in Honiara. Its mission is to uplift families in the Solomon Islands by bridging the gap between need and opportunity, with dignity, faith and self-reliance.</p><p>SRCA was established by Corey Lindley and his wife while they were serving a mission in the Solomon Islands. The association responds to needs identified by local Church leaders and community members.</p></div></div></section><section class="wrap section founder-section"><figure class="founder-portrait"><img src="${founder.hasPhoto ? `/media/founder/${founder.versionId}` : '/corey-lindley.jpg'}" alt="Portrait of ${escape(founder.summary || managedSections[1].summary)}"><figcaption><strong>${escape(founder.summary || managedSections[1].summary)}</strong><span>Co-founder</span></figcaption></figure><div class="founder-copy"><p class="eyebrow">The people behind the work</p><h2>${escape(founder.title)}</h2>${founder.body.split(/\r?\n\s*\r?\n/).map(paragraph => `<p>${escape(paragraph)}</p>`).join('')}</div></section><section class="about-team-impact section"><div class="wrap"><p class="eyebrow">Local people. Lasting impact.</p><h2>Our team is helping communities move forward.</h2><p class="team-impact-lead">Historical program results as of November 2026. Our local team is at the heart of this work. Together, they help deliver safe water and sanitation, support families facing hardship, and create meaningful local employment.</p><div class="about-stats"><div><strong>450+</strong><span>people served with safe water and sanitation</span></div><div><strong>65</strong><span>widows and single mothers receiving food support</span></div><div><strong>110</strong><span>local employees, all members of the Church</span></div></div></div></section><section class="about-approach section"><div class="wrap about-callout"><p class="eyebrow">Creating pathways to opportunity</p><h2>Build experience. Grow confidence. Create opportunity.</h2><p>SRCA’s approach to job creation starts with practical, paid work. By giving people the chance to gain experience and develop skills, the organization hopes to help them build a stronger foundation before starting a business of their own.</p>${link('/contact', 'Learn about partnering')}</div></section>`]],
+  ['/about', ['About', about]],
   ['/join', ['Get involved', () => `${intro('Get involved', 'There’s more than one way to help.', 'Tell us what you’re interested in and we can talk about where your support could fit.')}<section class="wrap section involvement-story">
   <div class="involvement-story-inner"><figure class="involvement-photo">
   <img src="/involvement.jpg"
@@ -238,14 +266,9 @@ export async function publicWebsite(request, response, next, news, donations = {
   if (page) {
     let body = page[1](section);
     if (path === '/about') {
-      body += '<section class="wrap reading section"><h2>Accountability and transparency</h2><p><a href="/accountability">How we measure, review and publish results</a></p></section>';
-      body += '<section class="wrap section"><h2>Our three pillars</h2><div class="grid three">' + programCards() + '</div></section>';
       let results;
       try { results = news ? await news.publicResults() : null; } catch { results = null; }
-      const profiles = results?.businesses || [];
-      body += '<section class="wrap section"><h2>Project profiles</h2><p>Business profiles from approved, non-demo field reports. Employee positions are reporting snapshots, not unique beneficiaries.</p>';
-      body += !results ? '<p>Approved profiles are temporarily unavailable.</p>' : !profiles.length ? '<p>No eligible approved profiles are available yet.</p>' : '<p>Latest approval: ' + escape(results.asOf ? new Date(results.asOf).toISOString().slice(0, 10) : 'date unavailable') + '</p><div class="grid three">' + profiles.map(profile => '<article class="program"><h3>' + escape(profile.name) + '</h3><p>' + escape(profile.pillar) + '</p><p>' + escape(profile.province || 'Location not published') + '</p><p>Reporting month: ' + escape(profile.month || 'not recorded') + '</p><p>Employee positions: ' + escape(profile.employees ?? 'not reported') + '</p></article>').join('') + '</div>';
-      body += '</section>';
+      body = about(section, results);
       response.setHeader('Cache-Control', 'no-store');
     }
     if (path === '/contact') {
