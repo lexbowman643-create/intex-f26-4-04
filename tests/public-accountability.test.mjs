@@ -26,7 +26,7 @@ test('accountability and contact are discoverable without changing reporting or 
     const html = await render(url);
     assert.ok(html.includes('href="/accountability"'), url);
     assert.ok(html.includes('href="/contact"'), url);
-    assert.doesNotMatch(html, /This BYU INTEX Fall 2026 academic project includes fictional sample records/);
+    assert.doesNotMatch(html, /This BYU INTEX Fall 2026 academic project includes fictional sample records|Report approval is an internal review step|No real donations are processed|Illustrative records do not establish independently verified charity outcomes/);
     assert.doesNotMatch(html, /Preview only\. Please use sample details/);
   }
   assert.match(await render('/about'), /Historical program results as of November 2026/);
@@ -39,4 +39,5 @@ test('accountability and contact are discoverable without changing reporting or 
   assert.doesNotMatch(home, /Supplied November 2026 program figures|Historical results - November 2026|fictional academic sample records|LOCATIONS MAY INCLUDE FICTIONAL ACADEMIC SAMPLE RECORDS|Coastlines: Solomon Islands National Statistics Office/);
   assert.match(home, /data-approved-field-reports/);
   assert.match(await render('/privacy-policy'), /full approved privacy policy will go here/);
+  assert.match(home, /<footer[\s\S]*class="brand-mark"[\s\S]*aria-label="Footer"[\s\S]*href="\/donate"[\s\S]*href="\/contact"/);
 });

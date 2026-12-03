@@ -43,4 +43,5 @@ test('all four inquiry pathways prefill safely while preserving checkout and imp
   assert.ok(home.includes('data-live-impact'));
   const currentMonth = new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
   assert.ok(home.includes(`Our Impact — ${currentMonth}`));
+  assert.doesNotMatch(home, /fictional academic sample records|LOCATIONS MAY INCLUDE FICTIONAL ACADEMIC SAMPLE RECORDS|Coastlines: Solomon Islands National Statistics Office/);
 });
