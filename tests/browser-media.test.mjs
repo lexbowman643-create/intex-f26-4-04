@@ -72,7 +72,7 @@ for (const [engine, browserType] of [['chromium', chromium], ['webkit', webkit]]
         assert.match(await page.locator('iframe').getAttribute('src'), /^https:\/\/www.youtube-nocookie.com\/embed\/SdPi1J95JD0\?/);
         assert.notEqual(await page.locator('iframe').getAttribute('allowfullscreen'), null);
         assert.equal(await page.locator('iframe').getAttribute('referrerpolicy'), 'strict-origin-when-cross-origin');
-        assert.equal(await page.locator('a[href="https://www.youtube.com/watch?v=SdPi1J95JD0"]').count(), 1);
+        assert.equal(await page.locator('a[href="https://www.youtube.com/watch?v=SdPi1J95JD0"]').count(), 0, 'direct YouTube fallback link removed');
       }
       const staff = await page.goto(base + '/login');
       assert.match(staff.headers()['content-security-policy'], /frame-src 'none'/);
