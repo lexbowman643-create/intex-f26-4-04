@@ -26,7 +26,7 @@ async function listItems({ type, onlyStories } = {}) {
      LEFT JOIN staff_users lu ON lu.user_id = latest.created_by
      LEFT JOIN LATERAL (SELECT version_id, title, created_at, created_by, published_at FROM content_versions v WHERE v.item_id = i.item_id AND v.published_at IS NOT NULL ORDER BY v.published_at DESC, v.version_id DESC LIMIT 1) live ON TRUE
      WHERE ($1::text IS NULL OR i.item_type = $1)
-       AND (i.item_type = 'story' OR (NOT $2 AND i.item_type = 'page' AND i.slug = ANY($3::text[])))
+       AND (i.item_type = 'story' OR (NOT $2 AND i.item_type = 'page' AND (i.slug = ANY($3::text[]) OR i.slug LIKE 'impact-stat-%')))
      ORDER BY CASE i.item_type WHEN 'page' THEN 1 WHEN 'pillar' THEN 2 WHEN 'business' THEN 3 ELSE 4 END, COALESCE(latest.created_at, i.created_at) DESC`,
     [type || null, Boolean(onlyStories), [...sections.keys()]],
   );
@@ -157,14 +157,17 @@ let initialContentImport;
 
 function ensureInitialContent() {
   if (!initialContentImport) {
-    initialContentImport = import('../../srca-website/content.mjs').then(({ articles, managedSections }) => transaction(async client => {
+    initialContentImport = import('../../srca-website/content.mjs').then(({ articles, managedSections, impact }) => transaction(async client => {
       const { rows } = await client.query(
         "SELECT user_id FROM staff_users WHERE role_code = 'admin' AND is_active ORDER BY user_id LIMIT 1",
       );
       if (!rows.length) return false;
       const author = rows[0].user_id;
+      const impactCategories = ['Education', 'Basic human needs', 'Basic human needs', 'Local opportunity', 'Basic human needs', 'Local opportunity'];
+      const impactSlugs = ['education', 'wash-stations', 'water-sanitation', 'employees', 'food-support', 'microloans'];
       const initialItems = [...[...articles].reverse().map(article => ({ ...article, type: 'story', body: article.paragraphs.join('\n\n') })),
-        ...managedSections.map(section => ({ ...section, type: 'page' }))];
+        ...managedSections.map(section => ({ ...section, type: 'page' })),
+        ...impact.map((stat, index) => ({ slug: `impact-stat-${impactSlugs[index]}`, title: impactCategories[index], summary: stat.value, body: stat.label, type: 'page' }))];
       for (const article of initialItems) {
         const item = await client.query(
           "INSERT INTO content_items (item_type, slug) VALUES ($2, $1) ON CONFLICT (slug) DO NOTHING RETURNING item_id",
@@ -283,15 +286,23 @@ const PROVINCES = new Map([
 ]);
 
 async function publicResults() {
-  const [businesses, services] = await Promise.all([
+  const [businesses, services, approvedReports] = await Promise.all([
     query(`SELECT b.province, b.latitude IS NOT NULL AND b.longitude IS NOT NULL AS mapped, latest.employees
       FROM businesses b JOIN LATERAL (
         SELECT e.employees FROM field_entries e
         WHERE e.business_id = b.business_id AND e.review_status = 'approved' AND e.entry_type = 'business_metrics'
         ORDER BY e.period_month DESC NULLS LAST, e.entry_date DESC, e.reviewed_at DESC NULLS LAST, e.client_id DESC LIMIT 1
-      ) latest ON TRUE WHERE b.is_active`),
+      ) latest ON TRUE WHERE b.is_active AND NOT b.is_demo`),
     query(`SELECT SUM(people_served)::bigint AS encounters
-      FROM field_entries WHERE review_status = 'approved' AND people_served IS NOT NULL`),
+      FROM field_entries e WHERE e.review_status = 'approved' AND e.people_served IS NOT NULL
+        AND (e.business_id IS NULL OR NOT EXISTS (
+          SELECT 1 FROM businesses demo WHERE demo.business_id = e.business_id AND demo.is_demo
+        ))`),
+    query(`SELECT COUNT(DISTINCT e.client_id)::bigint AS count
+      FROM field_entries e WHERE e.review_status = 'approved'
+        AND (e.business_id IS NULL OR NOT EXISTS (
+          SELECT 1 FROM businesses demo WHERE demo.business_id = e.business_id AND demo.is_demo
+        ))`),
   ]);
 
   const byProvince = new Map();
@@ -303,6 +314,7 @@ async function publicResults() {
   }
   const encounters = services.rows[0].encounters;
   return {
+    approvedFieldReports: Number(approvedReports.rows[0].count),
     serviceEncounters: encounters == null ? null : Number(encounters),
     peopleEmployed: reported.reduce((sum, row) => sum + Number(row.employees), 0),
     activeBusinesses: businesses.rows.length,
@@ -311,4 +323,21 @@ async function publicResults() {
   };
 }
 
-module.exports = { TYPES, SLUG, listItems, getItem, itemProblems, createItem, saveDraft, publish, unpublish, restore, updateConsent, setWithdrawn, published, publicResults, listNewsStories, getNewsStory, getNewsPhoto, ensureInitialContent, canShowStory, isOriginalStory, managedSection, getManagedSection, getManagedPhoto };
+async function publicImpact() {
+  await ensureInitialContent();
+  const result = await query(`SELECT i.slug, v.title AS category, v.summary AS value, v.body AS label,
+      v.version_id AS "versionId", v.story_photo_type AS "photoType"
+    FROM content_items i JOIN LATERAL (SELECT * FROM content_versions WHERE item_id=i.item_id AND published_at IS NOT NULL
+      ORDER BY published_at DESC, version_id DESC LIMIT 1) v ON TRUE
+    WHERE i.slug LIKE 'impact-stat-%' AND i.withdrawn_at IS NULL ORDER BY i.slug`);
+  return result.rows.map(row => ({ ...row, image: row.photoType ? `/api/public/impact-photo/${row.versionId}` : null }));
+}
+
+async function getImpactPhoto(versionId) {
+  const result = await query(`SELECT v.story_photo AS data, v.story_photo_type AS type FROM content_items i
+    JOIN content_versions v ON v.item_id=i.item_id WHERE i.slug LIKE 'impact-stat-%' AND v.version_id=$1
+    AND v.published_at IS NOT NULL AND v.story_photo IS NOT NULL AND i.withdrawn_at IS NULL`, [versionId]);
+  return result.rows[0] || null;
+}
+
+module.exports = { TYPES, SLUG, listItems, getItem, itemProblems, createItem, saveDraft, publish, unpublish, restore, updateConsent, setWithdrawn, published, publicResults, publicImpact, getImpactPhoto, listNewsStories, getNewsStory, getNewsPhoto, ensureInitialContent, canShowStory, isOriginalStory, managedSection, getManagedSection, getManagedPhoto };

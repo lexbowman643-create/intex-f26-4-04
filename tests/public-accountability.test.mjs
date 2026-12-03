@@ -26,12 +26,17 @@ test('accountability and contact are discoverable without changing reporting or 
     const html = await render(url);
     assert.ok(html.includes('href="/accountability"'), url);
     assert.ok(html.includes('href="/contact"'), url);
-    assert.equal((html.match(/This BYU INTEX Fall 2026 academic project includes fictional sample records\./g) || []).length, 1, url);
-    assert.ok(html.indexOf('This BYU INTEX') > html.indexOf('<footer'));
+    assert.doesNotMatch(html, /This BYU INTEX Fall 2026 academic project includes fictional sample records/);
     assert.doesNotMatch(html, /Preview only\. Please use sample details/);
   }
   assert.match(await render('/about'), /Historical program results as of November 2026/);
   assert.match(await render('/donate'), /href="\/accountability#donors"/);
   assert.match(await render('/'), /data-live-impact role="status" hidden/);
+  const home = await render('/');
+  const currentMonth = new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+  assert.ok(home.includes(`Our Impact — ${currentMonth}`));
+  assert.match(home, /A look at the lives changed and communities strengthened through our work\./);
+  assert.doesNotMatch(home, /Supplied November 2026 program figures|Historical results - November 2026|fictional academic sample records|LOCATIONS MAY INCLUDE FICTIONAL ACADEMIC SAMPLE RECORDS|Coastlines: Solomon Islands National Statistics Office/);
+  assert.match(home, /data-approved-field-reports/);
   assert.match(await render('/privacy-policy'), /full approved privacy policy will go here/);
 });

@@ -2,17 +2,19 @@
 
 ## Final UI handoff: sample data and readiness
 
-The platform is a BYU INTEX Fall 2026 academic project. The public footer carries
-an academic sample-data notice. Operational screens do not repeat development
-setup instructions; this handoff and the linked rollout guides are the reference.
+This handoff and the linked rollout guides retain project and sample-data
+provenance for internal operators. Public pages do not describe sample records
+as verified charity outcomes.
 
 - Active businesses use the same reporting workflow, including records carrying the
-  legacy database flag. Public pages and newsletter emails disclose fictional
-  academic sample records. One donation history includes all eligible records, with payment environment metadata retained for validation.
-- November 2026 figures are supplied historical program figures. Managers and
-  Admins can draft and publish corrections under **Site content → Historical
-  impact figures**. Home and About share the published figures. Live snapshots
-  come from approved reports for active businesses. The public map groups data by province and keeps individual business records private.
+  legacy database flag. Demo-business records are excluded from public business,
+  map, service-encounter and approved-report totals. One donation history includes
+  all eligible records, with payment environment metadata retained for validation.
+- The six legacy impact values are supplied program figures, not independently
+  audited. Admins can edit and publish each value, category, description and image
+  under **Site content → Impact statistics**. Approved field-report totals are
+  calculated separately from distinct approved report IDs. Public map results
+  group eligible activity by province and keep individual records private.
 - Bundled articles, the fictional Get Involved story and illustrative images are
   not evidence of verified project outcomes. Retain the concise contextual labels
   and image credits; do not replace an empty live response with sample results.
@@ -28,12 +30,14 @@ setup instructions; this handoff and the linked rollout guides are the reference
 - Before operational acceptance, review privacy/terms/refund policies, verified
   governance and registration documents, financial statements, partner listings,
   public contact details and image permissions with SRCA. Unprovided material must
-  not be invented or implied by a polished interface.
+  not be invented or implied by a polished interface. Source notes for legacy
+  impact values and the map data remain in `docs/impact-reporting.md`.
 - Preserve disabled-MFA warnings and consent/security controls. Confirm production
   two-step verification, backup/recovery, email delivery and physical-device offline
   photo synchronization during acceptance. Existing deployment health checks are
-  not a substitute for these checks. No infrastructure or production data is
-  changed by this copy cleanup.
+  not a substitute for these checks. This change adds six CMS content records
+  on first initialization using the existing tables; it requires no schema or
+  infrastructure migration.
 
 Before deploying hostname separation, complete the DNS/certificate, origin-variable,
 provider-callback and device steps in [the rollout guide](hostname-separation.md).

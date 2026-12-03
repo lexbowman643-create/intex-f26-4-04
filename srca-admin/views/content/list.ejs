@@ -2,7 +2,7 @@
 <% const when = d => d ? new Date(d).toLocaleDateString('en-US', { dateStyle: 'medium' }) : '—'; %>
 <div class="heading-row"><h1>Site content</h1><a class="button" href="/admin/content/new">New story</a></div>
 <% if (flash) { %><p class="alert alert--<%= flash.type %>" role="status"><%= flash.message %></p><% } %>
-<p class="muted small"><%= storiesOnly ? 'News stories.' : 'Home hero, About founder profile and News stories.' %> Saving makes a draft; <%= storiesOnly ? 'an editor publishes it' : 'publishing puts it on the public site' %>. Every version is kept.</p>
+<p class="muted small"><%= storiesOnly ? 'News stories.' : 'Home hero, About founder profile, impact statistics and News stories.' %> Saving makes a draft; <%= storiesOnly ? 'an editor publishes it' : 'publishing puts it on the public site' %>. Every version is kept.</p>
 <% if (!storiesOnly) { %>
 <nav class="filters" aria-label="Filter by type">
   <a href="/admin/content"<%- !type ? ' aria-current="true"' : '' %>>All</a>
