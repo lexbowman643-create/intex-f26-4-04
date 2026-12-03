@@ -110,10 +110,11 @@ function triageRules(inquiry) {
     const intents = [
       ['donor', /\b(?:donat(?:e|ion|ing)|give (?:money|a gift)|contribute (?:money|funds))\b/i],
       ['funder', /\b(?:our foundation|offer (?:a )?grant|funding proposal)\b/i],
-      ['university', /\b(?:our university|our faculty|student project|academic partnership)\b/i],
+      ['university', /\b(?:our university|our faculty|university (?:partnerships?|collaboration|project)|student projects?|academic (?:partnerships?|collaboration)|(?:senior )?capstone(?: team| project| course)?|service[- ]learning|faculty[- ]led (?:research|project)|research partnership with (?:a |your )?university)\b/i],
       ['business', /\b(?:our company|business partnership)\b/i],
       ['volunteer', /\b(?:volunteer|offer my time|help as a mentor)\b/i],
     ].filter(([, re]) => re.test(text));
+    if (!intents.length && String(inquiry.university || '').trim()) type = 'university';
     if (intents.length === 1) type = intents[0][0];
   }
   const amount = String(inquiry.givingRange || '').replace(/,/g, '').match(/(\d+(?:\.\d+)?)\s*(k)?/i);
@@ -146,17 +147,18 @@ function safeEntries(entries) {
 }
 
 async function triage(inquiry) {
-  if (!(await available())) return triageRules(inquiry);
+  const rules = triageRules(inquiry);
+  if (!(await available())) return rules;
   try {
     const reply = await ask(
-      'You triage inquiries for Solomon Rise & Care Association (SRCA), a small charity in the Solomon Islands working on three pillars: 1 Education, 2 Basic human needs (clean water, shelter), 3 Job creation (small businesses). Reply with JSON only.',
+      'You triage inquiries for Solomon Rise & Care Association (SRCA), a small charity in the Solomon Islands working on three pillars: 1 Education, 2 Basic human needs (clean water, shelter), 3 Job creation (small businesses). Use university for academic partnerships, student projects and university research proposals when the supplied category is university. Reply with JSON only.',
       `Classify these locally derived categories: ${JSON.stringify(inquiryFacts(inquiry))}. Return JSON with type, pillar (1,2,3 or null), value (low,medium,high), spam (boolean), reason. Do not invent personal details.`,
       { maxTokens: 300, json: true },
     );
     const out = firstJson(reply);
     if (!TYPES.includes(out.type) || ![null, 1, 2, 3].includes(out.pillar) || !['low', 'medium', 'high'].includes(out.value) || typeof out.spam !== 'boolean') throw new Error('Invalid classification schema');
     return {
-      type: TYPES.includes(out.type) ? out.type : triageRules(inquiry).type,
+      type: rules.type === 'university' ? 'university' : out.type,
       pillarId: [1, 2, 3].includes(Number(out.pillar)) ? Number(out.pillar) : null,
       value: ['low', 'medium', 'high'].includes(out.value) ? out.value : 'medium',
       spam: out.spam === true,
@@ -165,7 +167,7 @@ async function triage(inquiry) {
     };
   } catch (err) {
     console.warn('[ai] triage fell back to rules (provider unavailable or invalid response)');
-    return triageRules(inquiry);
+    return rules;
   }
 }
 
@@ -174,7 +176,7 @@ async function triage(inquiry) {
 const OPENERS = {
   donor: 'Thank you so much for your interest in supporting SRCA.',
   funder: 'Thank you for your interest in funding SRCA’s work.',
-  university: 'Thank you for your interest in partnering with SRCA on a student project.',
+  university: 'Thank you for contacting SRCA about a university partnership or student project.',
   business: 'Thank you for reaching out about a business partnership with SRCA.',
   volunteer: 'Thank you for offering your time and skills to SRCA.',
   other: 'Thank you for getting in touch with SRCA.',

@@ -1,8 +1,8 @@
 <%- include('../partials/head') %>
 <% const when = d => d ? new Date(d).toLocaleDateString('en-US', { dateStyle: 'medium' }) : '—'; %>
-<div class="heading-row"><h1>Site content</h1><a class="button" href="/admin/content/new<%= storiesOnly ? '?type=story' : '' %>"><%= storiesOnly ? 'New story' : 'New content' %></a></div>
+<div class="heading-row"><h1>Site content</h1><a class="button" href="/admin/content/new">New story</a></div>
 <% if (flash) { %><p class="alert alert--<%= flash.type %>" role="status"><%= flash.message %></p><% } %>
-<p class="muted small">Pages, pillar pages, business profiles and stories. Saving makes a draft; <%= storiesOnly ? 'an editor publishes it' : 'publishing puts it on the public site' %>. Every version is kept.</p>
+<p class="muted small"><%= storiesOnly ? 'News stories.' : 'Home hero, About founder profile and News stories.' %> Saving makes a draft; <%= storiesOnly ? 'an editor publishes it' : 'publishing puts it on the public site' %>. Every version is kept.</p>
 <% if (!storiesOnly) { %>
 <nav class="filters" aria-label="Filter by type">
   <a href="/admin/content"<%- !type ? ' aria-current="true"' : '' %>>All</a>
@@ -16,8 +16,8 @@
   <tbody>
   <% items.forEach(i => { %>
     <tr>
-      <td><a href="/admin/content/<%= i.id %>"><strong><%= i.title %></strong></a><br><span class="small muted">/<%= i.slug %><%= i.businessName ? ` · ${i.businessName}` : '' %><%= i.pillarName ? ` · ${i.pillarName}` : '' %></span></td>
-      <td><%= types[i.type] %></td>
+      <td><a href="/admin/content/<%= i.id %>"><strong><%= i.title %></strong></a><br><span class="small muted"><%= i.section ? i.section.path : '/post/' + i.slug %><%= i.businessName ? ` · ${i.businessName}` : '' %><%= i.pillarName ? ` · ${i.pillarName}` : '' %></span></td>
+      <td><%= i.section?.label || types[i.type] %></td>
       <td><% if (i.withdrawn) { %><span class="badge badge--warn">Consent withdrawn</span><% } else if (i.live) { %><span class="badge badge--ok">Published <%= when(i.liveAt) %></span><% } else { %><span class="badge">Not published</span><% } %>
         <% if (i.draftPending && i.live) { %><br><span class="badge badge--gold">Newer draft waiting</span><% } %></td>
       <td class="small"><%= when(i.latestAt) %><%= i.latestBy ? ` · ${i.latestBy}` : '' %></td>

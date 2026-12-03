@@ -1,11 +1,11 @@
-// Site content: pages, pillar pages, business profiles and stories, edited by
+// Site content: public page sections and News stories, edited by
 // staff without a developer. Every save creates a new version (a draft);
 // editors and admins publish a version. Older versions stay for history and
 // can be restored as a new draft. Also: public results from approved entries.
 
 const { query, transaction } = require('./db');
 
-const TYPES = { page: 'Page', pillar: 'Pillar page', business: 'Business profile', story: 'Story' };
+const TYPES = { page: 'Page section', story: 'Story' };
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 const text = (value, max) => String(value == null ? '' : value).trim().slice(0, max);
@@ -13,6 +13,8 @@ const text = (value, max) => String(value == null ? '' : value).trim().slice(0, 
 /** Every item with its newest version and its live (published) version. */
 async function listItems({ type, onlyStories } = {}) {
   await ensureInitialContent();
+  const { managedSections } = await import('../../srca-website/content.mjs');
+  const sections = new Map(managedSections.map(section => [section.slug, section]));
   const result = await query(
     `SELECT i.item_id, i.item_type, i.slug, i.withdrawn_at, p.pillar_name, b.business_name,
             latest.title AS latest_title, latest.created_at AS latest_at, latest.published_at AS latest_published, lu.full_name AS latest_by,
@@ -23,12 +25,13 @@ async function listItems({ type, onlyStories } = {}) {
      LEFT JOIN LATERAL (SELECT version_id, title, created_at, created_by, published_at FROM content_versions v WHERE v.item_id = i.item_id ORDER BY v.created_at DESC, v.version_id DESC LIMIT 1) latest ON TRUE
      LEFT JOIN staff_users lu ON lu.user_id = latest.created_by
      LEFT JOIN LATERAL (SELECT version_id, title, created_at, created_by, published_at FROM content_versions v WHERE v.item_id = i.item_id AND v.published_at IS NOT NULL ORDER BY v.published_at DESC, v.version_id DESC LIMIT 1) live ON TRUE
-     WHERE ($1::text IS NULL OR i.item_type = $1) AND (NOT $2 OR i.item_type = 'story')
+     WHERE ($1::text IS NULL OR i.item_type = $1)
+       AND (i.item_type = 'story' OR (NOT $2 AND i.item_type = 'page' AND i.slug = ANY($3::text[])))
      ORDER BY CASE i.item_type WHEN 'page' THEN 1 WHEN 'pillar' THEN 2 WHEN 'business' THEN 3 ELSE 4 END, COALESCE(latest.created_at, i.created_at) DESC`,
-    [type || null, Boolean(onlyStories)],
+    [type || null, Boolean(onlyStories), [...sections.keys()]],
   );
   return result.rows.map(r => ({
-    id: r.item_id, type: r.item_type, slug: r.slug, withdrawn: Boolean(r.withdrawn_at), pillarName: r.pillar_name, businessName: r.business_name,
+    id: r.item_id, type: r.item_type, slug: r.slug, section: sections.get(r.slug), withdrawn: Boolean(r.withdrawn_at), pillarName: r.pillar_name, businessName: r.business_name,
     title: r.latest_title || r.live_title || r.slug, latestAt: r.latest_at, latestBy: r.latest_by,
     live: Boolean(r.live_at), liveAt: r.live_at, draftPending: Boolean(r.latest_at) && !r.latest_published,
   }));

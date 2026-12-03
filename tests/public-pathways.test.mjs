@@ -36,9 +36,9 @@ test('existing pillars and approved profiles render safely, with empty and unava
 });
 test('all four inquiry pathways prefill safely while preserving checkout and impact', async () => {
   const join = await render('/join');
-  for (const subject of ['Volunteering', 'Partnership', 'Donor%20or%20funder', 'University%20or%20student%20project']) assert.ok(join.includes('/contact?subject=' + subject));
+  for (const subject of ['Volunteering', 'Partnership', 'Donor%20or%20funder', 'University%20partnership%20or%20student%20project']) assert.ok(join.includes('/contact?subject=' + subject));
   assert.ok(join.includes('href="/donate"'));
-  for (const [subject, value] of [['Volunteering','Volunteer or mentor'], ['Partnership','Business or employment partnership'], ['Donor or funder','Donor or funder'], ['University or student project','University or student project']]) assert.ok((await render('/contact?subject=' + encodeURIComponent(subject))).includes('<option selected>' + value + '</option>'));
+  for (const [subject, value] of [['Volunteering','Volunteer or mentor'], ['Partnership','Business or employment partnership'], ['Donor or funder','Donor or funder'], ['University or student project','University partnership or student project'], ['University partnership or student project','University partnership or student project']]) assert.ok((await render('/contact?subject=' + encodeURIComponent(subject))).includes('<option selected>' + value + '</option>'));
   assert.ok(!(await render('/contact?subject=%3Cscript%3E')).includes('<option selected>'));
   const home = await render('/');
   assert.ok(home.includes('data-live-impact')); assert.ok(home.includes('November 2026'));

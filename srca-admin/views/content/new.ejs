@@ -1,16 +1,14 @@
 <%- include('../partials/head') %>
 <p><a href="/admin/content">← Site content</a></p>
-<h1>New <%= storiesOnly ? 'story' : 'content' %></h1>
+<h1>New story</h1>
 <% if (errors.length) { %><div class="alert alert--error" role="alert"><ul><% errors.forEach(e => { %><li><%= e %></li><% }) %></ul></div><% } %>
 <form method="post" enctype="multipart/form-data" action="/admin/content/new" class="form card" style="max-width: 48rem">
   <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-  <% if (storiesOnly) { %><input type="hidden" name="type" value="story"><% } else { %>
-  <label>Type <select name="type"><% Object.entries(types).forEach(([key, label]) => { %><option value="<%= key %>" <%= values.type === key ? 'selected' : '' %>><%= label %></option><% }) %></select></label>
-  <% } %>
+  <input type="hidden" name="type" value="story">
   <label>Title <input name="title" value="<%= values.title || '' %>" required maxlength="160"></label>
   <label>Web address <span class="hint">Lowercase words joined by hyphens, e.g. <code>auki-poultry-coop</code></span><input name="slug" value="<%= values.slug || '' %>" required pattern="[a-z0-9]+(-[a-z0-9]+)*" maxlength="80"></label>
   <label>Pillar (optional) <select name="pillarId"><option value="">None</option><% pillars.forEach(p => { %><option value="<%= p.id %>" <%= Number(values.pillarId) === Number(p.id) ? 'selected' : '' %>><%= p.name %></option><% }) %></select></label>
-  <label>Business (for business profiles and their stories) <select name="businessId"><option value="">None</option><% businesses.forEach(b => { %><option value="<%= b.id %>" <%= Number(values.businessId) === Number(b.id) ? 'selected' : '' %>><%= b.name %></option><% }) %></select></label>
+  <label>Related business (optional) <select name="businessId"><option value="">None</option><% businesses.forEach(b => { %><option value="<%= b.id %>" <%= Number(values.businessId) === Number(b.id) ? 'selected' : '' %>><%= b.name %></option><% }) %></select></label>
   <label>Summary <span class="hint">One or two sentences for cards and previews</span><textarea name="summary" rows="2" maxlength="400"><%= values.summary || '' %></textarea></label>
 
   <label>Story photo <span class="hint">JPEG, PNG, or WebP, up to 2 MB. Use a photo approved for public sharing.</span>
@@ -19,7 +17,6 @@
 
   <label>Text <span class="hint">Plain text; a blank line starts a new paragraph</span><textarea name="body" rows="12" required><%= values.body || '' %></textarea></label>
   <%- include('_consent-fields', { values }) %>
-  <p class="small muted">Consent details are needed only for stories.</p>
   <button class="button" type="submit">Save draft</button>
 </form>
 <%- include('../partials/foot') %>

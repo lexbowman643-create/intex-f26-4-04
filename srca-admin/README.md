@@ -11,7 +11,6 @@ One Node server for Solomon Rise & Care Association staff:
   - **Site content:** drafts, publishing and version history.
   - **Photos & consent:** consent records and withdrawal.
   - **Newsletter:** AI selects approved, non-demo numeric reports for locally rendered drafts; staff approve; Admins send to subscribers.
-  - **University projects:** problems for student teams, applications scored on a rubric, and milestone funding.
   - **Admin tools:** staff accounts, exports, audit log and settings.
 
 Both use the same sign-in, roles and audit log.
@@ -80,7 +79,7 @@ Defined in `lib/permissions.js`, the single source of truth. The menu and the se
 | Publish content, manage photo consent | ✓ | ✓ | |
 | Export CSV, manage staff, audit log, settings, hard delete | ✓ | | |
 
-Admins control access, money and exports. Managers run the CRM and university board, publish content, and record and review field work. Staff record results and draft stories in their assigned pillar or all pillars when explicitly granted. University inquiries can become applications on the project board.
+Admins control access, money and exports. Managers run the CRM, publish content, and record and review field work. Staff record results and draft stories in their assigned pillar or all pillars when explicitly granted.
 
 ## Local demo sign-in and temporary hosted testing
 
@@ -124,10 +123,9 @@ The CRM, content, consent, donations and settings screens store their data only 
 | --- | --- | --- |
 | Inquiries & contacts | Manager, Admin | One contact per email (repeat submitters merged). Inquiries come from the public form. Filters: type, status, pillar, owner, search. Status pipeline New → Contacted → In conversation → Partner/Donor → Closed. Notes, extra people, owner, a flag after 5 business days with no reply, spam view, archive. AI category suggestion (type, pillar, likely value, spam, owner) and a draft reply, both waiting for staff approval; changes to the suggestion are logged in `triage_overrides` for the accuracy report. Admins: CSV export (Exports) and permanent delete (type the email to confirm). |
 | Field entries | Manager, Admin review; Staff view their pillar | Approve, or reject with a note the field worker sees in the app. Self-approval allowed and flagged in the audit log. Sync conflicts screen: both versions side by side. |
-| Site content | Manager, Admin publish; Staff draft stories only | Pages, pillar pages, business profiles, stories. Every save is a new version; publish any version; restore old versions as drafts; take off the public site. Stories need recorded consent before publishing. |
+| Site content | Manager, Admin publish; Staff draft stories only | Edits to the Home hero and About founder profile appear on those public pages after publishing. Published stories appear in News. Every save creates a draft. Managers can publish or restore versions and take stories off the public site. Story consent requirements still apply. |
 | Photos & consent | Manager, Admin | Every photo and story with who consented and when; children view; withdraw (off the public site immediately) and restore. Paged, with small copies of each photo. |
 | Newsletter | Manager, Admin draft and approve; only Admins send | Pick a period and click **Write draft with AI**. Gemini selects approved, non-demo business-metrics records in the chosen period. Only safe entry IDs, employee positions and hours are sent. The application renders each statistic from its cited record; model prose is ignored. Notes, business names and published story text are excluded, even when approved. Every figure cites `[entry N]`; approval is blocked until every citation is an approved entry. **Send me a test**, then an Admin sends to contacts who ticked the newsletter box on the inquiry form (archived contacts skipped). Citations are removed and every email has an unsubscribe link (`/api/public/newsletter/unsubscribe`, signed per contact). Each subscriber gets an issue once; an interrupted send carries on without duplicates. |
-| University projects | Manager, Admin; only Admins release money | Post problems for student teams. Applications come from the public API or are added from a "University or student project" inquiry (button on the inquiry). Each reviewer scores the rubric; approve or reject; plan milestones; record each progress report; an Admin then releases that milestone's money (audited). |
 | Settings | Admin | Businesses and projects (with map locations) that the field app lists; auto-reply text; AI on/off; shows whether AI and email are configured. |
 
 ### Public endpoints (for the public website)
@@ -140,8 +138,6 @@ Mounted before sessions, so visitors get no cookie. Protected by a same-site Ori
 | `GET /api/public/results` | Headline results from **approved** entries only, with an `asOf` date, plus each business's latest numbers and map location |
 | `GET /api/public/content/:slug` | Published text for a page / pillar / business / story (withdrawn or consent-less stories return 404) |
 | `GET /api/public/photos/:id` | A photo from an approved entry with consent intact (withdrawn → 404) |
-| `GET /api/public/university-problems` | Open problems for student teams |
-| `POST /api/public/university-applications` | A student team's application to an open problem |
 | `GET`/`POST /api/public/newsletter/unsubscribe` | The unsubscribe link in newsletters (the GET shows a button; only the POST unsubscribes) |
 
 ### AI (documented for the client)

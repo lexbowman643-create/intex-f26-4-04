@@ -13,7 +13,7 @@ const settings = require('./settings');
 const { businessDaysSince, EMAIL } = require('./web');
 
 const TYPES = ['donor', 'funder', 'university', 'business', 'volunteer', 'other'];
-const TYPE_LABELS = { donor: 'Donor', funder: 'Funder', university: 'University', business: 'Business', volunteer: 'Volunteer / mentor', other: 'Other' };
+const TYPE_LABELS = { donor: 'Donor', funder: 'Funder', university: 'University partnership / student project', business: 'Business', volunteer: 'Volunteer / mentor', other: 'Other' };
 const STATUSES = ['New', 'Contacted', 'In conversation', 'Partner/Donor', 'Closed', 'Completed'];
 const RESPONSE_DAYS = 5;
 
@@ -194,7 +194,9 @@ async function listContacts({ type, status, pillar, owner, q, spam, archived } =
             (SELECT COUNT(*) FROM inquiries i WHERE i.contact_id = c.contact_id AND (i.ai_review = 'pending' OR i.draft_status = 'pending'))::int AS to_review,
             ARRAY(SELECT p.pillar_name FROM contact_pillars cp JOIN pillars p ON p.pillar_id = cp.pillar_id WHERE cp.contact_id = c.contact_id ORDER BY p.pillar_id) AS pillars
      FROM contacts c LEFT JOIN staff_users u ON u.user_id = c.owner_user_id
-     WHERE ($1::text IS NULL OR c.contact_type = $1)
+     WHERE ($1::text IS NULL OR c.contact_type = $1 OR ($1 = 'university' AND EXISTS (
+       SELECT 1 FROM inquiries i WHERE i.contact_id = c.contact_id AND i.inquiry_type = $1 AND NOT i.is_spam
+     )))
        AND ($2::text IS NULL OR c.status = $2)
        AND ($3::int IS NULL OR EXISTS (SELECT 1 FROM contact_pillars cp WHERE cp.contact_id = c.contact_id AND cp.pillar_id = $3))
        AND ($4::int IS NULL OR ($4 = 0 AND c.owner_user_id IS NULL) OR c.owner_user_id = $4)

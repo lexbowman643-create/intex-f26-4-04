@@ -1,4 +1,4 @@
-// Site content: edit pages, pillar pages, business profiles and stories
+// Site content: edit public page sections and News stories
 // without a developer. Saving makes a draft; editors and admins publish.
 // Field staff may draft stories only.
 
@@ -19,7 +19,7 @@ const allowedType = (user, type) => !storiesOnly(user) || type === 'story';
 
 function readForm(body) {
   return {
-    type: content.TYPES[body.type] ? body.type : 'story',
+    type: body.type,
     slug: field(body.slug, 80).toLowerCase(),
     title: field(body.title, 160),
     summary: field(body.summary, 400),
@@ -40,8 +40,11 @@ async function loadItem(req, res, next) {
     if (!allowedType(req.user, item.item_type)) {
       return res.status(403).render('error', { title: 'Not available for your role', message: 'Staff accounts can work on stories only.' });
     }
-    req.item = item;
     if (item.item_type === 'page') item.section = await content.managedSection(item.slug);
+    if (item.item_type !== 'story' && !item.section) {
+      return res.status(404).render('error', { title: 'Not found', message: 'This item has no editable location on the public site.' });
+    }
+    req.item = item;
     if (item.item_type === 'story') {
       item.originalStory = await content.isOriginalStory(item.slug);
       item.canShowStory = await content.canShowStory(item);
@@ -65,15 +68,14 @@ router.get('/', async (req, res, next) => {
 async function renderNew(req, res, values, errors = []) {
   const businesses = await entries.listBusinesses(req.user);
   res.status(errors.length ? 400 : 200).render('content/new', {
-    title: 'New content', values, errors, types: content.TYPES, storiesOnly: storiesOnly(req.user),
+    title: 'New story', values, errors,
     pillars: await users.listPillars(), businesses,
   });
 }
 
 router.get('/new', async (req, res, next) => {
   try {
-    const type = content.TYPES[req.query.type] && allowedType(req.user, req.query.type) ? req.query.type : 'story';
-    await renderNew(req, res, { type });
+    await renderNew(req, res, {});
   } catch (err) {
     next(err);
   }
@@ -81,12 +83,13 @@ router.get('/new', async (req, res, next) => {
 
 router.post('/new', async (req, res, next) => {
   try {
-    const input = readForm(req.body);
-    const errors = allowedType(req.user, input.type) ? content.itemProblems(input, input.type === 'story') : ['Staff accounts can create stories only.'];
+    const input = readForm({ ...req.body, type: 'story' });
+    const errors = content.itemProblems(input, true);
+    if (req.body.type && req.body.type !== 'story') errors.push('Only News stories can be created here.');
     if (req.app.locals.isReservedNewsSlug(input.slug) || await content.managedSection(input.slug)) errors.push('That web address is reserved for existing site content. Choose another.');
-    if (input.type === 'story' && req.storyPhotoError) errors.push(req.storyPhotoError);
+    if (req.storyPhotoError) errors.push(req.storyPhotoError);
     if (!errors.length) {
-      if (input.type === 'story') input.photo = req.storyPhoto;
+      input.photo = req.storyPhoto;
       try {
         const id = await content.createItem(input, req.user);
         await audit.record(req, 'content.create', { type: 'content', id }, { itemType: input.type, slug: input.slug });
@@ -114,6 +117,7 @@ router.get('/:id(\\d+)', loadItem, async (req, res, next) => {
 router.post('/:id(\\d+)', loadItem, async (req, res, next) => {
   try {
     const input = readForm({ ...req.body, type: req.item.item_type, slug: req.item.slug });
+    if (req.item.section && !req.item.section.photo) input.summary = '';
     if (!input.title || !input.body) {
       flash(req, 'error', 'A title and text are required.');
       return res.redirect(`/admin/content/${req.item.item_id}`);
@@ -168,6 +172,10 @@ router.post('/:id(\\d+)/versions/:versionId(\\d+)/restore', loadItem, async (req
 
 router.post('/:id(\\d+)/unpublish', requirePermission('content.publish'), loadItem, async (req, res, next) => {
   try {
+    if (req.item.section) {
+      flash(req, 'error', 'To change a permanent page section, publish another version.');
+      return res.redirect(`/admin/content/${req.item.item_id}`);
+    }
     await content.unpublish(req.item.item_id);
     await audit.record(req, 'content.unpublish', { type: 'content', id: req.item.item_id });
     flash(req, 'success', 'Taken off the public site. Its history is kept.');

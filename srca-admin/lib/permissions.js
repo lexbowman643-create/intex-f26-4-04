@@ -50,11 +50,6 @@ const PERMISSIONS = {
   'newsletter.draft': ['admin', 'editor'],
   'newsletter.send': ['admin'],
 
-  // University project board: managers and admins review and score;
-  // only admins release milestone money.
-  'university.review': ['admin', 'editor'],
-  'university.releaseFunds': ['admin'],
-
   // Administration
   'users.manage': ['admin'],
   'audit.view': ['admin'],

@@ -153,3 +153,16 @@ in the Node scripts. Never run db:demo-users against production.
 ## Secrets
 
 Store credentials in local environment files or the deployment platform’s secret settings. Before staging files, check that local `.env` files are ignored. Any committed `.env.example` should contain placeholders only.
+
+## SRCA university partnership scope
+
+SRCA consolidated university partnerships and student project proposals into the
+general Contact form and the staff CRM. Visitors can choose **University
+partnership or student project**, include their program and describe their proposal.
+Staff can filter **Inquiries & contacts** by that category and use the existing
+assignment, review, notes, reply and completion workflow.
+
+The project board, applications, rubric scoring and milestone funding workflows
+are retired. Historical records remain in their existing tables. The inquiry flow
+uses the existing university category and program field, so this change requires
+no database migration.

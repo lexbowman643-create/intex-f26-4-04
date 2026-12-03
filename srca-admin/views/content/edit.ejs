@@ -1,9 +1,9 @@
 <%- include('../partials/head') %>
 <% const when = d => d ? new Date(d).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) : '—'; const v = item.latest || {}; %>
 <p><a href="/admin/content">← Site content</a></p>
-<div class="heading-row"><h1><%= v.title || item.slug %></h1><span class="badge"><%= types[item.item_type] %></span></div>
+<div class="heading-row"><h1><%= v.title || item.slug %></h1><span class="badge"><%= item.section?.label || types[item.item_type] %></span></div>
 <% if (flash) { %><p class="alert alert--<%= flash.type %>" role="<%= flash.type === 'error' ? 'alert' : 'status' %>"><%= flash.message %></p><% } %>
-<p class="small muted">Web address: <% if (item.item_type === 'story') { %><% if (item.live && item.canShowStory) { %><a href="<%= publicBaseUrl %>/post/<%= item.slug %>">View live story</a><% } else { %><code>/post/<%= item.slug %></code><% } %><% } else if (item.section) { %><a href="<%= publicBaseUrl %><%= item.section.photo ? '/about' : '/' %>">View public page</a><% } else { %><code>/<%= item.slug %></code><% } %><%= item.pillar_name ? ` · ${item.pillar_name}` : '' %><%= item.business_name ? ` · ${item.business_name}` : '' %> ·
+<p class="small muted">Web address: <% if (item.item_type === 'story') { %><% if (item.live && item.canShowStory) { %><a href="<%= publicBaseUrl %>/post/<%= item.slug %>">View live story</a><% } else { %><code>/post/<%= item.slug %></code><% } %><% } else if (item.section) { %><a href="<%= publicBaseUrl %><%= item.section.path %>">View public page</a><% } else { %><code>/<%= item.slug %></code><% } %><%= item.pillar_name ? ` · ${item.pillar_name}` : '' %><%= item.business_name ? ` · ${item.business_name}` : '' %> ·
   <% if (item.withdrawn_at) { %><span class="badge badge--warn">Consent withdrawn <%= when(item.withdrawn_at) %> by <%= item.withdrawn_by_name %></span>
   <% } else if (item.live) { %><span class="badge badge--ok">Live: version from <%= when(item.live.created_at) %></span><% } else { %><span class="badge">Not on the public site</span><% } %></p>
 
@@ -12,7 +12,7 @@
   <input type="hidden" name="_csrf" value="<%= csrfToken %>">
   <h2 class="h3" style="margin-top: 0">Edit</h2>
   <label>Title <input name="title" value="<%= v.title || '' %>" required maxlength="160"></label>
-  <label><%= item.section?.photo ? 'Founder name' : 'Summary' %> <textarea name="summary" rows="2" maxlength="400"><%= v.summary || '' %></textarea></label>
+  <% if (!item.section || item.section.photo) { %><label><%= item.section?.photo ? 'Founder name' : 'Summary' %> <textarea name="summary" rows="2" maxlength="400"><%= v.summary || '' %></textarea></label><% } %>
   <% if (item.item_type === 'story' || item.section?.photo) { %>
   <label><%= item.section?.photo ? 'Founder photo' : 'Story photo' %> <span class="hint">JPEG, PNG, or WebP, up to 2 MB. Use a photo approved for public sharing.</span>
     <input type="file" name="storyPhoto" accept="image/jpeg,image/png,image/webp">
@@ -34,7 +34,7 @@
         <p class="meta"><%= when(ver.created_at) %> · <%= ver.created_by_name %><%= n === 0 ? ' · newest' : '' %></p>
         <p class="small"><strong><%= ver.title %></strong><% if (isLive) { %> <span class="badge badge--ok">Live</span><% } else if (ver.published_at) { %> <span class="badge">Was published</span><% } else { %> <span class="badge badge--gold">Draft</span><% } %></p>
         <div class="form-inline">
-          <% if (canPublish && !isLive) { %><form method="post" action="/admin/content/<%= item.item_id %>/versions/<%= ver.version_id %>/publish"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="button button--small" type="submit">Publish this version</button></form><% } %>
+          <% if (canPublish && !isLive && (item.item_type !== 'story' || item.canShowStory)) { %><form method="post" action="/admin/content/<%= item.item_id %>/versions/<%= ver.version_id %>/publish"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="button button--small" type="submit">Publish this version</button></form><% } %>
           <% if (n > 0) { %><form method="post" action="/admin/content/<%= item.item_id %>/versions/<%= ver.version_id %>/restore"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="link small" type="submit">Restore as draft</button></form><% } %>
         </div>
       </li>

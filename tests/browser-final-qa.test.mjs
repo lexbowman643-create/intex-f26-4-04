@@ -6,7 +6,7 @@ import { chromium } from 'playwright';
 const require = createRequire(import.meta.url);
 const { waitForCode } = require('./fixtures/email-code.cjs');
 
-test('full database browser regression: audit actor, calendar dates and offline approval conflicts', { timeout: 90000 }, async t => {
+test('full database browser regression: content publishing, university inquiries and offline field work', { timeout: 90000 }, async t => {
   const child = spawn(process.execPath, ['tests/fixtures/qa-server.mjs'], {
     env: { ...process.env, PORT: '0', TZ: 'America/Denver' }, stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -56,24 +56,63 @@ test('full database browser regression: audit actor, calendar dates and offline 
   await admin.goto(base + '/admin/content');
   assert.equal(await admin.getByRole('link', { name: 'Stories', exact: true }).count(), 1);
 
-  await admin.goto(base + '/admin/university');
-  await admin.locator('[name=title]').fill('QA Calendar Project');
-  await admin.locator('[name=description]').fill('Isolated university calendar regression.');
-  await admin.getByRole('button', { name: 'Post problem' }).click();
-  await admin.getByText('Add an application', { exact: true }).click();
-  const application = admin.locator('form[action$="applications/new"]');
-  await application.locator('[name=problemId]').selectOption({ label: 'QA Calendar Project' });
-  for (const [name, value] of Object.entries({ teamName: 'QA Team', university: 'QA University', contactName: 'QA Person',
-    contactEmail: 'qa@example.invalid', proposal: 'QA research proposal.' })) await application.locator(`[name=${name}]`).fill(value);
-  await application.locator('button').click();
-  for (const i of [1, 2, 3, 4]) await admin.locator(`[name=points_${i}]`).fill('4');
-  await admin.getByRole('button', { name: 'Save my scores' }).click();
-  await admin.getByRole('button', { name: 'Approve', exact: true }).click();
-  await admin.locator('[name=title]').fill('QA Milestone');
-  await admin.locator('[name=dueDate]').fill('2026-12-15');
-  await admin.locator('[name=amountUsd]').fill('100');
-  await admin.getByRole('button', { name: 'Add milestone' }).click();
-  assert.match(await admin.locator('main').innerText(), /due Dec 15, 2026/);
+  const publicResponse = path => admin.request.get(base + path);
+  assert.match(await (await publicResponse('/post/qa-calendar-story')).text(), /Isolated calendar regression/);
+  assert.equal(await admin.getByRole('link', { name: 'University projects', exact: true }).count(), 0);
+  assert.equal((await publicResponse('/admin/university')).status(), 404);
+  assert.equal((await publicResponse('/api/public/university-problems')).status(), 404);
+
+  for (const [label, path, title, body] of [
+    ['Home hero', '/', 'QA home headline', 'QA home introduction'],
+    ['About founder profile', '/about', 'QA founder headline', 'QA founder biography'],
+  ]) {
+    await admin.goto(base + '/admin/content');
+    await admin.getByRole('row').filter({ hasText: label }).getByRole('link').click();
+    if (path === '/') {
+      assert.equal(await admin.locator('[name=summary]').count(), 0);
+    } else {
+      await admin.locator('[name=summary]').fill('QA Founder Name');
+      await admin.locator('[name=storyPhoto]').setInputFiles({
+        name: 'portrait.png', mimeType: 'image/png',
+        buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWioAAAAASUVORK5CYII=', 'base64'),
+      });
+    }
+    await admin.locator('[name=title]').fill(title);
+    await admin.locator('[name=body]').fill(body);
+    await admin.getByRole('button', { name: 'Save draft', exact: true }).click();
+    await admin.getByText('Draft saved.', { exact: false }).waitFor();
+    assert.equal((await (await publicResponse(path)).text()).includes(title), false);
+    await admin.getByRole('button', { name: 'Publish this version', exact: true }).click();
+    await admin.getByText('Published. This version is now on the public site.', { exact: true }).waitFor();
+    const published = await publicResponse(path);
+    assert.equal(published.headers()['cache-control'], 'no-store');
+    const html = await published.text();
+    assert.equal(html.includes(title), true);
+    assert.equal(html.includes(body), true);
+    if (path === '/about') {
+      assert.match(html, /QA Founder Name/);
+      const photo = html.match(/src="(\/media\/founder\/\d+)"/);
+      assert.ok(photo, 'published founder photo is present');
+      assert.equal((await publicResponse(photo[1])).headers()['content-type'], 'image/png');
+    }
+  }
+
+  const visitor = await browser.newPage();
+  await visitor.goto(base + '/join');
+  await visitor.getByRole('link', { name: 'University and student inquiries' }).click();
+  assert.equal(await visitor.locator('[name=subject]').inputValue(), 'University partnership or student project');
+  for (const [name, value] of Object.entries({ firstName: 'QA', lastName: 'University Partner',
+    email: 'capstone@example.invalid', university: 'Pacific Studies Program', message: 'Our capstone team proposes a research collaboration.' })) {
+    await visitor.locator('[name=' + name + ']').fill(value);
+  }
+  await visitor.locator('[name=consent]').check();
+  await visitor.getByRole('button', { name: 'Send inquiry' }).click();
+  await visitor.getByRole('heading', { name: 'Thank you for reaching out!' }).waitFor();
+  await admin.goto(base + '/admin/inquiries?type=university');
+  await admin.getByRole('link', { name: 'QA University Partner' }).click();
+  assert.match(await admin.locator('main').innerText(), /Pacific Studies Program/);
+  assert.match(await admin.locator('main').innerText(), /University partnership \/ student project/);
+  assert.equal(await admin.getByRole('link', { name: 'Add to the university project board' }).count(), 0);
 
   await login(field, 'field');
   await field.waitForFunction(() => Boolean(navigator.serviceWorker.controller));

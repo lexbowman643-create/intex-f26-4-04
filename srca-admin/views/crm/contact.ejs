@@ -33,9 +33,6 @@
           <% if (i.giving_range) { %><dt>Giving range</dt><dd><%= i.giving_range %></dd><% } %>
           <% if (i.university_program) { %><dt>University</dt><dd><%= i.university_program %></dd><% } %>
         </dl>
-        <% if (i.inquiry_type === 'university' && can('university.review')) { %>
-          <p><a class="button button--small button--quiet" href="/admin/university?inquiry=<%= i.inquiry_id %>#add-application">Add to the university project board</a></p>
-        <% } %>
         <% if (i.ai_source) { const by = i.ai_source === 'rules' ? 'Rules' : `AI · ${sourceLabels[i.ai_source] || i.ai_source}`; %>
         <div class="ai-box small">
           <% if (i.ai_review === 'pending' && editable) { %>

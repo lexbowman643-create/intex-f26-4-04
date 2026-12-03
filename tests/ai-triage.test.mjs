@@ -36,3 +36,28 @@ test('valid mocked provider responses retain provider attribution (not a live qu
   const ai = isolatedAI({ GEMINI_API_KEY: 'fictional-test-key' }, async () => ({ ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: '{"type":"donor","pillar":2,"value":"medium","spam":false,"reason":"Categorical review"}' }] } }] }) }));
   assert.equal((await ai.triage({ type: 'donor', message: 'Support water access.' })).source, 'gemini');
 });
+
+test('university proposals are recognized in fallback and retain their category in AI triage', async () => {
+  const local = isolatedAI();
+  for (const inquiry of [
+    { type: 'other', message: 'Our capstone team proposes an offline water-point map.' },
+    { type: 'other', message: 'Can we arrange a faculty-led research project together?' },
+    { type: 'other', university: 'Pacific Studies Program', message: 'Could we schedule an introductory call?' },
+    { type: 'university', message: 'We also plan to seek a grant.' },
+  ]) assert.equal((await local.triage(inquiry)).type, 'university');
+  assert.equal((await local.triage({ type: 'other', message: 'I attended university and would like to donate.' })).type, 'donor');
+  assert.equal((await local.triage({ type: 'volunteer', message: 'I am part of a capstone team.' })).type, 'volunteer');
+
+  let sent;
+  const provider = isolatedAI({ GEMINI_API_KEY: 'fictional-test-key' }, async (_, request) => {
+    sent = request.body;
+    return { ok: true, json: async () => ({ candidates: [{ content: { parts: [{
+      text: '{"type":"other","pillar":2,"value":"medium","spam":false,"reason":"Categorical review"}',
+    }] } }] }) };
+  });
+  const result = await provider.triage({ type: 'other', message: 'Our capstone team proposes an offline water-point map.' });
+  assert.equal(result.source, 'gemini');
+  assert.equal(result.type, 'university');
+  assert.match(sent, /university/);
+  assert.doesNotMatch(sent, /water-point map/);
+});
