@@ -54,10 +54,15 @@ for (const [engine, browserType] of [['chromium', chromium], ['webkit', webkit]]
         const placement = await page.locator('.mission-video').evaluate(el => ({ previous: el.previousElementSibling.className, next: el.nextElementSibling.className }));
         assert.match(placement.previous, path === '/' ? /hero/ : /involvement-story/);
         assert.match(placement.next, path === '/' ? /impact/ : /grid three/);
-        const box = await page.locator('.video-facade').boundingBox();
+        await page.evaluate(() => document.fonts.ready);
+        // Measure in one layout snapshot: font loading/scroll restoration can
+        // move both elements between separate browser round trips on WebKit.
+        const { box, playBox } = await page.locator('.video-facade').evaluate(el => ({
+          box: el.getBoundingClientRect().toJSON(),
+          playBox: el.querySelector('.video-play').getBoundingClientRect().toJSON(),
+        }));
         assert.ok(box.width <= 960 && box.width <= width);
         assert.ok(Math.abs(box.width / box.height - 16 / 9) < .02);
-        const playBox = await page.locator('.video-play').boundingBox();
         assert.ok(Math.abs(playBox.x + playBox.width / 2 - box.x - box.width / 2) < 1);
         assert.ok(Math.abs(playBox.y + playBox.height / 2 - box.y - box.height / 2) < 1);
         assert.equal(await page.locator('body').evaluate(el => el.scrollWidth <= innerWidth), true);
