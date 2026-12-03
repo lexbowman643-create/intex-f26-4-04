@@ -277,35 +277,27 @@ async function publicResults() {
     `SELECT b.business_id, b.business_name, b.province, b.start_date, b.latitude, b.longitude, p.pillar_name,
             latest.employees, latest.period_month, latest.reviewed_at
      FROM businesses b JOIN pillars p ON p.pillar_id = b.pillar_id
-     LEFT JOIN LATERAL (
+     JOIN LATERAL (
        SELECT e.employees, to_char(e.period_month, 'YYYY-MM') AS period_month, e.reviewed_at
-       FROM field_entries e WHERE e.business_id = b.business_id AND e.review_status = 'approved'
-       ORDER BY e.period_month DESC, e.entry_date DESC LIMIT 1) latest ON TRUE
+       FROM field_entries e WHERE e.business_id = b.business_id AND e.review_status = 'approved' AND e.entry_type = 'business_metrics'
+       ORDER BY e.period_month DESC NULLS LAST, e.entry_date DESC, e.reviewed_at DESC NULLS LAST, e.client_id DESC LIMIT 1) latest ON TRUE
      WHERE b.is_active AND NOT b.is_demo ORDER BY b.business_name`,
-  );
-  // Active projects (e.g. WASH stations, school-fee support) with their map location.
-  const projects = await query(
-    `SELECT pj.project_id, pj.project_name, pj.province, pj.latitude, pj.longitude, pl.pillar_name
-     FROM projects pj JOIN pillars pl ON pl.pillar_id = pj.pillar_id
-     WHERE pj.is_active ORDER BY pj.project_name`,
   );
   const rows = businesses.rows;
   const reported = rows.filter(r => r.employees != null);
-  const asOf = reported.map(r => r.reviewed_at).sort((a, b) => b - a)[0] || null;
+  const asOf = rows.map(r => r.reviewed_at).filter(Boolean).map(d => new Date(d)).sort((a, b) => b - a)[0] || null;
   return {
     asOf,
-    peopleEmployed: reported.reduce((sum, r) => sum + r.employees, 0),
+    peopleEmployed: reported.reduce((sum, r) => sum + Number(r.employees), 0),
     activeBusinesses: rows.length,
     businessesReporting: reported.length,
     businesses: rows.map(r => ({
       name: r.business_name, province: r.province, pillar: r.pillar_name, startDate: r.start_date,
-      latitude: r.latitude == null ? null : Number(r.latitude), longitude: r.longitude == null ? null : Number(r.longitude),
+      latitude: r.latitude == null ? null : Math.round(Number(r.latitude) * 10) / 10, longitude: r.longitude == null ? null : Math.round(Number(r.longitude) * 10) / 10,
       employees: r.employees, month: r.period_month,
     })),
-    projects: projects.rows.map(r => ({
-      name: r.project_name, province: r.province, pillar: r.pillar_name,
-      latitude: r.latitude == null ? null : Number(r.latitude), longitude: r.longitude == null ? null : Number(r.longitude),
-    })),
+    // Projects have no report association; do not imply their locations are verified.
+    projects: [],
   };
 }
 

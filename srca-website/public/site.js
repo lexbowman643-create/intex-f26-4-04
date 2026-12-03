@@ -240,12 +240,8 @@ function playConfetti() {
    reduced scale, as printed atlases do. Markers use the SAME projection as
    the land, so pins land on the right coastline.
 
-   It reads /api/public/results and falls back to bundled, clearly labelled
-   sample data so the map always renders. It shows BOTH SRCA-supported
-   businesses (round pins) and projects such as WASH stations or school-fee
-   support (square pins). Each marker opens a details panel with a
-   representative photo. Sample photo/location data below is EDITABLE SAMPLE
-   data, not verified real-world SRCA records. */
+   Reads approved, non-demo snapshots from /api/public/results. Empty or
+   unavailable responses never become sample impact. */
 (function () {
   const mapBoard = document.querySelector('[data-impact-map]');
   if (!mapBoard || !window.SVGElement || !document.createElementNS) return;
@@ -314,23 +310,6 @@ function playConfetti() {
   const photoFor = item => item.photo || PHOTO[item.pillar] || PHOTO['Job creation'] || '/coast.png';
   const typeName = item => item.kind === 'project' ? 'Project' : 'Business';
 
-  const FALLBACK = {
-    sample: true,
-    asOf: '2026-11-01T00:00:00.000Z',
-    peopleEmployed: 26,
-    activeBusinesses: 5,
-    businessesReporting: 5,
-    businesses: [ // sample businesses (SRCA job-creation model)
-      { kind: 'business', name: 'Café & shave ice shop', province: 'Honiara', pillar: 'Job creation', startDate: '2026-01-15', latitude: -9.435, longitude: 160.0, employees: 5, month: '2026-10', photo: '/agriculture.jpg' },
-      { kind: 'business', name: 'Farming & gardens', province: 'Malaita', pillar: 'Job creation', startDate: '2026-02-01', latitude: -8.95, longitude: 160.95, employees: 13, month: '2026-10', photo: '/coast.png' },
-      { kind: 'business', name: 'Micro-enterprise loans', province: 'Honiara', pillar: 'Job creation', startDate: '2025-05-01', latitude: -9.44, longitude: 159.96, employees: 8, month: '2026-10', photo: '/agriculture.jpg' },
-    ],
-    projects: [ // sample projects (education + WASH), distinct from businesses
-      { kind: 'project', name: 'School-fee support', province: 'Honiara', pillar: 'Education', startDate: '2025-01-01', latitude: -9.445, longitude: 159.97, photo: '/schoolhouse.jpg' },
-      { kind: 'project', name: 'Clean water & WASH stations', province: 'Western', pillar: 'Basic human needs', startDate: '2025-03-01', latitude: -8.32, longitude: 157.27, photo: '/village-water.jpg' },
-      { kind: 'project', name: 'Food support network', province: 'Malaita', pillar: 'Basic human needs', startDate: '2025-06-01', latitude: -8.77, longitude: 160.72, photo: '/coast.png' },
-    ],
-  };
 
   const when = iso => { const d = iso ? new Date(iso) : null; return d && !isNaN(d) ? d.toLocaleDateString('en', { year: 'numeric', month: 'long', day: 'numeric' }) : ''; };
   const num = value => value != null && value !== '' && Number.isFinite(Number(value)) ? Number(value) : null;
@@ -347,8 +326,10 @@ function playConfetti() {
   };
   async function loadData() {
     const body = await fetchJson('/api/public/results', 5000);
-    const hasAny = body && ((Array.isArray(body.businesses) && body.businesses.length) || (Array.isArray(body.projects) && body.projects.length));
-    return hasAny ? body : FALLBACK;
+    const valid = body && !body.sample && Array.isArray(body.businesses);
+    const live = document.querySelector('[data-live-impact]');
+    if (live) live.textContent = !valid ? 'Live results temporarily unavailable.' : !body.businesses.length ? 'No eligible approved field reports yet.' : body.businessesReporting + ' businesses reporting; ' + body.peopleEmployed + ' employee positions in latest approved snapshots. Latest approval: ' + (when(body.asOf) || 'date unavailable') + '. Positions are not unique people; snapshots may cover different months. Beneficiaries are not summed across reports.';
+    return valid ? body : { businesses: [], projects: [], unavailable: true };
   }
 
   (async () => {
@@ -363,7 +344,7 @@ function playConfetti() {
     const haveMarkers = markers.length > 0;
     const businessCount = markers.filter(m => m.kind === 'business').length;
     const projectCount = markers.filter(m => m.kind === 'project').length;
-    const isSample = data === FALLBACK || data.sample === true;
+    const isSample = false; // Only eligible live records are rendered.
 
     // ── SVG scaffold ──────────────────────────────────────────────────────
     const svg = el('svg', { class: 'map-svg', viewBox: `0 0 ${VW} ${VH}`, role: 'group', 'aria-labelledby': 'impact-map-title', preserveAspectRatio: 'xMidYMid meet' });
