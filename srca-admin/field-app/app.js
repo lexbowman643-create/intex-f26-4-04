@@ -278,7 +278,7 @@
       ${d.workers && d.workers.length ? `<h2>Who worked</h2><ul class="worker-summary">${d.workers.map(w => `<li><span>${esc(w.name)}</span><span>${esc(w.hours)} h</span></li>`).join('')}</ul>` : ''}
       ${d.note ? `<p>${esc(d.note)}</p>` : ''}
       ${photos.length ? `<h2>Photos</h2><ul class="photo-strip">${photos.map(p => `<li>${p.thumb || p.thumbData || p.blob ? `<img data-local-photo="${esc(p.photoId)}" alt="Photo${p.peopleShown ? ' of ' + esc(p.consents.map(c => c.personName).join(', ')) : ''}" width="96" height="96">` : ''}
-        <span class="small muted" data-photo-progress="${esc(p.photoId)}">${p.complete ? 'Sent' : `${Math.min(99, Math.floor(((p.uploaded || 0) / p.size) * 100))}% sent`}</span></li>`).join('')}</ul>` : ''}
+        <span class="small muted" data-photo-progress="${esc(p.photoId)}">${attachmentStatus(p)}</span></li>`).join('')}</ul>` : ''}
       ${canEdit ? `<a class="big-button button--outline" href="#/edit/${entry.clientId}">Edit this record</a>` : ''}
       ${entry.photoSummary && entry.photoSummary.length ? '<p class="muted small">Recorded on another phone. Edit it there.</p>' : ''}
     </div>`);
@@ -518,9 +518,13 @@
 
         <div class="photos">
           <div class="photos-head"><strong>Photos</strong><span class="hint">Optional · up to 6</span></div>
+          <p id="photo-count" role="status" aria-live="polite"></p>
+          <p id="photo-feedback" role="status" aria-live="polite"></p>
           <div id="photo-list"></div>
-          <label class="button add-photo">${icon('camera')} Add photo
-            <input type="file" accept="image/*" capture="environment" multiple data-add-photo class="sr-only"></label>
+          <label class="button add-photo">${icon('camera')} Take photo
+            <input type="file" aria-label="Take photo" accept="image/*" capture="environment" data-add-photo class="sr-only"></label>
+          <label class="button add-photo">Choose from gallery
+            <input type="file" aria-label="Choose from gallery" accept="image/*" multiple data-add-photo class="sr-only"></label>
           <p class="under">Only if the people in it agreed</p>
         </div>
 
@@ -572,24 +576,48 @@
   // Photos are shrunk on the phone before saving: about 100–200 KB each
   // instead of 3–5 MB, which saves storage, data and upload time.
   async function addPhotos(files) {
+    const mine = draft;
+    if (!files.length || mine.processingPhotos) return;
+    mine.processingPhotos = true;
+    const feedback = document.getElementById('photo-feedback');
+    feedback.textContent = 'Preparing photo…';
+    const controls = [...view.querySelectorAll('[data-add-photo], #entry-form [type="submit"]')];
+    controls.forEach(control => { control.disabled = true; });
+    let failed = false;
+    let limited = false;
     for (const file of files) {
-      if (draft.photos.length >= 6) {
-        toast('Up to 6 photos per report.');
+      if (mine.photos.length >= 6) {
+        limited = true;
         break;
       }
       try {
         const prepared = await window.SrcaPhoto.prepare(file);
-        draft.photos.push({ photoId: S.uuid(), ...prepared, peopleShown: null, consents: [] });
+        if (draft !== mine) break;
+        mine.photos.push({ photoId: S.uuid(), ...prepared, peopleShown: null, consents: [] });
+        renderPhotos();
       } catch {
-        toast('That file couldn’t be read as a photo.');
+        failed = true;
       }
     }
-    renderPhotos();
+    mine.processingPhotos = false;
+    controls.forEach(control => { control.disabled = false; });
+    if (draft === mine) feedback.textContent = [
+      failed ? 'That file couldn’t be read as a photo. Choose another image.' : '',
+      limited ? 'Up to 6 photos per report.' : '',
+    ].filter(Boolean).join(' ');
+  }
+
+  function attachmentStatus(photo) {
+    if (photo.complete) return 'Uploaded';
+    if (!photo.clientId) return 'Attached locally · Save report to keep';
+    if (photo.uploadError) return 'Upload error · Saved on this phone · Waiting to retry';
+    return 'Saved on this phone · Queued for upload';
   }
 
   function renderPhotos() {
     const list = document.getElementById('photo-list');
     if (!list) return;
+    document.getElementById('photo-count').textContent = `${draft.photos.length} ${draft.photos.length === 1 ? 'photo attached' : 'photos attached'}`;
     list.innerHTML = draft.photos
       .map((p, i) => {
         const people = p.consents
@@ -610,6 +638,7 @@
           <img data-local-photo="${esc(p.photoId)}" alt="Photo ${i + 1}" width="88" height="88">
           <div>
             <p class="small muted" style="margin:0 0 .3rem">Photo ${i + 1} · ${Math.round(p.size / 1024)} KB</p>
+            <p class="small" data-photo-progress="${esc(p.photoId)}">${attachmentStatus(p)}</p>
             <fieldset class="choice"><legend>Are there people in this photo?</legend>
               <label><input type="radio" name="people-${i}" value="yes" ${p.peopleShown === true ? 'checked' : ''} data-people> Yes</label>
               <label><input type="radio" name="people-${i}" value="no" ${p.peopleShown === false ? 'checked' : ''} data-people> No</label>
@@ -656,6 +685,7 @@
   }
 
   async function saveDraft() {
+    if (draft.processingPhotos) return;
     readForm();
     const errors = problems();
     const box = document.getElementById('form-errors');
@@ -835,17 +865,22 @@
   }
 
   window.addEventListener('srca-sync-end', event => syncFinished(event.detail));
-  function photoEvent(type, detail) {
+  async function photoEvent(type, detail) {
     if (type === 'progress') {
       photoProgress = detail;
       photoProblem = null;
       if (detail.received > 0) serverReached = true;
       for (const el of document.querySelectorAll('[data-photo-progress]')) {
-        if (el.dataset.photoProgress === detail.photoId) el.textContent = detail.complete ? 'Sent' : `${detail.percent}% confirmed`;
+        if (el.dataset.photoProgress === detail.photoId) el.textContent = detail.complete ? 'Uploaded' : `Uploading · ${detail.percent}% confirmed`;
       }
     } else if (type === 'photo-end') {
       photoProgress = null;
       photoProblem = detail.problem;
+      // Update status without redrawing an open form or losing consent edits.
+      for (const el of document.querySelectorAll('[data-photo-progress]')) {
+        const photo = await S.get('photos', el.dataset.photoProgress);
+        if (photo && el.isConnected) el.textContent = attachmentStatus(photo);
+      }
       refreshIfIdle();
     }
     showNet();

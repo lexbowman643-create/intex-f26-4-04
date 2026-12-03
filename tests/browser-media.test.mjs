@@ -136,6 +136,57 @@ for (const [engine, browserType] of [['chromium', chromium], ['webkit', webkit]]
     await page.waitForFunction(() => window.SrcaPhoto && window.SrcaSync);
     await page.getByRole('link', { name: 'Record work' }).waitFor();
     await page.evaluate(() => window.SrcaSync.run());
+    // Exercise both picker contracts through the real form and IndexedDB pipeline.
+    await context.setOffline(true);
+    await page.getByRole('link', { name: 'Record work' }).click();
+    const camera = page.getByLabel('Take photo', { exact: true });
+    const gallery = page.getByLabel('Choose from gallery', { exact: true });
+    assert.equal(await camera.getAttribute('capture'), 'environment');
+    assert.equal(await camera.getAttribute('multiple'), null);
+    assert.equal(await gallery.getAttribute('capture'), null);
+    assert.notEqual(await gallery.getAttribute('multiple'), null);
+    await gallery.setInputFiles([]);
+    assert.equal(await page.locator('#photo-count').innerText(), '0 photos attached');
+    const image = Buffer.from(await page.evaluate(() => {
+      const c = document.createElement('canvas'); c.width = c.height = 80;
+      c.getContext('2d').fillRect(0, 0, 80, 80);
+      return c.toDataURL('image/png').split(',')[1];
+    }), 'base64');
+    await camera.setInputFiles({ name: 'camera.png', mimeType: 'image/png', buffer: image });
+    await page.waitForFunction(() => document.querySelector('#photo-count').textContent === '1 photo attached');
+    await gallery.setInputFiles({ name: 'gallery.png', mimeType: 'image/png', buffer: image });
+    await page.waitForFunction(() => document.querySelector('#photo-count').textContent === '2 photos attached');
+    await page.waitForFunction(() => [...document.querySelectorAll('[data-local-photo]')].every(i => i.complete && i.naturalWidth));
+    assert.match(await page.locator('[data-photo-progress]').first().innerText(), /Attached locally.*Save report/);
+    await page.locator('[data-remove-photo]').last().click();
+    assert.equal(await page.locator('#photo-count').innerText(), '1 photo attached');
+    await gallery.setInputFiles({ name: 'broken.png', mimeType: 'image/png', buffer: Buffer.from('invalid') });
+    await page.waitForFunction(() => document.querySelector('#photo-feedback').textContent.includes('couldn’t'));
+    await page.locator('[name="businessId"]').selectOption('1');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    assert.match(await page.locator('#form-errors').innerText(), /say whether there are people/);
+    await page.locator('[data-people][value="no"]').check();
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await page.waitForURL('**/#/saved/*');
+    const local = await page.evaluate(async () => ({ entries: await SrcaSync.getAll('entries'), photos: await SrcaSync.getAll('photos') }));
+    assert.equal(local.photos.length, 1);
+    assert.equal(local.entries[0].state, 'queued');
+    // Reload assets online but intercept APIs so this record cannot upload.
+    await context.route('**/api/app/**', route => route.abort());
+    await context.setOffline(false);
+    await page.goto(fieldBase + '/app/#/entry/' + local.entries[0].clientId);
+    await page.waitForFunction(() => !document.querySelector('#entry-form') && document.querySelector('[data-photo-progress]'));
+    assert.match(await page.locator('[data-photo-progress]').innerText(), /Saved on this phone.*Queued/);
+    await page.goto(fieldBase + '/app/#/edit/' + local.entries[0].clientId);
+    await page.locator('[data-remove-photo]').click();
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await page.waitForURL('**/#/saved/*');
+    assert.equal(await page.evaluate(async () => (await SrcaSync.getAll('photos')).length), 0);
+    await page.evaluate(async () => {
+      const db = await new Promise((resolve, reject) => { const r = indexedDB.open('srca-field', 2); r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); });
+      await new Promise(resolve => { const t = db.transaction('entries', 'readwrite'); t.objectStore('entries').clear(); t.oncomplete = resolve; }); db.close();
+    });
+    await context.unroute('**/api/app/**');
     const prepared = await page.evaluate(async () => {
       const canvas = document.createElement('canvas'); canvas.width = 2400; canvas.height = 1800;
       const ctx = canvas.getContext('2d'); const pixels = ctx.createImageData(canvas.width, canvas.height);
@@ -160,6 +211,7 @@ for (const [engine, browserType] of [['chromium', chromium], ['webkit', webkit]]
     assert.ok(prepared.original > prepared.size * 2);
     const failed = await page.evaluate(() => SrcaSync.run());
     assert.ok(failed.photoProblem);
+    assert.equal(await page.evaluate(async id => (await SrcaSync.get('photos', id)).uploadError, prepared.photoId), true);
     assert.equal(await page.evaluate(async id => Boolean((await SrcaSync.get('photos', id)).blob), prepared.photoId), true);
     assert.equal(offsets[0], 128 * 1024);
     resumeEnabled = true;
@@ -185,6 +237,7 @@ for (const [engine, browserType] of [['chromium', chromium], ['webkit', webkit]]
     release();
     await page.evaluate(() => window.upload);
     const done = await page.evaluate(async id => { const p = await SrcaSync.get('photos', id); return { complete: p.complete, blob: p.blob, uploaded: p.uploaded, events: photoEvents }; }, prepared.photoId);
+    assert.equal(await page.evaluate(async id => (await SrcaSync.get('photos', id)).uploadError, prepared.photoId), null);
     assert.equal(done.complete, true); assert.equal(done.blob, null); assert.equal(done.uploaded, prepared.legacy);
     assert.deepEqual(offsets, [128 * 1024, 384 * 1024]);
     assert.ok(sizes.every(n => n <= 256 * 1024));

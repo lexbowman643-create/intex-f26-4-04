@@ -292,7 +292,7 @@
       const progress = slow => announce('progress', { photoId: photo.photoId, received, size: photo.size, complete,
         percent: complete ? 100 : Math.min(99, Math.floor(received / photo.size * 100)), slow });
       validate();
-      await updatePhoto(photo.photoId, { uploaded: received });
+      await updatePhoto(photo.photoId, { uploaded: received, uploadError: null });
       progress(false);
       while (!complete) {
         if ((await getMeta('user'))?.id !== user.id || await getMeta('signedOut')) throw Object.assign(new Error('signed-out'), { signedOut: true });
@@ -308,15 +308,16 @@
         complete = reply.complete;
         validate();
         if (!complete && received === before) throw new Error('Photo upload made no progress');
-        await updatePhoto(photo.photoId, { uploaded: received });
+        await updatePhoto(photo.photoId, { uploaded: received, uploadError: null });
         progress(false);
       }
       // Uploaded: drop the full-size copy to free space on the phone; keep the thumbnail.
-      await updatePhoto(photo.photoId, { complete: true, uploaded: photo.size, blob: null });
+      await updatePhoto(photo.photoId, { complete: true, uploaded: photo.size, blob: null, uploadError: null });
       status.photos++;
       } catch (err) {
         if (err.signedOut) throw err;
         status.problem = 'Photo upload paused. Photos remain saved on this phone; reports can still sync.';
+        await updatePhoto(photo.photoId, { uploadError: true });
         // One troublesome photo must not block other photos or report records.
       }
     }
