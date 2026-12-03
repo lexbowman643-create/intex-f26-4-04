@@ -521,6 +521,21 @@ button, input, textarea, select { font: inherit; }
   }
 }
 /* Mission documentary: no third-party assets before interaction. */
+.impact-live { margin: 2rem 0 3rem; padding: 1.5rem 0; border-block: 1px solid #ffffff40; }
+.impact-live p + p { margin-top: .75rem; }
+.impact-live-counts, .impact-history-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: 1.5rem 2rem; margin: 1.5rem 0; }
+.impact-live-counts div, .impact-history-summary div { min-width: 0; }
+.impact-live-counts dt, .impact-history-summary dt { line-height: 1.5; }
+.impact-live-counts dd, .impact-history-summary dd { margin: .4rem 0 0; font-size: 2rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.impact-report-note { font-size: .9rem; }
+.impact-history-heading { margin: 0 0 2rem; }
+.impact-history-heading p { margin-top: .75rem; }
+.impact-history-summary { padding-top: 2rem; border-top: 1px solid #ffffff40; }
+.reading h2:not(:first-child) { margin-top: 2rem; }
+.reading p + p { margin-top: 1rem; }
+.program p + a { display: inline-block; margin-top: 1rem; }
+.program a + a { margin-top: .75rem; }
+.footer nav { flex-wrap: wrap; row-gap: .75rem; }
 .mission-video { background: var(--cream, #f4ebdd); text-align: center; padding: clamp(3rem, 6vw, 5.5rem) 0; }
 .mission-video h2 { max-width: 850px; margin: .7rem auto 1rem; font-size: clamp(2rem, 4vw, 3.4rem); }
 .mission-video-intro { margin: 0 auto 2rem; max-width: 42rem; }

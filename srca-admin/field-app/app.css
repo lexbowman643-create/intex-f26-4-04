@@ -26,15 +26,15 @@ svg.i { width: 1.5rem; height: 1.5rem; flex: none; fill: none; stroke: currentCo
 main { max-width: 34rem; margin: 0 auto; min-height: 100vh; }
 
 /* Connection pill */
-.net { font-size: .78rem; font-weight: 700; border-radius: 999px; padding: .2rem .6rem; white-space: nowrap; display: inline-flex; align-items: center; gap: .3rem; }
-.net::before { content: ""; width: .5rem; height: .5rem; border-radius: 50%; background: currentColor; }
+.net { font-size: .78rem; font-weight: 700; border-radius: 999px; padding: .2rem .6rem; white-space: normal; max-width: 100%; overflow-wrap: anywhere; display: inline-flex; align-items: center; gap: .3rem; }
+.net::before { content: ""; width: .5rem; height: .5rem; flex-shrink: 0; border-radius: 50%; background: currentColor; }
 .net--on { background: var(--green-soft); color: var(--green); }
 .net--off { background: var(--gold-soft); color: #7a5410; }
 .appbar .net--on { background: rgba(255, 255, 255, .16); color: #fff; }
 
 /* ── Home ── */
 .home { padding: 1rem 1.1rem 2rem; }
-.home-top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .25rem 0 1rem; }
+.home-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem 1rem; padding: .25rem 0 1rem; }
 .brand { display: flex; align-items: center; gap: .55rem; font-weight: 800; font-size: 1.3rem; color: var(--green); text-decoration: none; }
 .brand img { width: 2.4rem; height: auto; }
 .hello { position: relative; border-radius: var(--radius); overflow: hidden; background: linear-gradient(#fbfaf3, #eef4e7); border: 1px solid var(--line); margin-bottom: 1rem; }
@@ -207,3 +207,7 @@ input[type=checkbox] { width: 1.35rem; height: 1.35rem; accent-color: var(--gree
   .saved-mark .rays { animation: rays .6s ease-out both; transform-origin: 60px 60px; }
   @keyframes rays { from { opacity: 0; transform: scale(.85); } to { opacity: 1; transform: none; } }
 }
+/* Allow consent forms and upload labels to fit narrow screens. */
+.photo-card > div { min-width: 0; }
+.photo-card input { max-width: 100%; }
+.appbar .net { flex-shrink: 1; }
