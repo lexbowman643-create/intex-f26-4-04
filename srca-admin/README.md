@@ -205,6 +205,7 @@ Settings come from environment variables, or from a `.env` file in development (
 | `npm run db:setup` | Runs owner-defaults.sql then schema.sql in one transaction as `srca_owner`; safe to repeat |
 | `npm run db:admin -- "Full Name" email` | Creates the first real admin and prints a temporary password |
 | `npm run db:demo-users` | Adds the four demo accounts (refused when `DEV_LOGIN=off`) |
+| `db/sample-data.sql` | Populate script for the IS 402 deliverable: 10 staff, 10 businesses, 36 field reports (72 worker rows), 32 contacts, 44 inquiries, 48 pillar interests, all fictional. Run after `schema.sql` on a **separate** database (e.g. `intex_demo`); it refuses to run on `intex` or twice. Sample staff can't sign in. |
 
 Database roles and grants:
 Use `PGDATABASE=intex` locally or `RDS_DB_NAME=intex` on Beanstalk; no database
