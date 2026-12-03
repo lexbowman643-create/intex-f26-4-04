@@ -253,11 +253,13 @@
     // If the person edited the entry while it was being sent, keep the newer
     // edit queued; it will go in the next run.
     if (entry.changeId !== sent.changeId) return;
-    if (result.result === 'saved' || result.result === 'locked') {
+    if (result.result === 'saved') {
       Object.assign(entry, { state: 'sent', changeId: null, errors: null, serverCopy: null });
-      adoptServer(entry, result.entry, result.result === 'locked');
+      adoptServer(entry, result.entry, false);
       status.sent++;
-    } else if (result.result === 'conflict') {
+    } else if (result.result === 'conflict' || result.result === 'locked') {
+      // Approval may happen while a phone is offline. Preserve its unsent
+      // changes until the author explicitly chooses a version.
       Object.assign(entry, { state: 'conflict', serverCopy: result.entry });
       status.conflicts++;
     } else {

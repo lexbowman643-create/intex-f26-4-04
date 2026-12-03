@@ -459,6 +459,7 @@
     if (seq !== renderSeq) return;
     paint(`${appBar('Choose a version', `#/entry/${clientId}`)}<div class="sheet">
       <p>This record was changed somewhere else (another phone or the admin site) before your changes were uploaded. Nothing has been lost: pick the version to keep. Differences are highlighted.</p>
+      ${server.reviewStatus === 'approved' ? '<p class="alert">The server version has been approved. To upload your changes, ask a manager to move the report back to pending, then choose Keep mine. Otherwise, choose Keep the server’s to discard your changes.</p>' : ''}
       <table class="compare"><thead><tr><th></th><th scope="col">Your version</th><th scope="col">Version on the server</th></tr></thead><tbody>${rows}</tbody></table>
       <div class="actions">
         <button class="button" type="button" data-keep="mine" data-id="${clientId}">Keep mine</button>

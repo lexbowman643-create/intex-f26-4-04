@@ -36,7 +36,7 @@ async function listItems({ type, onlyStories } = {}) {
 
 async function getItem(id) {
   const item = await query(
-    `SELECT i.*, p.pillar_name, b.business_name, w.full_name AS withdrawn_by_name FROM content_items i
+    `SELECT i.*, i.consent_given_at::text AS consent_given_at, p.pillar_name, b.business_name, w.full_name AS withdrawn_by_name FROM content_items i
      LEFT JOIN pillars p ON p.pillar_id = i.pillar_id LEFT JOIN businesses b ON b.business_id = i.business_id
      LEFT JOIN staff_users w ON w.user_id = i.withdrawn_by WHERE i.item_id = $1`,
     [id],
