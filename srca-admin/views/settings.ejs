@@ -16,9 +16,9 @@
 <aside class="card">
   <h2 class="h3" style="margin-top: 0">Connected services</h2>
   <dl class="facts small">
-    <dt>AI</dt><dd><%= status.aiKey ? `${status.aiName} API key set (model ${status.aiModel})` : 'Not configured: set GEMINI_API_KEY' %><%= status.aiKey && values.ai_enabled !== 'on' ? ' · switched off here' : '' %></dd>
+    <dt>AI</dt><dd><%= status.aiKey ? `${status.aiName} connected` : 'Not connected' %><%= status.aiKey && values.ai_enabled !== 'on' ? ' · switched off here' : '' %></dd>
     <dt>Donations</dt><dd><%= status.payments %></dd>
-    <dt>Email</dt><dd><%= status.mail ? `Sending as ${status.mailFrom} (Amazon SES)` : 'Not configured: set MAIL_FROM. Emails are kept in each contact’s outbox but not delivered.' %></dd>
+    <dt>Email</dt><dd><%= status.mail ? `Sending as ${status.mailFrom}` : 'Not connected. Emails are saved in the outbox but not delivered.' %></dd>
   </dl>
   <p class="small muted">These are environment properties on the server (Beanstalk → Configuration). Keys are never shown here.</p>
 </aside>
@@ -31,7 +31,7 @@
     <tbody>
     <% list.forEach(item => { const id = isBusiness ? item.business_id : item.project_id; const name = isBusiness ? item.business_name : item.project_name; const formId = `${kind}-${id}`; %>
       <tr>
-        <td><input form="<%= formId %>" name="name" value="<%= name %>" aria-label="Name" required><% if (isBusiness) { %><br><span class="small muted"><%= item.entries %> field entries</span><% if (item.is_demo) { %> <span class="tag">Demo</span><% } %><% } %></td>
+        <td><input form="<%= formId %>" name="name" value="<%= name %>" aria-label="Name" required><% if (isBusiness) { %><br><span class="small muted"><%= item.entries %> field entries</span><% if (item.is_demo && !name.startsWith('Demo: ')) { %> <span class="tag">Demo</span><% } %><% } %></td>
         <td><select form="<%= formId %>" name="pillarId" aria-label="Pillar"><% pillars.forEach(p => { %><option value="<%= p.id %>" <%= item.pillar_id === Number(p.id) ? 'selected' : '' %>><%= p.name %></option><% }) %></select></td>
         <td><input form="<%= formId %>" name="province" value="<%= item.province || '' %>" aria-label="Province"></td>
         <td><input form="<%= formId %>" name="latitude" value="<%= item.latitude ?? '' %>" aria-label="Latitude" placeholder="lat" inputmode="decimal" size="8"> <input form="<%= formId %>" name="longitude" value="<%= item.longitude ?? '' %>" aria-label="Longitude" placeholder="long" inputmode="decimal" size="8"></td>

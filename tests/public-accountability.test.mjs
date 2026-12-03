@@ -26,6 +26,9 @@ test('accountability and contact are discoverable without changing reporting or 
     const html = await render(url);
     assert.ok(html.includes('href="/accountability"'), url);
     assert.ok(html.includes('href="/contact"'), url);
+    assert.equal((html.match(/Academic project: BYU INTEX, Fall 2026\./g) || []).length, 1, url);
+    assert.ok(html.indexOf('Academic project:') > html.indexOf('<footer'));
+    assert.doesNotMatch(html, /Preview only\. Please use sample details/);
   }
   assert.match(await render('/about'), /Historical program results as of November 2026/);
   assert.match(await render('/donate'), /href="\/accountability#donors"/);
