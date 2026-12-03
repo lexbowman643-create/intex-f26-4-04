@@ -119,7 +119,7 @@ test('full database browser regression: content publishing, university inquiries
   assert.match(impactPage, /Children supported to stay in school through school fees\./);
   const impactImage = impactPage.match(/src="(\/api\/public\/impact-photo\/\d+)"/);
   assert.ok(impactImage, 'published impact image is present');
-  assert.equal((await publicResponse(impactImage[1])).headers()['content-type'], 'image/png');
+    assert.match((await publicResponse(impactImage[1])).headers()['content-type'], /^image\/png(?:;|$)/);
   await admin.goto(base + '/');
   await admin.locator('.impact-stat strong').filter({ hasText: '978' }).waitFor();
   assert.match(await admin.locator('.impact-row').filter({ hasText: 'Education and learning' }).innerText(), /Children supported to stay in school/);
