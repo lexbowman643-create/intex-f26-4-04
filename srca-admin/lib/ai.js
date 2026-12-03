@@ -12,9 +12,7 @@
 //  - A person reviews and approves every output. Triage suggestions change
 //    nothing until a staff member approves them, and draft replies are only
 //    sent when a staff member clicks "Approve and send". Nothing here sends.
-//  - No beneficiary personal information and no photos are sent. Triage and
-//    replies send only what the inquirer wrote about themselves (no email or
-//    phone).
+//  - Only allowlisted categories and numeric source records leave the server.
 //  - If the API is not configured, switched off, slow or failing, every feature
 //    falls back to simple rules, marked "rules" so staff can tell.
 
@@ -46,8 +44,7 @@ async function post(url, headers, body) {
   try {
     const response = await fetch(url, { method: 'POST', signal: controller.signal, headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
     if (!response.ok) {
-      const detail = await response.text().catch(() => '');
-      throw new Error(`${provider()} API ${response.status} ${detail.slice(0, 200)}`);
+      throw new Error(`${provider()} API ${response.status}`);
     }
     return await response.json();
   } finally {
@@ -112,12 +109,24 @@ function triageRules(inquiry) {
  * Suggest type, pillar, likely value and spam flag for an inquiry.
  * `inquiry`: { type, message, organization, interests, givingRange, supportType }
  */
+// Raw inquiry text is analyzed locally, never interpolated into an AI request.
+function inquiryFacts(inquiry) {
+  const rules = triageRules(inquiry);
+  return { type: rules.type, pillarId: rules.pillarId, value: rules.value, spam: rules.spam };
+}
+function safeEntries(entries) {
+  const number = value => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
+  return entries.filter(e => Number.isSafeInteger(e.id) && e.id > 0).map(e => ({
+    id: e.id, employees: number(e.employees), hoursWorked: number(e.hoursWorked),
+  }));
+}
+
 async function triage(inquiry) {
   if (!(await available())) return triageRules(inquiry);
   try {
     const reply = await ask(
       'You triage inquiries for Solomon Rise & Care Association (SRCA), a small charity in the Solomon Islands working on three pillars: 1 Education, 2 Basic human needs (clean water, shelter), 3 Job creation (small businesses). Reply with JSON only.',
-      `Classify this inquiry.\n\nVisitor-chosen type: ${inquiry.type}\nOrganization: ${inquiry.organization || '(none)'}\nPillars ticked: ${inquiry.interests || '(none)'}\nSupport offered: ${inquiry.supportType || '(none)'}\nGiving range: ${inquiry.givingRange || '(none)'}\nMessage:\n"""${String(inquiry.message).slice(0, 3000)}"""\n\nReturn {"type": one of ${JSON.stringify(TYPES)}, "pillar": 1, 2, 3 or null, "value": "low"|"medium"|"high" (likely value of the relationship to SRCA), "spam": true|false, "reason": one short sentence}.`,
+      `Classify these locally derived categories: ${JSON.stringify(inquiryFacts(inquiry))}. Return JSON with type, pillar (1,2,3 or null), value (low,medium,high), spam (boolean), reason. Do not invent personal details.`,
       { maxTokens: 300, json: true },
     );
     const out = firstJson(reply);
@@ -160,10 +169,10 @@ async function draftReply(contact, inquiry, staffName) {
   try {
     const body = await ask(
       'You draft warm, brief first replies to inquiries for Solomon Rise & Care Association (SRCA), a small charity in the Solomon Islands (education, clean water and shelter, job creation through small businesses). A staff member will edit and send your draft. Never promise money, dates or outcomes. Plain text only, no subject line, under 150 words.',
-      `Write the reply body. Sign it from "${staffName}, Solomon Rise & Care Association".\n\nTheir first name: ${String(contact.name || contact.fullName || '').split(' ')[0]}\nThey describe themselves as: ${inquiry.type}${contact.organization ? ` at ${contact.organization}` : ''}\nTheir message:\n"""${String(inquiry.message).slice(0, 3000)}"""`,
+      `Write a generic reply without names, contact details or a signature, using only these categories: ${JSON.stringify(inquiryFacts(inquiry))}. Ask staff to discuss specifics; do not invent inquiry details.`,
       { maxTokens: 500 },
     );
-    return { subject: 'Re: your message to SRCA', body: body.replace(/^subject:.*\n+/i, ''), source: provider() };
+    return { subject: 'Re: your message to SRCA', body: body.replace(/^subject:.*\n+/i, '') + '\n\n' + staffName + '\nSolomon Rise & Care Association', source: provider() };
   } catch (err) {
     console.warn(`[ai] draft reply fell back to rules: ${err.message}`);
     return replyRules(contact, inquiry, staffName);
@@ -171,46 +180,29 @@ async function draftReply(contact, inquiry, staffName) {
 }
 
 // ── Newsletter drafts ───────────────────────────────────────────────────────
-// Input is already-public material only: approved business reports (business
-// name, date, employee count, hours) and published stories. No staff or
-// beneficiary names, contacts or photos.
+// Only numeric source records and safe identifiers are sent to the model.
 
-function newsletterRules({ periodLabel, entries, stories }) {
-  const hours = entries.reduce((sum, e) => sum + (Number(e.hoursWorked) || 0), 0);
-  const lines = entries.map(e => `- ${e.businessName}: ${e.employees ?? 'some'} ${Number(e.employees) === 1 ? 'person' : 'people'} working, ${Number(e.hoursWorked || 0).toLocaleString('en-US')} hours [entry ${e.id}]`);
-  const storyLines = stories.map(st => `- ${st.title}${st.summary ? `: ${st.summary}` : ''}`);
-  return {
-    title: `SRCA update: ${periodLabel}`,
-    body: [
-      'Dear friends,',
-      `Here is what happened across SRCA's work in the Solomon Islands in ${periodLabel}.`,
-      entries.length ? `Local businesses reported ${hours.toLocaleString('en-US')} hours of paid work:\n${lines.join('\n')}` : '',
-      storyLines.length ? `New stories on our website:\n${storyLines.join('\n')}` : '',
-      'Thank you for standing with these families and businesses. Every gift and every hour of support helps opportunity reach the people who are ready for it.',
-      'With gratitude,\nSolomon Rise & Care Association',
-    ].filter(Boolean).join('\n\n'),
-    source: 'rules',
-  };
+function newsletterRules({ periodLabel, entries }) {
+  const lines = safeEntries(entries).map(e => '- Business report: ' + (e.employees ?? 'not reported') + ' employee positions; ' + (e.hoursWorked ?? 'not reported') + ' hours worked [entry ' + e.id + ']');
+  return { title: 'SRCA update: ' + periodLabel, body: ['Dear friends,',
+    'Approved field reporting for ' + periodLabel + '. Figures below describe separate reports, not unique beneficiaries or an aggregated total.',
+    ...lines, 'Thank you for your support.', 'Solomon Rise & Care Association'].join('\n\n'), source: 'rules' };
 }
 
 async function newsletterDraft(input) {
-  if (!(await available())) return newsletterRules(input);
-  const facts = input.entries.map(e => `[entry ${e.id}] ${e.businessName} (${e.pillar || 'job creation'}), report dated ${e.entryDate}: ${e.employees ?? 'unknown'} employees, ${e.hoursWorked ?? 'unknown'} hours worked${e.note ? `. Note: ${String(e.note).slice(0, 300)}` : ''}`).join('\n');
-  const stories = input.stories.map(st => `- "${st.title}"${st.summary ? `: ${st.summary}` : ''}\n  ${String(st.body || '').replace(/\s+/g, ' ').slice(0, 600)}`).join('\n');
+  const entries = safeEntries(input.entries);
+  if (!(await available())) return newsletterRules({ ...input, entries });
   try {
-    const text = await ask(
-      'You write the email newsletter for Solomon Rise & Care Association (SRCA), a small charity in the Solomon Islands working on education, clean water and shelter, and job creation through small businesses. Readers are donors and supporters. Warm, specific, hopeful, never exaggerated. Use ONLY the facts given. After every sentence that uses a number or a fact from a report, cite it exactly like [entry 12]. Never invent numbers, names, quotes or outcomes. Plain text, short paragraphs, 200 to 350 words, ending with a thank-you signed "Solomon Rise & Care Association". Reply as JSON: {"title": "...", "body": "..."}.',
-      `Period: ${input.periodLabel}\n\nApproved field reports:\n${facts || '(none)'}\n\nStories published on the website:\n${stories || '(none)'}`,
-      { maxTokens: 1200, json: true },
-    );
-    const out = firstJson(text);
-    const title = String(out.title || '').trim().slice(0, 160);
-    const body = String(out.body || '').trim();
-    if (!title || body.length < 80) throw new Error('Draft too short');
-    return { title, body, source: provider() };
+    const out = firstJson(await ask(
+      'Select source records for an SRCA donor newsletter. Return only JSON {"entryIds":[integers]}. Use each supplied ID at most once. Do not generate prose or statistics.',
+      JSON.stringify({ entries }), { maxTokens: 1200, json: true }));
+    if (!Array.isArray(out.entryIds) || !out.entryIds.length || new Set(out.entryIds).size !== out.entryIds.length || out.entryIds.some(id => !entries.some(e => e.id === id))) throw new Error('Invalid source selection');
+    // Ignore any model prose: every numeric statement is rendered from its cited record.
+    const draft = newsletterRules({ ...input, entries: out.entryIds.map(id => entries.find(e => e.id === id)) });
+    return { ...draft, source: provider() };
   } catch (err) {
-    console.warn(`[ai] newsletter draft fell back to the template: ${err.message}`);
-    return newsletterRules(input);
+    console.warn('[ai] newsletter draft fell back to the template');
+    return newsletterRules({ ...input, entries });
   }
 }
 
