@@ -40,5 +40,7 @@ test('all four inquiry pathways prefill safely while preserving checkout and imp
   for (const [subject, value] of [['Volunteering','Volunteer or mentor'], ['Partnership','Business or employment partnership'], ['Donor or funder','Donor or funder'], ['University or student project','University partnership or student project'], ['University partnership or student project','University partnership or student project']]) assert.ok((await render('/contact?subject=' + encodeURIComponent(subject))).includes('<option selected>' + value + '</option>'));
   assert.ok(!(await render('/contact?subject=%3Cscript%3E')).includes('<option selected>'));
   const home = await render('/');
-  assert.ok(home.includes('data-live-impact')); assert.ok(home.includes('November 2026'));
+  assert.ok(home.includes('data-live-impact'));
+  const currentMonth = new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+  assert.ok(home.includes(`Our Impact — ${currentMonth}`));
 });

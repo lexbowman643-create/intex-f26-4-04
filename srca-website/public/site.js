@@ -17,6 +17,22 @@ const menu = document.querySelector('.menu-toggle');
 const navigation = document.querySelector('#site-nav');
 const desktop = window.matchMedia('(min-width: 53rem)');
 
+const approvedReportCount = document.querySelector('[data-approved-field-reports]');
+if (approvedReportCount) {
+  const refreshApprovedReportCount = async () => {
+    try {
+      const response = await fetch('/api/public/results', { headers: { Accept: 'application/json' }, cache: 'no-store' });
+      if (!response.ok) return;
+      const result = await response.json();
+      if (Number.isInteger(result.approvedFieldReports) && result.approvedFieldReports >= 0) {
+        approvedReportCount.textContent = String(result.approvedFieldReports);
+      }
+    } catch { /* Keep the server-rendered count if the API is unavailable. */ }
+  };
+  void refreshApprovedReportCount();
+  window.setInterval(refreshApprovedReportCount, 30_000);
+}
+
 function setMenu(open) {
   menu.hidden = desktop.matches;
   menu.textContent = open ? 'Close menu' : 'Menu';
@@ -360,7 +376,6 @@ function playConfetti() {
     // Land: an outline layer underneath, then the fill layer with a hairline
     // of the same colour so internal constituency seams disappear.
     const provincePaths = new Map();
-    let landOk = false;
     if (land && Array.isArray(land.features)) {
       const coast = el('g', { class: 'map-coast', 'aria-hidden': 'true' });
       const fill = el('g', { class: 'map-land', 'aria-hidden': 'true' });
@@ -376,7 +391,6 @@ function playConfetti() {
         provincePaths.set(key, (provincePaths.get(key) || []).concat(path));
       }
       svg.append(coast, fill);
-      landOk = coast.childNodes.length > 0;
     }
 
     // Labels (sized in screen pixels on every layout pass).
@@ -417,12 +431,7 @@ function playConfetti() {
       (haveMarkers ? `<p class="map-asof">${plural(markers.length, 'area')} with approved business reports.</p>` : '');
     const figure = document.createElement('figure');
     figure.className = 'map-figure';
-    const caption = document.createElement('figcaption');
-    caption.className = 'map-credit';
-    caption.textContent = landOk
-      ? 'Coastlines: Solomon Islands National Statistics Office & UN OCHA, via geoBoundaries (CC BY 3.0 IGO), simplified. Temotu is approximately 400 km east of Makira and is shown in an inset at reduced scale.'
-      : 'The coastline layer could not be loaded; marker positions are still shown.';
-    figure.append(svg, caption);
+    figure.append(svg);
     const side = document.createElement('div');
     side.className = 'map-side';
     side.append(legend, detail);

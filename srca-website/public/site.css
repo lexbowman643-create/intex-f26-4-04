@@ -288,6 +288,9 @@ button, input, textarea, select { font: inherit; }
 
 /* Impact storytelling: pair each set of figures with a relevant photograph. */
 .impact-intro { max-width: 42rem; margin-top: .8rem; color: rgba(255,255,255,.78); font-size: 1.08rem; }
+.approved-report-count { display: flex; align-items: baseline; gap: .75rem; margin: 1rem 0 0; color: rgba(255,255,255,.82); }
+.approved-report-count strong { color: var(--paper); font: clamp(1.8rem, 4vw, 2.5rem)/1 var(--display); font-variant-numeric: tabular-nums; }
+.approved-report-count span { font-size: .92rem; font-weight: 650; }
 .impact-stories { display: grid; gap: clamp(1.5rem, 3vw, 2.5rem); margin-top: clamp(2rem, 5vw, 3.5rem); }
 .impact-row { display: grid; grid-template-columns: 1fr; align-items: stretch; gap: clamp(1.25rem, 3vw, 2.5rem); padding-bottom: clamp(1.5rem, 3vw, 2.5rem); border-bottom: 1px solid rgba(255,255,255,.24); }
 .impact-photo { position: relative; min-height: 14rem; overflow: hidden; border-radius: .35rem; background: #dfe8df; }
@@ -381,7 +384,6 @@ button, input, textarea, select { font: inherit; }
 .map-inset-note { fill: #496458; font-family: 'DM Sans', system-ui, sans-serif; font-weight: 600; }
 .map-capital-dot { fill: #fffdf7; stroke: #153d32; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .map-scale-light { fill: #fffdf7; stroke: #153d32; stroke-width: 1; vector-effect: non-scaling-stroke; }
-.map-credit { margin-top: .55rem; font-size: .78rem; line-height: 1.45; color: var(--muted); }
 .map-markers { pointer-events: none; }
 .map-marker-btn { pointer-events: auto; cursor: pointer; outline: none; }
 .map-marker-hit { fill: transparent; }
@@ -526,7 +528,6 @@ button, input, textarea, select { font: inherit; }
   }
 }
 /* Mission documentary: no third-party assets before interaction. */
-.footer .academic-note { font-size: .75rem; max-width: 42ch; }
 .about-pillar--education { background: #f3ead8; }
 .about-pillar--basic-needs { background: #e2ebe2; }
 .about-pillar--job-creation { background: #edf0e5; }

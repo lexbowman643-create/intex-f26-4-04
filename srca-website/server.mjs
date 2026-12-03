@@ -68,7 +68,7 @@ function layout(title, path, body) {
   <a class="skip" href="#main">Skip to content</a>
   <header class="header"><div class="wrap header-inner"><a class="brand" href="/"><img class="brand-mark" src="/srca-emblem.png" alt=""><span>Solomon Rise <br>&amp; Care Association</span></a><button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav" hidden>Menu</button><nav id="site-nav" aria-label="Main navigation">${nav}</nav></div></header>
   <main id="main" tabindex="-1">${body}</main>
-  <footer class="footer"><div class="wrap footer-inner"><div><a class="brand" href="/"><img class="brand-mark" src="/srca-emblem.png" alt=""><span>Solomon Rise <br>&amp; Care Association</span></a><p>Solomon Islands</p><p class="academic-note">This BYU INTEX Fall 2026 academic project includes fictional sample records. Report approval is an internal review step. No real donations are processed. Illustrative records do not establish independently verified charity outcomes.</p></div><nav aria-label="Footer"><a href="/donate">Donate</a><a href="/contact">Contact</a><a href="/accountability">Accountability</a><a href="/privacy-policy">Privacy</a><a href="/terms-and-conditions">Terms</a><a href="/image-credits">Image credits</a></nav></div></footer>
+  <footer class="footer"><div class="wrap footer-inner"><div><a class="brand" href="/"><img class="brand-mark" src="/srca-emblem.png" alt=""><span>Solomon Rise <br>&amp; Care Association</span></a><p>Solomon Islands</p></div><nav aria-label="Footer"><a href="/donate">Donate</a><a href="/contact">Contact</a><a href="/accountability">Accountability</a><a href="/privacy-policy">Privacy</a><a href="/terms-and-conditions">Terms</a><a href="/image-credits">Image credits</a></nav></div></footer>
   </body></html>`;
   return responsiveImages(html);
 }
@@ -104,18 +104,31 @@ const missionVideo = () => `<section class="mission-video section" aria-labelled
   </button></div>
 </div></section>`;
 
-function home(hero = undefined, figuresSource) {
-  const impact = historicalFigures(figuresSource);
-  const impactRows = [
-    { image: '/schoolhouse.jpg', alt: 'Students and community members outside a school in the Solomon Islands', label: 'Education', stats: [impact[0]] },
-    { image: '/village-water.jpg', alt: 'A community water point in the Solomon Islands', label: 'Basic human needs', stats: [impact[1]] },
-    { image: '/agriculture.jpg', alt: 'Local students learning practical agriculture skills in the Solomon Islands', label: 'Local opportunity', stats: [impact[5]] },
+function home(hero = undefined, figuresSource, managedStats = [], liveResults = null) {
+  const historical = historicalFigures(figuresSource);
+  const saved = new Map(managedStats.map(stat => [stat.slug, stat]));
+  const categories = ['Education', 'Basic human needs', 'Basic human needs', 'Local opportunity', 'Basic human needs', 'Local opportunity'];
+  const slugs = ['education', 'wash-stations', 'water-sanitation', 'employees', 'food-support', 'microloans'];
+  const defaults = [
+    ['/schoolhouse.jpg', 'Students and community members outside a school in the Solomon Islands'],
+    ['/village-water.jpg', 'A community water point in the Solomon Islands'],
+    ['/village-water.jpg', 'A community water point in the Solomon Islands'],
+    ['/agriculture.jpg', 'Local students learning practical agriculture skills in the Solomon Islands'],
+    ['/village-water.jpg', 'A community water point in the Solomon Islands'],
+    ['/agriculture.jpg', 'Local students learning practical agriculture skills in the Solomon Islands'],
   ];
-  const figures = impactRows.map((row, index) => `<article class="impact-row${index % 2 ? ' impact-row--reverse' : ''}"><div class="impact-photo"><img src="${row.image}" alt="${escape(row.alt)}" loading="lazy"></div><div class="impact-copy"><p class="eyebrow">${escape(row.label)}</p><div class="impact-stats">${row.stats.map(stat => `<div class="impact-stat"><strong>${escape(stat.value)}</strong><span>${escape(stat.label)}</span></div>`).join('')}</div></div></article>`).join('');
+  const impactRows = historical.map((stat, index) => {
+    const item = saved.get(`impact-stat-${slugs[index]}`);
+    return { stat: item ? { value: item.value, label: item.label } : stat,
+      category: item?.category || categories[index], image: item?.image || defaults[index][0], alt: defaults[index][1] };
+  });
+  const figures = impactRows.map((row, index) => `<article class="impact-row${index % 2 ? ' impact-row--reverse' : ''}"><div class="impact-photo"><img src="${row.image}" alt="${escape(row.alt)}" loading="lazy"></div><div class="impact-copy"><p class="eyebrow">${escape(row.category)}</p><div class="impact-stats"><div class="impact-stat"><strong>${escape(row.stat.value)}</strong><span>${escape(row.stat.label)}</span></div></div></div></article>`).join('');
+  const currentMonth = new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+  const approved = liveResults?.approvedFieldReports;
   return `<section class="hero"><img class="hero-image" src="/coast.png" alt="" fetchpriority="high"><div class="hero-copy"><p class="eyebrow">Solomon Islands</p><h1>${escape((hero || managedSections[0]).title)}</h1><p>${escape((hero || managedSections[0]).body)}</p><div class="actions">${link('/join', 'Get involved')}</div></div></section>
   ${missionVideo()}
-  <section class="impact section"><div class="wrap"><h2>Community impact reporting</h2><div class="impact-live" data-live-impact role="status" hidden></div><header class="impact-history-heading" id="historical-impact"><h3>Historical results - November 2026</h3><p>Supplied November 2026 program figures. The figures have no independent audit.</p></header><div class="impact-stories">${figures}</div><dl class="impact-history-summary">${[impact[2], impact[3], impact[4]].map(stat => `<div><dt>${escape(stat.label)}</dt><dd>${escape(stat.value)}</dd></div>`).join('')}</dl></div></section>
-  <section class="map section" aria-label="Impact map"><div class="wrap"><p class="eyebrow">Where our work happens</p><h2>Impact map</h2><p class="map-intro">A closer look at where SRCA supports people across the Solomon Islands — from the capital to rural communities.</p><div class="map-board" data-impact-map><div class="map-board-placeholder" role="status">Loading impact map…</div></div><noscript><p class="map-noscript">The impact map needs JavaScript to display positions. Live results require JavaScript; November 2026 historical results are shown above.</p></noscript></div></section>
+  <section class="impact section"><div class="wrap"><h2>Our Impact — ${currentMonth}</h2><p class="impact-intro">A look at the lives changed and communities strengthened through our work.</p><p class="approved-report-count"><strong data-approved-field-reports>${approved == null ? '—' : approved}</strong><span>Approved field reports</span></p><div class="impact-live" data-live-impact role="status" hidden></div><div class="impact-stories">${figures}</div></div></section>
+  <section class="map section" aria-label="Impact map"><div class="wrap"><p class="eyebrow">Where our work happens</p><h2>Impact map</h2><p class="map-intro">A closer look at where SRCA supports people across the Solomon Islands — from the capital to rural communities.</p><div class="map-board" data-impact-map><div class="map-board-placeholder" role="status">Loading impact map…</div></div><noscript><p class="map-noscript">The impact map needs JavaScript to display positions.</p></noscript></div></section>
   <section class="wrap section"><div class="split split--feature"><div class="feature-art" aria-hidden="true"><img src="/coast.png" alt="" loading="lazy"></div><div class="split-copy"><p class="eyebrow">Take part</p><h2>Find a way to help</h2><p>Ask about volunteering, partnerships or supporting a program.</p>${link('/join', 'Explore ways to help')}</div></div></section>
   <section class="newsletter section"><div class="wrap split"><div><p class="eyebrow">Email updates</p><h2>Stay in touch</h2></div>${form('newsletter')}</div></section>`;
 }
@@ -154,7 +167,7 @@ function about(founder = managedSections[1], figuresSource) {
 const pages = new Map([
   ['/accountability', ['Accountability and transparency', () => `${intro('Accountability', 'How we report our work.', 'Understand where our public results come from, what they measure and what is not yet published.')}<section class="wrap reading section">
     <h2>From field reports to public results</h2><p>Staff record field activity for review. Authorized managers and administrators can approve reports, reject them or return them to pending review. Approval is an internal review step, not an independent audit.</p>
-    <p>Business totals and the impact map use the latest approved business report for each active business. Pending and rejected reports are excluded. The reporting dataset can include fictional academic sample records.</p>
+    <p>Business totals and the impact map use the latest approved business report for each active business. Pending and rejected reports are excluded.</p>
     <h2>What the numbers mean</h2><p>Service encounters sum counts from approved field reports. A person served in two activities may be counted twice. Business worker counts come from the latest approved snapshot for each active business. A worker can appear at more than one business and reporting months may differ.</p>
     <p>The map shows reporting activity grouped by province. The live reporting block appears when eligible reports are available.</p>
     <h2>Historical results and live reporting</h2><p>The November 2026 figures are historical program statistics supplied to the website team. They remain separately labeled and are not added to the live field-report snapshots. They are not presented as independently audited figures. <a href="/">View historical and live impact reporting</a>.</p>
@@ -215,7 +228,6 @@ ${missionVideo()}
       <li><strong>Village water</strong>: “Jake Ward collects water in a bucket from a village tap” by Irene Scott/AusAID, <a href="https://creativecommons.org/licenses/by/2.0/">CC BY 2.0</a>. <a href="https://commons.wikimedia.org/wiki/File:Jake_Ward_collects_water_in_a_bucket_from_a_village_tap._(10705623996).jpg">Source on Wikimedia Commons</a>.</li>
       <li><strong>Agriculture class</strong>: “Teacher Thelma Awasi teaches the students skills in agriculture including organic farming and keeping chickens” by the Department of Foreign Affairs and Trade, <a href="https://creativecommons.org/licenses/by/2.0/">CC BY 2.0</a>. <a href="https://commons.wikimedia.org/wiki/File:Teacher_Thelma_Awasi_teaches_the_students_skills_in_agriculture_including_organic_farming_and_keeping_chickens._(10728453234).jpg">Source on Wikimedia Commons</a>.</li>
     </ul><p>Only Wikimedia’s resizing and our own resizing and cropping have been applied.</p>
-    <h2>Map</h2><p>Solomon Islands coastlines are derived from <a href="https://www.geoboundaries.org/">geoBoundaries</a> (data from the Solomon Islands National Statistics Office and UN OCHA ROAP), <a href="https://creativecommons.org/licenses/by/3.0/igo/">CC BY 3.0 IGO</a>. They have been simplified and grouped by province.</p>
     <h2>Fonts</h2><p>DM Sans and DM Serif Display from Google Fonts, under the SIL Open Font License (<a href="/fonts/DM-Sans-OFL.txt">DM Sans license</a>, <a href="/fonts/DM-Serif-Display-OFL.txt">DM Serif Display license</a>).</p>
     <h2>Video</h2><p>The documentary thumbnail is from <a href="https://www.youtube.com/watch?v=SdPi1J95JD0">SRCA’s documentary on YouTube</a>.</p>
     <p class="small">A plain-text version is available at <a href="/asset-credits.txt">asset-credits.txt</a>.</p></section>`]],
@@ -311,19 +323,22 @@ export async function publicWebsite(request, response, next, news, donations = {
     const photo = await news.getManagedPhoto('about-founder', path.split('/').at(-1));
     return photo ? send(200, photo.type, photo.data) : send(404, 'text/plain; charset=utf-8', 'Photo unavailable.');
   }
-  let section, figuresSource;
+  let section, figuresSource, managedImpact = [], liveResults = null;
   if (news && (path === '/' || path === '/about')) {
     try {
-      [section, figuresSource] = await Promise.all([
+      const sections = await Promise.all([
         news.getManagedSection(path === '/' ? 'home-hero' : 'about-founder'),
         news.getManagedSection('historical-impact'),
+        ...(path === '/' ? [news.publicImpact(), news.publicResults()] : []),
       ]);
+      [section, figuresSource] = sections;
+      if (path === '/') [managedImpact, liveResults] = sections.slice(2);
     } catch (err) {
       console.error('[page content]', err.code || err.message);
     }
   }
   if (page) {
-    let body = page[1](section, figuresSource);
+    let body = path === '/' ? page[1](section, figuresSource, managedImpact, liveResults) : page[1](section, figuresSource);
     if (path === '/' || path === '/about') response.setHeader('Cache-Control', 'no-store');
     if (path === '/contact') {
       const aliases = { 'University or student project': 'University partnership or student project', Volunteering: 'Volunteer or mentor', 'Donation inquiry': 'Donor or funder', Partnership: 'Business or employment partnership' };
