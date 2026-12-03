@@ -98,14 +98,31 @@ test('full database browser regression: content publishing, university inquiries
   }
 
   await admin.goto(base + '/admin/content');
-  await admin.getByRole('row').filter({ hasText: 'Historical impact figures' }).getByRole('link').click();
-  await admin.locator('[name=figure0]').fill('978');
+  await admin.getByRole('row').filter({ hasText: 'impact-stat-education' }).getByRole('link').click();
+  await admin.locator('[name=title]').fill('Education and learning');
+  await admin.locator('[name=summary]').fill('978');
+  await admin.locator('[name=body]').fill('Children supported to stay in school through school fees.');
+  await admin.locator('[name=storyPhoto]').setInputFiles({
+    name: 'impact-education.png', mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWioAAAAASUVORK5CYII=', 'base64'),
+  });
+  assert.equal(await admin.locator('[data-preview-value]').textContent(), '978');
+  assert.equal(await admin.locator('[data-preview-category]').textContent(), 'Education and learning');
+  assert.match(await admin.locator('[data-photo-preview]').getAttribute('src'), /^blob:/);
   await admin.getByRole('button', { name: 'Save draft', exact: true }).click();
   await admin.getByText('Draft saved.', { exact: false }).waitFor();
-  for (const path of ['/', '/about']) assert.doesNotMatch(await (await publicResponse(path)).text(), />978</);
+  assert.doesNotMatch(await (await publicResponse('/')).text(), />978</);
   await admin.getByRole('button', { name: 'Publish this version', exact: true }).click();
   await admin.getByText('Published. This version is now on the public site.', { exact: true }).waitFor();
-  for (const path of ['/', '/about']) assert.match(await (await publicResponse(path)).text(), />978</);
+  let impactPage = await (await publicResponse('/')).text();
+  assert.match(impactPage, /<strong>978<\/strong>/);
+  assert.match(impactPage, /Children supported to stay in school through school fees\./);
+  const impactImage = impactPage.match(/src="(\/api\/public\/impact-photo\/\d+)"/);
+  assert.ok(impactImage, 'published impact image is present');
+  assert.equal((await publicResponse(impactImage[1])).headers()['content-type'], 'image/png');
+  await admin.goto(base + '/');
+  await admin.locator('.impact-stat strong').filter({ hasText: '978' }).waitFor();
+  assert.match(await admin.locator('.impact-row').filter({ hasText: 'Education and learning' }).innerText(), /Children supported to stay in school/);
 
   const visitor = await browser.newPage();
   await visitor.goto(base + '/join');
