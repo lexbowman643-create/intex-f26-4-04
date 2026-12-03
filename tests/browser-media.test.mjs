@@ -84,11 +84,11 @@ for (const [engine, browserType] of [['chromium', chromium], ['webkit', webkit]]
   test(`${engine}: adaptive photos, persistent iOS-safe previews, slow uploads and byte-exact resume`, { timeout: 90000 }, async t => {
     const profile = await mkdtemp(join(tmpdir(), 'srca-media-'));
     const context = await browserType.launchPersistentContext(profile, { headless: true, viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
-    t.after(async () => { await context.close(); await rm(profile, { recursive: true, force: true }); });
     const page = await context.newPage();
     await context.addInitScript(() => { window.photoEvents = []; addEventListener('srca-progress', e => photoEvents.push(e.detail)); });
     const entries = new Map();
-    let received = 128 * 1024, loseResponse = true, release, blocked;
+    let received = 128 * 1024, loseResponse = true, resumeEnabled = false, release, blocked;
+    const uploadGate = new Promise(resolve => { release = resolve; });
     const offsets = [], sizes = [];
     const mock = createServer(async (request, response) => {
       const path = new URL(request.url, 'http://localhost').pathname;
@@ -111,17 +111,26 @@ for (const [engine, browserType] of [['chromium', chromium], ['webkit', webkit]]
       if (path.includes('/photos/')) {
         if (request.method === 'GET') return json({ received, complete: received === 600 * 1024 });
         const offset = Number(request.headers['x-upload-offset']);
+        // Keep incidental focus/startup retries in the failed phase until the
+        // test explicitly resumes. All delayed requests share one release gate.
+        if (!resumeEnabled) {
+          if (loseResponse) { offsets.push(offset); sizes.push(body.length); received += body.length; loseResponse = false; }
+          return json({ error: 'lost-acknowledgement' }, 503);
+        }
+        if (offset !== received) return json({ received, complete: received === 600 * 1024, accepted: false });
         offsets.push(offset); sizes.push(body.length);
-        if (loseResponse) { received += body.length; loseResponse = false; return json({ error: 'lost-acknowledgement' }, 503); }
         blocked = true;
-        await new Promise(resolve => { release = resolve; });
+        await uploadGate;
         received += body.length;
         return json({ received, complete: true, accepted: true });
       }
       return json({});
     });
     await new Promise(resolve => mock.listen(0, '127.0.0.1', resolve));
-    t.after(() => { mock.closeAllConnections(); mock.close(); });
+    t.after(async () => {
+      release(); mock.closeAllConnections(); mock.close();
+      await context.close(); await rm(profile, { recursive: true, force: true });
+    });
     const fieldBase = 'http://127.0.0.1:' + mock.address().port;
     await page.goto(fieldBase + '/app/');
     await page.waitForFunction(() => window.SrcaPhoto && window.SrcaSync);
@@ -153,13 +162,15 @@ for (const [engine, browserType] of [['chromium', chromium], ['webkit', webkit]]
     assert.ok(failed.photoProblem);
     assert.equal(await page.evaluate(async id => Boolean((await SrcaSync.get('photos', id)).blob), prepared.photoId), true);
     assert.equal(offsets[0], 128 * 1024);
+    resumeEnabled = true;
     await page.goto(fieldBase + '/app/#/entry/' + prepared.id);
     await page.waitForFunction(() => [...document.querySelectorAll('[data-local-photo]')].some(img => img.complete && img.naturalWidth > 0));
     assert.match(await page.locator('[data-local-photo]').getAttribute('src'), /^data:image\/jpeg/);
     // Page startup may already be resuming. A second run shares the photo lane.
     await page.evaluate(() => { window.upload = SrcaSync.run(); });
     await page.waitForFunction(() => document.querySelector('[data-net]')?.textContent.includes('Uploading photo'));
-    while (!blocked) await new Promise(resolve => setTimeout(resolve, 50));
+    for (let attempt = 0; attempt < 200 && !blocked; attempt++) await new Promise(resolve => setTimeout(resolve, 50));
+    assert.ok(blocked, 'browser must send the resumed upload before testing its delay');
     await page.evaluate(async () => {
       const S = SrcaSync;
       await S.saveEntry({ clientId: S.uuid(), ownerId: 7, state: 'queued', changeId: S.uuid(), baseVersion: 0,
