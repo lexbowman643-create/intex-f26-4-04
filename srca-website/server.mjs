@@ -1,10 +1,14 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
+import { createHash } from 'node:crypto';
+import { gzipSync } from 'node:zlib';
+const imageManifest = JSON.parse(await readFile(new URL('./image-manifest.json', import.meta.url), 'utf8'));
 import { programs, articles, impact, managedSections } from './content.mjs';
 
 const navigation = [['/', 'Home'], ['/about', 'About'], ['/join', 'Get involved'], ['/donate', 'Donate'], ['/blog', 'News'], ['/contact', 'Contact']];
 const assets = new Map([
+  ...Object.values(imageManifest).flat().map(image => [image.src, [image.src.slice(1), image.src.endsWith('.avif') ? 'image/avif' : 'image/webp']]),
   ['/site.css', ['site.css', 'text/css; charset=utf-8']],
   ['/site.js', ['site.js', 'text/javascript; charset=utf-8']],
   ['/solomon-islands.geojson', ['solomon-islands.geojson', 'application/geo+json; charset=utf-8']],
@@ -23,6 +27,7 @@ const assets = new Map([
   ['/fonts/DM-Sans-OFL.txt', ['fonts/DM-Sans-OFL.txt', 'text/plain; charset=utf-8']],
   ['/fonts/DM-Serif-Display-OFL.txt', ['fonts/DM-Serif-Display-OFL.txt', 'text/plain; charset=utf-8']],
   ...['dm-sans-400', 'dm-sans-500', 'dm-sans-600', 'dm-sans-700', 'dm-serif-display-400'].map(name => [`/fonts/${name}.ttf`, [`fonts/${name}.ttf`, 'font/ttf']]),
+  ...['dm-sans-400', 'dm-sans-500', 'dm-sans-600', 'dm-sans-700', 'dm-serif-display-400'].map(name => [`/fonts/${name}.woff2`, [`fonts/${name}.woff2`, 'font/woff2']]),
 ]);
 
 const escape = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -31,17 +36,41 @@ const intro = (label, title, copy = '') => `<section class="intro wrap"><p class
 const programCards = () => programs.map((program, index) => `<article class="program ${program.tone}"><span class="program-icon" aria-hidden="true">${['✦', '≈', '↗'][index]}</span><h3>${escape(program.name)}</h3><p>${escape(program.description)}</p></article>`).join('');
 const storyCards = entries => entries.map(article => `<article class="story"><a href="/post/${article.slug}"><div class="story-art ${article.tone}"><img src="${article.image}" alt="${escape(article.imageAlt)}" loading="lazy"></div><div class="story-copy"><p class="eyebrow">${escape(article.category)}</p><h3>${escape(article.title)}</h3><p>${escape(article.summary)}</p><span class="story-link">Read story <span aria-hidden="true">↗</span></span></div></a></article>`).join('');
 
+// Only rewrite bundled, allowlisted images. Uploaded story URLs retain their existing behavior.
+function responsiveImages(html) {
+  return html.replace(/<img\b[^>]*>/g, tag => {
+    const source = tag.match(/\bsrc="([^"]+)"/);
+    const variants = source && imageManifest[source[1]];
+    if (!variants) return tag;
+    const logo = source[1] === '/srca-emblem.png';
+    const hero = /class="hero-image"/.test(tag);
+    const fallback = variants.find(v => v.width >= (logo ? 64 : 960)) || variants.at(-1);
+    // Cover in the portrait mobile hero needs enough source pixels for its height too.
+    tag = tag.replace(source[0], `src="${fallback.src}" srcset="${variants.map(v => `${v.src} ${v.width}w`).join(', ')}" sizes="${logo ? '56px' : hero ? '(max-width: 52rem) 780px, 100vw' : '(max-width: 52rem) calc(100vw - 40px), 50vw'}"`);
+    if (!/\bwidth=/.test(tag)) tag = tag.replace('>', ` width="${fallback.width}" height="${fallback.height}">`);
+    if (!/\bloading=/.test(tag)) tag = tag.replace('>', ` loading="${hero || logo ? 'eager' : 'lazy'}">`);
+    if (!/\bdecoding=/.test(tag)) tag = tag.replace('>', ' decoding="async">');
+    if (!hero && !logo && !/\bfetchpriority=/.test(tag)) tag = tag.replace('>', ' fetchpriority="low">');
+    if (hero) {
+      const avif = imageManifest['/coast.avif'];
+      return `<picture class="hero-media"><source type="image/avif" srcset="${avif.map(v => `${v.src} ${v.width}w`).join(', ')}" sizes="(max-width: 52rem) 780px, 100vw">${tag}</picture>`;
+    }
+    return tag;
+  });
+}
+
 function layout(title, path, body) {
   const nav = navigation.map(([href, label]) => {
     const active = path === href || (href === '/blog' && path.startsWith('/post/'));
     return `<a href="${href}"${active ? ' aria-current="page"' : ''}>${label}</a>`;
   }).join('');
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#153d32"><title>${escape(title)} | SRCA</title><link rel="stylesheet" href="/site.css"><script src="/site.js" defer></script></head><body>
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#153d32"><title>${escape(title)} | SRCA</title><link rel="stylesheet" href="/site.css"><script src="/site.js" defer></script></head><body>
   <a class="skip" href="#main">Skip to content</a>
   <header class="header"><div class="wrap header-inner"><a class="brand" href="/"><img class="brand-mark" src="/srca-emblem.png" alt=""><span>Solomon Rise <br>&amp; Care Association</span></a><button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav" hidden>Menu</button><nav id="site-nav" aria-label="Main navigation">${nav}</nav></div></header>
   <main id="main" tabindex="-1">${body}</main>
   <footer class="footer"><div class="wrap footer-inner"><div><a class="brand" href="/"><img class="brand-mark" src="/srca-emblem.png" alt=""><span>Solomon Rise <br>&amp; Care Association</span></a><p>Solomon Islands</p><p class="academic-note">Academic project: BYU INTEX, Fall 2026.</p></div><nav aria-label="Footer"><a href="/donate">Donate</a><a href="/contact">Contact</a><a href="/accountability">Accountability</a><a href="/privacy-policy">Privacy</a><a href="/terms-and-conditions">Terms</a><a href="/asset-credits.txt">Image credits</a></nav></div></footer>
   </body></html>`;
+  return responsiveImages(html);
 }
 
 function form(kind) {
@@ -70,7 +99,7 @@ const missionVideo = () => `<section class="mission-video section" aria-labelled
   <p class="eyebrow">OUR MISSION IN MOTION</p><h2 id="mission-video-heading">More than a mission. A better tomorrow.</h2>
   <p class="mission-video-intro">Discover the people, communities and possibilities behind our work.</p>
   <div class="video-facade" data-mission-video><button type="button" data-play-mission aria-label="Play the SRCA inspirational documentary">
-    <img class="video-thumbnail" src="/mission-documentary.webp" width="960" height="540" alt="" decoding="async">
+    <img class="video-thumbnail" loading="lazy" src="/mission-documentary.webp" width="960" height="540" alt="" decoding="async">
     <span class="video-play" aria-hidden="true">&#9654;</span>
   </button></div>
   <p class="video-fallback"><a href="https://www.youtube.com/watch?v=SdPi1J95JD0" target="_blank" rel="noopener noreferrer">Watch directly on YouTube</a></p>
@@ -84,11 +113,11 @@ function home(hero = undefined) {
     { image: '/agriculture.jpg', alt: 'Local students learning practical agriculture skills in the Solomon Islands', label: 'Local opportunity', stats: [impact[5]] },
   ];
   const figures = impactRows.map((row, index) => `<article class="impact-row${index % 2 ? ' impact-row--reverse' : ''}"><div class="impact-photo"><img src="${row.image}" alt="${escape(row.alt)}" loading="lazy"></div><div class="impact-copy"><p class="eyebrow">${escape(row.label)}</p><div class="impact-stats">${row.stats.map(stat => `<div class="impact-stat"><strong>${escape(stat.value)}</strong><span>${escape(stat.label)}</span></div>`).join('')}</div></div></article>`).join('');
-  return `<section class="hero"><div class="hero-copy"><p class="eyebrow">Solomon Islands</p><h1>${escape((hero || managedSections[0]).title)}</h1><p>${escape((hero || managedSections[0]).body)}</p><div class="actions">${link('/join', 'Get involved')}</div></div></section>
+  return `<section class="hero"><img class="hero-image" src="/coast.png" alt="" fetchpriority="high"><div class="hero-copy"><p class="eyebrow">Solomon Islands</p><h1>${escape((hero || managedSections[0]).title)}</h1><p>${escape((hero || managedSections[0]).body)}</p><div class="actions">${link('/join', 'Get involved')}</div></div></section>
   ${missionVideo()}
   <section class="impact section"><div class="wrap"><p class="eyebrow">Community impact</p><h2>Real work. Measurable impact.</h2><p class="impact-intro">A closer look at the people and communities behind the numbers.</p><div class="impact-live" data-live-impact role="status"><p>Loading approved field results...</p></div><header class="impact-history-heading"><h3>Historical results - November 2026</h3><p>Program results from November 2026, separate from live reporting.</p></header><div class="impact-stories">${figures}</div><dl class="impact-history-summary">${[impact[2], impact[3], impact[4]].map(stat => `<div><dt>${escape(stat.label)}</dt><dd>${escape(stat.value)}</dd></div>`).join('')}</dl></div></section>
   <section class="map section" aria-label="Impact map"><div class="wrap"><p class="eyebrow">Where our work happens</p><h2>Impact map</h2><p class="map-intro">A closer look at where SRCA supports people across the Solomon Islands — from the capital to rural communities.</p><div class="map-board" data-impact-map><div class="map-board-placeholder" role="status">Loading impact map…</div></div><noscript><p class="map-noscript">The impact map needs JavaScript to display positions. Live results require JavaScript; November 2026 historical results are shown above.</p></noscript></div></section>
-  <section class="wrap section"><div class="split split--feature"><div class="feature-art" aria-hidden="true"></div><div class="split-copy"><p class="eyebrow">Take part</p><h2>Find a way to help</h2><p>Ask about volunteering, partnerships or supporting a program.</p>${link('/join', 'Explore ways to help')}</div></div></section>
+  <section class="wrap section"><div class="split split--feature"><div class="feature-art" aria-hidden="true"><img src="/coast.png" alt="" loading="lazy"></div><div class="split-copy"><p class="eyebrow">Take part</p><h2>Find a way to help</h2><p>Ask about volunteering, partnerships or supporting a program.</p>${link('/join', 'Explore ways to help')}</div></div></section>
   <section class="newsletter section"><div class="wrap split"><div><p class="eyebrow">Email updates</p><h2>Stay in touch</h2></div>${form('newsletter')}</div></section>`;
 }
 
@@ -202,8 +231,16 @@ export async function publicWebsite(request, response, next, news, donations = {
   const path = new URL(request.url, 'http://localhost').pathname.replace(/\/$/, '') || '/';
   if (next && /^\/(admin|admin-assets|app|api|auth|login|logout|account|dev-login|health)(\/|$)/.test(path)) return next();
   const send = (status, type, body) => {
+    let payload = body;
+    if (status !== 304 && /^(text\/|application\/(?:javascript|geo\+json)|image\/svg)/.test(type)) {
+      response.setHeader('Vary', 'Accept-Encoding');
+      if (/\bgzip\b/.test(request.headers?.['accept-encoding'] || '') && Buffer.byteLength(body) > 1024) {
+        payload = gzipSync(body);
+        response.setHeader('Content-Encoding', 'gzip');
+      }
+    }
     response.writeHead(status, { 'Content-Type': type, 'X-Content-Type-Options': 'nosniff' });
-    response.end(request.method === 'HEAD' ? undefined : body);
+    response.end(request.method === 'HEAD' ? undefined : payload);
   };
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     response.setHeader('Allow', 'GET, HEAD');
@@ -212,7 +249,13 @@ export async function publicWebsite(request, response, next, news, donations = {
   const asset = assets.get(path);
   if (asset) {
     try {
-      return send(200, asset[1], await readFile(new URL(`./public/${asset[0]}`, import.meta.url)));
+      const bytes = await readFile(new URL(`./public/${asset[0]}`, import.meta.url));
+      const etag = 'W/"' + createHash('sha256').update(bytes).digest('hex') + '"';
+      // Only content-addressed assets are immutable. Mutable CSS/JS/fonts revalidate.
+      response.setHeader('Cache-Control', path.startsWith('/optimized/') ? 'public, max-age=31536000, immutable' : 'public, max-age=0, must-revalidate');
+      response.setHeader('ETag', etag);
+      if (request.headers?.['if-none-match'] === etag) return send(304, asset[1], '');
+      return send(200, asset[1], bytes);
     } catch (error) {
       return send(error.code === 'ENOENT' ? 404 : 500, 'text/plain; charset=utf-8', 'Asset unavailable.');
     }
@@ -312,4 +355,3 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const port = Number(process.env.PORT ?? 3000);
   server.listen(port, () => console.log(`SRCA preview: http://localhost:${server.address().port}`));
 }
-

@@ -80,27 +80,51 @@ function firstJson(text) {
 
 // ── Inquiry triage ──────────────────────────────────────────────────────────
 
-const SPAM_WORDS = /\b(crypto|bitcoin|casino|viagra|seo services|backlinks?|loan offer|forex|binary options|click here|guest post)\b/i;
+const SPAM_WORDS = /\b(crypto|bitcoin|casino|viagra|seo services|backlinks?|loan offer|forex|binary options|guest post)\b/i;
+const PROMOTION = /\b(buy|sale|discount|bonus|guaranteed|offer|promot\w*|click here|earn money|sign up|sell\w*)\b/i;
 const PILLAR_WORDS = [
-  [1, /\b(school|education|teach|student|learn|scholarship|literacy|classroom)\b/i],
-  [2, /\b(water|well|shelter|housing|sanitation|food|health|clinic|basic needs)\b/i],
-  [3, /\b(business|job|employ|work|enterprise|micro|training|entrepreneur|livelihood)\b/i],
+  [1, /\b(schools?|education|teach\w*|students?|learn\w*|scholarships?|literacy|classrooms?|textbooks?|tuition|books?|school fees)\b/gi],
+  [2, /\b(water|wells?|shelter|housing|sanitation|food|health\w*|clinics?|basic needs|latrines?|toilets?|drinking supplies|hygiene|nutrition|meals?)\b/gi],
+  [3, /\b(business(?:es)?|jobs?|employ\w*|work|enterprises?|microloans?|training|entrepreneurs?|livelihoods?|apprenticeships?|internships?|vocational)\b/gi],
 ];
 
+// Ignore explicitly rejected interests, not statements of need such as "no clean water".
+function affirmativeText(text) {
+  return String(text || '').split(/[;.!?\n]|\bbut\b/i).filter(clause =>
+    !/\b(?:not (?:seeking|interested|looking|requesting)|no interest|(?:do not|don't) (?:want|need)|not (?:about|for))\b/i.test(clause) &&
+    !/^\s*not\s+(?:education|school|water|business|jobs?)\b/i.test(clause)
+  ).join(' ');
+}
+
 function triageRules(inquiry) {
-  const text = `${inquiry.message} ${inquiry.interests || ''} ${inquiry.organization || ''}`;
-  const links = (inquiry.message.match(/https?:\/\//g) || []).length;
-  const spam = SPAM_WORDS.test(inquiry.message) || links >= 3 || inquiry.message.trim().length < 15;
-  const pillar = (PILLAR_WORDS.find(([, re]) => re.test(text)) || [null])[0];
-  const range = String(inquiry.givingRange || '');
-  const big = /(\d[\d,]*)\s*\+|10,?000|25,?000|50,?000|100,?000/.test(range);
-  const value = spam ? 'low' : big || inquiry.type === 'funder' ? 'high' : ['university', 'business', 'donor'].includes(inquiry.type) ? 'medium' : 'low';
+  const message = String(inquiry.message || '');
+  const text = affirmativeText(`${message}; ${inquiry.interests || ''}`);
+  // A short acknowledgement, research links or a scam report alone are not evidence of spam.
+  const spam = SPAM_WORDS.test(message) && PROMOTION.test(message);
+  const scores = PILLAR_WORDS.map(([id, re]) => [id, (text.match(re) || []).length]);
+  const matches = scores.filter(([, score]) => score > 0);
+  const pillar = matches.length === 1 ? matches[0][0] : null;
+  let type = TYPES.includes(inquiry.type) ? inquiry.type : 'other';
+  // Preserve an explicit form selection. Infer only an unambiguous intent when it is unspecified.
+  if (type === 'other') {
+    const intents = [
+      ['donor', /\b(?:donat(?:e|ion|ing)|give (?:money|a gift)|contribute (?:money|funds))\b/i],
+      ['funder', /\b(?:our foundation|offer (?:a )?grant|funding proposal)\b/i],
+      ['university', /\b(?:our university|our faculty|student project|academic partnership)\b/i],
+      ['business', /\b(?:our company|business partnership)\b/i],
+      ['volunteer', /\b(?:volunteer|offer my time|help as a mentor)\b/i],
+    ].filter(([, re]) => re.test(text));
+    if (intents.length === 1) type = intents[0][0];
+  }
+  const amount = String(inquiry.givingRange || '').replace(/,/g, '').match(/(\d+(?:\.\d+)?)\s*(k)?/i);
+  const big = amount && Number(amount[1]) * (amount[2] ? 1000 : 1) >= 10000;
+  const value = spam ? 'low' : big || type === 'funder' ? 'high' : ['university', 'business', 'donor'].includes(type) ? 'medium' : 'low';
   return {
-    type: TYPES.includes(inquiry.type) ? inquiry.type : 'other',
+    type,
     pillarId: pillar,
     value,
     spam,
-    reason: spam ? 'Looks like spam (links or spam words).' : 'Classified by keyword rules.',
+    reason: spam ? 'Promotional language and unsolicited-topic indicators; staff review required.' : matches.length > 1 ? 'Multiple possible pillars; staff review required.' : 'Classified by local keyword rules; staff review required.',
     source: 'rules',
   };
 }
@@ -130,6 +154,7 @@ async function triage(inquiry) {
       { maxTokens: 300, json: true },
     );
     const out = firstJson(reply);
+    if (!TYPES.includes(out.type) || ![null, 1, 2, 3].includes(out.pillar) || !['low', 'medium', 'high'].includes(out.value) || typeof out.spam !== 'boolean') throw new Error('Invalid classification schema');
     return {
       type: TYPES.includes(out.type) ? out.type : triageRules(inquiry).type,
       pillarId: [1, 2, 3].includes(Number(out.pillar)) ? Number(out.pillar) : null,
@@ -139,7 +164,7 @@ async function triage(inquiry) {
       source: provider(),
     };
   } catch (err) {
-    console.warn(`[ai] triage fell back to rules: ${err.message}`);
+    console.warn('[ai] triage fell back to rules (provider unavailable or invalid response)');
     return triageRules(inquiry);
   }
 }
@@ -174,7 +199,7 @@ async function draftReply(contact, inquiry, staffName) {
     );
     return { subject: 'Re: your message to SRCA', body: body.replace(/^subject:.*\n+/i, '') + '\n\n' + staffName + '\nSolomon Rise & Care Association', source: provider() };
   } catch (err) {
-    console.warn(`[ai] draft reply fell back to rules: ${err.message}`);
+    console.warn('[ai] draft reply fell back to rules (provider unavailable or invalid response)');
     return replyRules(contact, inquiry, staffName);
   }
 }

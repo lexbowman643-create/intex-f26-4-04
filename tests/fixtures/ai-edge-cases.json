@@ -1,0 +1,202 @@
+[
+  [
+    "Books for village pupils",
+    "donor",
+    "We can donate books for rural pupils.",
+    1,
+    "medium",
+    false
+  ],
+  [
+    "Tuition plural",
+    "funder",
+    "Our foundation will cover tuition for young people.",
+    1,
+    "high",
+    false
+  ],
+  [
+    "Sanitation synonyms",
+    "volunteer",
+    "I can build toilets and teach hygiene.",
+    null,
+    "low",
+    false
+  ],
+  [
+    "Need not rejection",
+    "volunteer",
+    "There is no clean water in the village.",
+    2,
+    "low",
+    false
+  ],
+  [
+    "Negative interest",
+    "volunteer",
+    "Not interested in business. I want to repair wells.",
+    2,
+    "low",
+    false
+  ],
+  [
+    "Negative clause",
+    "donor",
+    "I do not want school projects, but can fund meals.",
+    2,
+    "medium",
+    false
+  ],
+  [
+    "Jobs synonym",
+    "business",
+    "We offer paid apprenticeships for adults.",
+    3,
+    "medium",
+    false
+  ],
+  [
+    "Plural words",
+    "university",
+    "Our students can help local schools.",
+    1,
+    "medium",
+    false
+  ],
+  [
+    "Ambiguous pillars",
+    "donor",
+    "Please support schools and wells.",
+    null,
+    "medium",
+    false
+  ],
+  [
+    "Acknowledgement",
+    "other",
+    "Thank you.",
+    null,
+    "low",
+    false
+  ],
+  [
+    "Missing input",
+    "other",
+    "",
+    null,
+    "low",
+    false
+  ],
+  [
+    "Scam concern",
+    "other",
+    "Someone used your charity name for bitcoin fraud.",
+    null,
+    "low",
+    false
+  ],
+  [
+    "Promotional crypto",
+    "other",
+    "Buy bitcoin now for a guaranteed bonus.",
+    null,
+    "low",
+    true
+  ],
+  [
+    "SEO solicitation",
+    "other",
+    "We offer SEO services at a discount.",
+    null,
+    "low",
+    true
+  ],
+  [
+    "Research links",
+    "university",
+    "Research sources: https://a.invalid https://b.invalid https://c.invalid",
+    null,
+    "medium",
+    false
+  ],
+  [
+    "Explicit type kept",
+    "university",
+    "Our university can donate textbooks.",
+    1,
+    "medium",
+    false
+  ],
+  [
+    "Unknown type",
+    "unexpected",
+    "Please share your opening hours.",
+    null,
+    "low",
+    false
+  ],
+  [
+    "Infer volunteer",
+    "other",
+    "I would like to volunteer for food distribution.",
+    2,
+    "low",
+    false,
+    "",
+    "volunteer"
+  ],
+  [
+    "Infer business",
+    "other",
+    "Our company seeks a business partnership.",
+    3,
+    "medium",
+    false,
+    "",
+    "business"
+  ],
+  [
+    "Ambiguous intent",
+    "other",
+    "I want to volunteer and donate money.",
+    null,
+    "low",
+    false
+  ],
+  [
+    "Small plus amount",
+    "donor",
+    "Please use my gift where needed.",
+    null,
+    "medium",
+    false,
+    "25+"
+  ],
+  [
+    "Thousands shorthand",
+    "donor",
+    "Please use my gift where needed.",
+    null,
+    "high",
+    false,
+    "$12k"
+  ],
+  [
+    "Range lower bound",
+    "donor",
+    "Please use my gift where needed.",
+    null,
+    "medium",
+    false,
+    "$500-$10,000"
+  ],
+  [
+    "Large amount",
+    "donor",
+    "Please use my gift where needed.",
+    null,
+    "high",
+    false,
+    "$15,000"
+  ]
+]

@@ -264,7 +264,7 @@ test('production uses one fixed PORT and serves all public images/fonts under un
   for (const font of fonts) {
     const res = await fetch(base + font, { headers });
     assert.equal(res.status, 200, font);
-    assert.match(res.headers.get('content-type'), /^font\/ttf/);
+    assert.match(res.headers.get('content-type'), /^font\/woff2/);
   }
   assert.equal(await (await fetch(base + '/health')).text(), 'ok');
 });

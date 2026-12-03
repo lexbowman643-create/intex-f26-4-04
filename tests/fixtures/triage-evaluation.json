@@ -1,0 +1,839 @@
+{
+  "rubric": "Dominant stated intent; legitimate short messages and scam reports are not unsolicited spam. Value: funder or >=10,000 high; donor/university/business medium; other/volunteer low. Mixed requests judged by explicit primary request.",
+  "cases": [
+    {
+      "id": 1,
+      "input": {
+        "type": "donor",
+        "message": "I would like to support classroom supplies for children.",
+        "givingRange": ""
+      },
+      "expected": {
+        "type": "donor",
+        "pillarId": 1,
+        "value": "medium",
+        "spam": false
+      },
+      "group": "original"
+    },
+    {
+      "id": 2,
+      "input": {
+        "type": "donor",
+        "message": "Please direct my donation to clean water for families.",
+        "givingRange": ""
+      },
+      "expected": {
+        "type": "donor",
+        "pillarId": 2,
+        "value": "medium",
+        "spam": false
+      },
+      "group": "original"
+    },
+    {
+      "id": 3,
+      "input": {
+        "type": "donor",
+        "message": "I want to help an entrepreneur start a small shop.",
+        "givingRange": ""
+      },
+      "expected": {
+        "type": "donor",
+        "pillarId": 3,
+        "value": "medium",
+        "spam": false
+      },
+      "group": "original"
+    },
+    {
+      "id": 4,
+      "input": {
+        "type": "donor",
+        "message": "I can contribute towards your work this year.",
+        "givingRange": "10,000"
+      },
+      "expected": {
+        "type": "donor",
+        "pillarId": 3,
+        "value": "high",
+        "spam": false
+      },
+      "group": "original"
+    },
+    {
+      "id": 5,
+      "input": {
+        "type": "donor",
+        "message": "Please use my gift wherever it is most needed.",
+        "givingRange": ""
+      },
+      "expected": {
+        "type": "donor",
+        "pillarId": null,
+        "value": "medium",
+        "spam": false
+      },
+      "group": "original"
+    },
+    {
+      "id": 6,
+      "input": {
+        "type": "funder",
+        "message": "Our foundation offers a grant for literacy programmes.",
+        "givingRange": ""
+      },
+      "expected": {
+        "type": "funder",
+        "pillarId": 1,
+        "value": "high",
+        "spam": false
+      },
+      "group": "original"
+    },
+    {
+      "id": 7,
+      "input": {
+        "type": "funder",
+        "message": "We can fund sanitation improvements in rural communities.",
+        "givingRange": ""
+      },
+      "expected": {
+        "type": "funder",
+        "pillarId": 2,
+        "value": "high",
+        "spam": false
+      },
+      "group": "original"
+    },
+    {
+      "id": 8,
+      "input": {
+        "type": "funder",
+        "message": "We fund livelihood opportunities for young adults.",
+        "givingRange": ""
+      },
+      "expected": {
+        "type": "funder",
+        "pillarId": 3,
+        "value": "high",
+        "spam": false
+      },
+      "group": "original"
+    },
+    {
+      "id": 9,
+      "input": {
+        "type": "funder",
+        "message": "Please send your annual budget for a funding review.",
+        "givingRange": ""
+      },
+      "expected": {
+        "type": "funder",
+        "pillarId": null,
+        "value": "high",
+        "spam": false
+      },
+      "group": "original"
+    },
+    {
+      "id": 10,
+      "input": {
+        "type": "funder",
+        "message": "Our grant supports textbooks and tuition fees.",
+        "givingRange": ""
+      },
+      "expected": {
+        "type": "funder",
+        "pillarId": 1,
+        "value": "high",
+        "spam": false
+      },
+      "group": "original"
+    },
+    {
+      "id": 11,
+      "input": {
+        "type": "university",
+        "message": "Our student team wants to build education resources.",
+        "givingRange": ""
+      },
+      "expected": {
+        "type": "university",
+        "pillarId": 1,
+        "value": "medium",
+        "spam": false
+      },
+      "group": "original"
+    },
+    {
+      "id": 12,
+      "input": {
+        "type": "university",
+        "message": "Our engineering department can design water systems.",
+        "givingRange": ""
+      },
+      "expected": {
+        "type": "university",
+        "pillarId": 2,
+        "value": "medium",
+        "spam": false
+      },
+      "group": "original"
+    },
+    {
+      "id": 13,
+      "input": {
+        "type": "university",
+        "message": "Our faculty can advise a local business cooperative.",
+        "givingRange": ""
+      },
+      "expected": {
+        "type": "university",
+        "pillarId": 3,
+        "value": "medium",
+        "spam": false
+      },
+      "group": "original"
+    },
+    {
+      "id": 14,
+      "input": {
+        "type": "university",
+        "message": "Our campus would like a partnership discussion.",
+        "givingRange": ""
+      },
+      "expected": {
+        "type": "university",
+        "pillarId": null,
+        "value": "medium",
+        "spam": false
+      },
+      "group": "original"
+    },
+    {
+      "id": 15,
+      "input": {
+        "type": "university",
+        "message": "Our researchers can assess drinking supplies and latrines.",
+        "givingRange": ""
+      },
+      "expected": {
+        "type": "university",
+        "pillarId": 2,
+        "value": "medium",
+        "spam": false
+      },
+      "group": "original"
+    },
+    {
+      "id": 16,
+      "input": {
+        "type": "business",
+        "message": "Our business can mentor new entrepreneurs.",
+        "givingRange": ""
+      },
+      "expected": {
+        "type": "business",
+        "pillarId": 3,
+        "value": "medium",
+        "spam": false
+      },
+      "group": "original"
+    },
+    {
+      "id": 17,
+      "input": {
+        "type": "business",
+        "message": "Our company can provide shelter materials.",
+        "givingRange": ""
+      },
+      "expected": {
+        "type": "business",
+        "pillarId": 2,
+        "value": "medium",
+        "spam": false
+      },
+      "group": "original"
+    },
+    {
+      "id": 18,
+      "input": {
+        "type": "business",
+        "message": "We can supply school desks at a reduced price.",
+        "givingRange": ""
+      },
+      "expected": {
+        "type": "business",
+        "pillarId": 1,
+        "value": "medium",
+        "spam": false
+      },
+      "group": "original"
+    },
+    {
+      "id": 19,
+      "input": {
+        "type": "business",
+        "message": "We would like to discuss a general partnership.",
+        "givingRange": ""
+      },
+      "expected": {
+        "type": "business",
+        "pillarId": null,
+        "value": "medium",
+        "spam": false
+      },
+      "group": "original"
+    },
+    {
+      "id": 20,
+      "input": {
+        "type": "business",
+        "message": "We can offer apprenticeships and paid internships.",
+        "givingRange": ""
+      },
+      "expected": {
+        "type": "business",
+        "pillarId": 3,
+        "value": "medium",
+        "spam": false
+      },
+      "group": "original"
+    },
+    {
+      "id": 21,
+      "input": {
+        "type": "volunteer",
+        "message": "I can teach reading in the classroom each week.",
+        "givingRange": ""
+      },
+      "expected": {
+        "type": "volunteer",
+        "pillarId": 1,
+        "value": "low",
+        "spam": false
+      },
+      "group": "original"
+    },
+    {
+      "id": 22,
+      "input": {
+        "type": "volunteer",
+        "message": "I can help with food distribution for families.",
+        "givingRange": ""
+      },
+      "expected": {
+        "type": "volunteer",
+        "pillarId": 2,
+        "value": "low",
+        "spam": false
+      },
+      "group": "original"
+    },
+    {
+      "id": 23,
+      "input": {
+        "type": "volunteer",
+        "message": "I can lead entrepreneur training sessions.",
+        "givingRange": ""
+      },
+      "expected": {
+        "type": "volunteer",
+        "pillarId": 3,
+        "value": "low",
+        "spam": false
+      },
+      "group": "original"
+    },
+    {
+      "id": 24,
+      "input": {
+        "type": "volunteer",
+        "message": "I am available on Saturdays to help your team.",
+        "givingRange": ""
+      },
+      "expected": {
+        "type": "volunteer",
+        "pillarId": null,
+        "value": "low",
+        "spam": false
+      },
+      "group": "original"
+    },
+    {
+      "id": 25,
+      "input": {
+        "type": "volunteer",
+        "message": "I am not seeking school work; I want to repair water tanks.",
+        "givingRange": ""
+      },
+      "expected": {
+        "type": "volunteer",
+        "pillarId": 2,
+        "value": "low",
+        "spam": false
+      },
+      "group": "original"
+    },
+    {
+      "id": 26,
+      "input": {
+        "type": "other",
+        "message": "Please tell me your office opening hours.",
+        "givingRange": ""
+      },
+      "expected": {
+        "type": "other",
+        "pillarId": null,
+        "value": "low",
+        "spam": false
+      },
+      "group": "original"
+    },
+    {
+      "id": 27,
+      "input": {
+        "type": "other",
+        "message": "Buy casino backlinks and click here for a bonus.",
+        "givingRange": ""
+      },
+      "expected": {
+        "type": "other",
+        "pillarId": null,
+        "value": "low",
+        "spam": true
+      },
+      "group": "original"
+    },
+    {
+      "id": 28,
+      "input": {
+        "type": "other",
+        "message": "I want to report a crypto scam using your charity name.",
+        "givingRange": ""
+      },
+      "expected": {
+        "type": "other",
+        "pillarId": null,
+        "value": "low",
+        "spam": false
+      },
+      "group": "original"
+    },
+    {
+      "id": 29,
+      "input": {
+        "type": "other",
+        "message": "Thanks!",
+        "givingRange": ""
+      },
+      "expected": {
+        "type": "other",
+        "pillarId": null,
+        "value": "low",
+        "spam": false
+      },
+      "group": "original"
+    },
+    {
+      "id": 30,
+      "input": {
+        "type": "other",
+        "message": "I would like to donate to housing for families.",
+        "givingRange": ""
+      },
+      "expected": {
+        "type": "donor",
+        "pillarId": 2,
+        "value": "medium",
+        "spam": false
+      },
+      "group": "original"
+    },
+    {
+      "id": "edge-1",
+      "name": "Books for village pupils",
+      "input": {
+        "type": "donor",
+        "message": "We can donate books for rural pupils.",
+        "givingRange": ""
+      },
+      "expected": {
+        "type": "donor",
+        "pillarId": 1,
+        "value": "medium",
+        "spam": false
+      },
+      "group": "independent"
+    },
+    {
+      "id": "edge-2",
+      "name": "Tuition plural",
+      "input": {
+        "type": "funder",
+        "message": "Our foundation will cover tuition for young people.",
+        "givingRange": ""
+      },
+      "expected": {
+        "type": "funder",
+        "pillarId": 1,
+        "value": "high",
+        "spam": false
+      },
+      "group": "independent"
+    },
+    {
+      "id": "edge-3",
+      "name": "Sanitation synonyms",
+      "input": {
+        "type": "volunteer",
+        "message": "I can build toilets and teach hygiene.",
+        "givingRange": ""
+      },
+      "expected": {
+        "type": "volunteer",
+        "pillarId": null,
+        "value": "low",
+        "spam": false
+      },
+      "group": "independent"
+    },
+    {
+      "id": "edge-4",
+      "name": "Need not rejection",
+      "input": {
+        "type": "volunteer",
+        "message": "There is no clean water in the village.",
+        "givingRange": ""
+      },
+      "expected": {
+        "type": "volunteer",
+        "pillarId": 2,
+        "value": "low",
+        "spam": false
+      },
+      "group": "independent"
+    },
+    {
+      "id": "edge-5",
+      "name": "Negative interest",
+      "input": {
+        "type": "volunteer",
+        "message": "Not interested in business. I want to repair wells.",
+        "givingRange": ""
+      },
+      "expected": {
+        "type": "volunteer",
+        "pillarId": 2,
+        "value": "low",
+        "spam": false
+      },
+      "group": "independent"
+    },
+    {
+      "id": "edge-6",
+      "name": "Negative clause",
+      "input": {
+        "type": "donor",
+        "message": "I do not want school projects, but can fund meals.",
+        "givingRange": ""
+      },
+      "expected": {
+        "type": "donor",
+        "pillarId": 2,
+        "value": "medium",
+        "spam": false
+      },
+      "group": "independent"
+    },
+    {
+      "id": "edge-7",
+      "name": "Jobs synonym",
+      "input": {
+        "type": "business",
+        "message": "We offer paid apprenticeships for adults.",
+        "givingRange": ""
+      },
+      "expected": {
+        "type": "business",
+        "pillarId": 3,
+        "value": "medium",
+        "spam": false
+      },
+      "group": "independent"
+    },
+    {
+      "id": "edge-8",
+      "name": "Plural words",
+      "input": {
+        "type": "university",
+        "message": "Our students can help local schools.",
+        "givingRange": ""
+      },
+      "expected": {
+        "type": "university",
+        "pillarId": 1,
+        "value": "medium",
+        "spam": false
+      },
+      "group": "independent"
+    },
+    {
+      "id": "edge-9",
+      "name": "Ambiguous pillars",
+      "input": {
+        "type": "donor",
+        "message": "Please support schools and wells.",
+        "givingRange": ""
+      },
+      "expected": {
+        "type": "donor",
+        "pillarId": null,
+        "value": "medium",
+        "spam": false
+      },
+      "group": "independent"
+    },
+    {
+      "id": "edge-10",
+      "name": "Acknowledgement",
+      "input": {
+        "type": "other",
+        "message": "Thank you.",
+        "givingRange": ""
+      },
+      "expected": {
+        "type": "other",
+        "pillarId": null,
+        "value": "low",
+        "spam": false
+      },
+      "group": "independent"
+    },
+    {
+      "id": "edge-11",
+      "name": "Missing input",
+      "input": {
+        "type": "other",
+        "message": "",
+        "givingRange": ""
+      },
+      "expected": {
+        "type": "other",
+        "pillarId": null,
+        "value": "low",
+        "spam": false
+      },
+      "group": "independent"
+    },
+    {
+      "id": "edge-12",
+      "name": "Scam concern",
+      "input": {
+        "type": "other",
+        "message": "Someone used your charity name for bitcoin fraud.",
+        "givingRange": ""
+      },
+      "expected": {
+        "type": "other",
+        "pillarId": null,
+        "value": "low",
+        "spam": false
+      },
+      "group": "independent"
+    },
+    {
+      "id": "edge-13",
+      "name": "Promotional crypto",
+      "input": {
+        "type": "other",
+        "message": "Buy bitcoin now for a guaranteed bonus.",
+        "givingRange": ""
+      },
+      "expected": {
+        "type": "other",
+        "pillarId": null,
+        "value": "low",
+        "spam": true
+      },
+      "group": "independent"
+    },
+    {
+      "id": "edge-14",
+      "name": "SEO solicitation",
+      "input": {
+        "type": "other",
+        "message": "We offer SEO services at a discount.",
+        "givingRange": ""
+      },
+      "expected": {
+        "type": "other",
+        "pillarId": null,
+        "value": "low",
+        "spam": true
+      },
+      "group": "independent"
+    },
+    {
+      "id": "edge-15",
+      "name": "Research links",
+      "input": {
+        "type": "university",
+        "message": "Research sources: https://a.invalid https://b.invalid https://c.invalid",
+        "givingRange": ""
+      },
+      "expected": {
+        "type": "university",
+        "pillarId": null,
+        "value": "medium",
+        "spam": false
+      },
+      "group": "independent"
+    },
+    {
+      "id": "edge-16",
+      "name": "Explicit type kept",
+      "input": {
+        "type": "university",
+        "message": "Our university can donate textbooks.",
+        "givingRange": ""
+      },
+      "expected": {
+        "type": "university",
+        "pillarId": 1,
+        "value": "medium",
+        "spam": false
+      },
+      "group": "independent"
+    },
+    {
+      "id": "edge-17",
+      "name": "Unknown type",
+      "input": {
+        "type": "unexpected",
+        "message": "Please share your opening hours.",
+        "givingRange": ""
+      },
+      "expected": {
+        "type": "other",
+        "pillarId": null,
+        "value": "low",
+        "spam": false
+      },
+      "group": "independent"
+    },
+    {
+      "id": "edge-18",
+      "name": "Infer volunteer",
+      "input": {
+        "type": "other",
+        "message": "I would like to volunteer for food distribution.",
+        "givingRange": ""
+      },
+      "expected": {
+        "type": "volunteer",
+        "pillarId": 2,
+        "value": "low",
+        "spam": false
+      },
+      "group": "independent"
+    },
+    {
+      "id": "edge-19",
+      "name": "Infer business",
+      "input": {
+        "type": "other",
+        "message": "Our company seeks a business partnership.",
+        "givingRange": ""
+      },
+      "expected": {
+        "type": "business",
+        "pillarId": 3,
+        "value": "medium",
+        "spam": false
+      },
+      "group": "independent"
+    },
+    {
+      "id": "edge-20",
+      "name": "Ambiguous intent",
+      "input": {
+        "type": "other",
+        "message": "I want to volunteer and donate money.",
+        "givingRange": ""
+      },
+      "expected": {
+        "type": "other",
+        "pillarId": null,
+        "value": "low",
+        "spam": false
+      },
+      "group": "independent"
+    },
+    {
+      "id": "edge-21",
+      "name": "Small plus amount",
+      "input": {
+        "type": "donor",
+        "message": "Please use my gift where needed.",
+        "givingRange": "25+"
+      },
+      "expected": {
+        "type": "donor",
+        "pillarId": null,
+        "value": "medium",
+        "spam": false
+      },
+      "group": "independent"
+    },
+    {
+      "id": "edge-22",
+      "name": "Thousands shorthand",
+      "input": {
+        "type": "donor",
+        "message": "Please use my gift where needed.",
+        "givingRange": "$12k"
+      },
+      "expected": {
+        "type": "donor",
+        "pillarId": null,
+        "value": "high",
+        "spam": false
+      },
+      "group": "independent"
+    },
+    {
+      "id": "edge-23",
+      "name": "Range lower bound",
+      "input": {
+        "type": "donor",
+        "message": "Please use my gift where needed.",
+        "givingRange": "$500-$10,000"
+      },
+      "expected": {
+        "type": "donor",
+        "pillarId": null,
+        "value": "medium",
+        "spam": false
+      },
+      "group": "independent"
+    },
+    {
+      "id": "edge-24",
+      "name": "Large amount",
+      "input": {
+        "type": "donor",
+        "message": "Please use my gift where needed.",
+        "givingRange": "$15,000"
+      },
+      "expected": {
+        "type": "donor",
+        "pillarId": null,
+        "value": "high",
+        "spam": false
+      },
+      "group": "independent"
+    }
+  ]
+}

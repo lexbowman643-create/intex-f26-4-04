@@ -3,35 +3,35 @@
   font-style: normal;
   font-weight: 400;
   font-display: swap;
-  src: url(/fonts/dm-sans-400.ttf) format('truetype');
+  src: url(/fonts/dm-sans-400.woff2) format('woff2');
 }
 @font-face {
   font-family: 'DM Sans';
   font-style: normal;
   font-weight: 500;
   font-display: swap;
-  src: url(/fonts/dm-sans-500.ttf) format('truetype');
+  src: url(/fonts/dm-sans-500.woff2) format('woff2');
 }
 @font-face {
   font-family: 'DM Sans';
   font-style: normal;
   font-weight: 600;
   font-display: swap;
-  src: url(/fonts/dm-sans-600.ttf) format('truetype');
+  src: url(/fonts/dm-sans-600.woff2) format('woff2');
 }
 @font-face {
   font-family: 'DM Sans';
   font-style: normal;
   font-weight: 700;
   font-display: swap;
-  src: url(/fonts/dm-sans-700.ttf) format('truetype');
+  src: url(/fonts/dm-sans-700.woff2) format('woff2');
 }
 @font-face {
   font-family: 'DM Serif Display';
   font-style: normal;
   font-weight: 400;
   font-display: swap;
-  src: url(/fonts/dm-serif-display-400.ttf) format('truetype');
+  src: url(/fonts/dm-serif-display-400.woff2) format('woff2');
 }
 
 :root {
@@ -39,7 +39,7 @@
   --ink: #214b3b;
   --muted: #496458;
   --paper: #f4ebdd;
-  --gold: #c6a15d;
+  --gold: #d4af6a;
   --sea: #dce8e2;
   --leaf: #e3ebe0;
   --line: #cbd4c8;
@@ -74,11 +74,16 @@ button, input, textarea, select { font: inherit; }
 #site-nav a, .footer nav a { display: inline-flex; align-items: center; min-height: 2.75rem; font-size: .92rem; font-weight: 650; text-decoration: none; }
 #site-nav a:hover, #site-nav [aria-current], .footer a:hover { text-decoration: underline; }
 .menu-toggle { padding: .5rem .85rem; border: 1px solid var(--ink); border-radius: 2rem; color: var(--ink); background: transparent; cursor: pointer; }
-.hero { display: grid; align-items: end; min-height: clamp(32rem, 63vw, 48rem); padding: var(--gutter); background: linear-gradient(110deg, #153d3222, transparent), url('/coast.png') center / cover no-repeat, var(--sea); }
+.hero { position: relative; isolation: isolate; overflow: hidden; display: grid; align-items: end; min-height: clamp(32rem, 63vw, 48rem); padding: var(--gutter); background: var(--sea); }
+.hero-image { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -2; }
+.hero-media { position: absolute; inset: 0; z-index: -2; }
+.hero::before { content: ""; position: absolute; inset: 0; background: linear-gradient(110deg, #153d3222, transparent); z-index: -1; pointer-events: none; }
 .hero-copy { width: min(100%, 39rem); padding: clamp(1.35rem, 4vw, 3.25rem); background: var(--paper); border-top: .35rem solid var(--gold); }
 .hero-copy h1 { font-size: clamp(2.6rem, 6vw, 5.25rem); }
 .hero-copy > p:not(.eyebrow), .lead { margin-top: 1.15rem; font-size: clamp(1.1rem, 2vw, 1.3rem); color: var(--muted); }
-.photo-band, .feature-art { background: url('/coast.png') center / cover no-repeat, linear-gradient(155deg, #e9d8a2 0%, #85a88a 48%, #2c6d68 49%, #164a51 100%); }
+.photo-band, .feature-art { background: var(--sea); }
+.feature-art { position: relative; overflow: hidden; }
+.feature-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 65% 58%; }
 .photo-band { min-height: clamp(14rem, 37vw, 27rem); }
 .photo-band--contact { background-position: center 72%; }
 .feature-art { min-height: 16rem; background-position: 65% 58%; }
@@ -371,6 +376,7 @@ button, input, textarea, select { font: inherit; }
 .map-label--sea { font-style: italic; fill: #6c8a7d; stroke: none; letter-spacing: .12em; }
 .map-label--capital { font-family: 'DM Sans', system-ui, sans-serif; font-weight: 700; }
 .map-svg--compact .map-label--minor, .map-svg--compact .map-label--sea, .map-svg--compact .map-grid-labels { display: none; }
+.map-svg--compact .map-inset .map-scale-dark, .map-svg--compact .map-inset .map-inset-note { display: none; }
 .map-scale-dark { fill: #153d32; }
 .map-inset-note { fill: #496458; font-family: 'DM Sans', system-ui, sans-serif; font-weight: 600; }
 .map-capital-dot { fill: #fffdf7; stroke: #153d32; stroke-width: 1.5; vector-effect: non-scaling-stroke; }

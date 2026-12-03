@@ -10,13 +10,13 @@ if (Test-Path -LiteralPath $bundlePath) { throw "Bundle already exists: $bundleP
 # Same explicit runtime allowlist as the successful manual bundle.
 $files = @('package.json', 'package-lock.json', 'srca-admin/package.json',
   'srca-admin/package-lock.json', 'srca-admin/server.js',
-  'srca-website/server.mjs', 'srca-website/content.mjs', 'certs/global-bundle.pem')
+  'srca-website/server.mjs', 'srca-website/content.mjs', 'srca-website/image-manifest.json', 'certs/global-bundle.pem')
 foreach ($folder in @('srca-admin/lib', 'srca-admin/routes', 'srca-admin/views',
     'srca-admin/public', 'srca-admin/field-app', 'srca-website/public')) {
   foreach ($file in Get-ChildItem -LiteralPath (Join-Path $repoRoot $folder) -Recurse -File) {
     $relative = $file.FullName.Substring($repoRoot.Length + 1).Replace('\', '/')
     if ($relative -match '(^|/)(\.[^/]*|node_modules|uploads|tests)(/|$)' -or
-        $file.Extension -notin @('.js', '.mjs', '.ejs', '.css', '.html', '.webmanifest', '.png', '.jpg', '.jpeg', '.svg', '.webp', '.ico', '.woff', '.woff2', '.ttf', '.txt', '.geojson')) {
+        $file.Extension -notin @('.js', '.mjs', '.ejs', '.css', '.html', '.webmanifest', '.png', '.jpg', '.jpeg', '.svg', '.webp', '.avif', '.ico', '.woff', '.woff2', '.ttf', '.txt', '.geojson')) {
       throw "Unexpected runtime file; review the allowlist: $relative"
     }
     $files += $relative

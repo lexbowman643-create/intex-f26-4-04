@@ -26,7 +26,7 @@ test('existing pillars and approved profiles render safely, with empty and unava
   assert.match(html, /Illustrative image/);
   let bytes = 0;
   for (const name of ['schoolhouse', 'village-water', 'agriculture']) {
-    assert.ok(html.includes(`src="/about-${name}.jpg"`));
+    assert.match(html, new RegExp(`src="/optimized/about-${name}-[0-9]+-[a-f0-9]+\\.webp"`));
     bytes += statSync(`srca-website/public/about-${name}.jpg`).size;
     const image = await render(`/about-${name}.jpg`);
     assert.equal(image[0], 255); assert.equal(image[1], 216);
