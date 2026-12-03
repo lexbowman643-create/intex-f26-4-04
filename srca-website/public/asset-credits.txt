@@ -32,3 +32,8 @@ Statistics Office (SINSO) and UN OCHA ROAP), licensed CC BY 3.0 IGO
 https://www.geoboundaries.org/api/current/gbOpen/SLB/ADM2/ . Modified: grouped
 by province, Douglas-Peucker simplified (~0.007 deg), coordinates rounded to
 3 decimals, very small islets omitted. Served locally; no third-party fetch.
+
+mission-documentary.webp: Actual thumbnail for SRCA's supplied documentary,
+https://www.youtube.com/watch?v=SdPi1J95JD0 . Retrieved from
+https://i.ytimg.com/vi/SdPi1J95JD0/maxresdefault.jpg on 2026-12-02.
+Resized to 960 x 540 and encoded as WebP (11,010 bytes); served locally.

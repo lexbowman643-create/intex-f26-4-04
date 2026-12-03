@@ -525,8 +525,10 @@ button, input, textarea, select { font: inherit; }
 .mission-video h2 { max-width: 850px; margin: .7rem auto 1rem; font-size: clamp(2rem, 4vw, 3.4rem); }
 .mission-video-intro { margin: 0 auto 2rem; max-width: 42rem; }
 .video-facade { width: 100%; max-width: 960px; aspect-ratio: 16 / 9; margin: auto; border-radius: 12px; overflow: hidden; background: #153d32; }
-.video-facade button { width: 100%; height: 100%; border: 0; cursor: pointer; color: #f4ebdd; background: linear-gradient(140deg, #153d32, #35685b); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .7rem; }
-.video-play { font-size: clamp(1.6rem, 4vw, 3rem); color: #efd59a; }
+.video-facade button { position: relative; display: grid; place-items: center; width: 100%; height: 100%; padding: 0; border: 0; cursor: pointer; background: #153d32; }
+.video-thumbnail { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.video-play { position: relative; display: grid; place-items: center; width: clamp(3.5rem, 7vw, 5rem); aspect-ratio: 1; border-radius: 50%; background: #153d32; color: #fff; font-size: clamp(1.5rem, 3vw, 2rem); padding-left: .15em; box-shadow: 0 2px 16px #0004; }
+.video-facade button:hover .video-play { background: #285b4b; }
 .video-facade button:focus-visible { outline: 3px solid #efd59a; outline-offset: -6px; }
 .video-facade iframe { display: block; width: 100%; height: 100%; border: 0; }
 .mission-video .eyebrow { margin-inline: auto; }

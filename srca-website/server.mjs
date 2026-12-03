@@ -10,6 +10,7 @@ const assets = new Map([
   ['/solomon-islands.geojson', ['solomon-islands.geojson', 'application/geo+json; charset=utf-8']],
   ['/coast.png', ['coast.png', 'image/png']],
   ['/involvement.jpg', ['involvement.jpg', 'image/jpeg']],
+  ['/mission-documentary.webp', ['mission-documentary.webp', 'image/webp']],
   ['/corey-lindley.jpg', ['corey-lindley.jpg', 'image/jpeg']],
   ['/srca-mark.svg', ['srca-mark.svg', 'image/svg+xml; charset=utf-8']],
   ['/srca-emblem.png', ['srca-emblem.png', 'image/png']],
@@ -68,7 +69,8 @@ const missionVideo = () => `<section class="mission-video section" aria-labelled
   <p class="eyebrow">OUR MISSION IN MOTION</p><h2 id="mission-video-heading">More than a mission. A better tomorrow.</h2>
   <p class="mission-video-intro">Discover the people, communities and possibilities behind our work.</p>
   <div class="video-facade" data-mission-video><button type="button" data-play-mission aria-label="Play the SRCA inspirational documentary">
-    <span class="video-play" aria-hidden="true">&#9654;</span><span>Watch our story</span><small>YouTube loads only when you press play.</small>
+    <img class="video-thumbnail" src="/mission-documentary.webp" width="960" height="540" alt="" decoding="async">
+    <span class="video-play" aria-hidden="true">&#9654;</span>
   </button></div>
   <p class="video-fallback"><a href="https://www.youtube.com/watch?v=SdPi1J95JD0" target="_blank" rel="noopener noreferrer">Watch directly on YouTube</a></p>
   <p class="video-disclosure">Illustrative or AI-generated scenes, where used, represent possibilities rather than verified SRCA activities.</p>
