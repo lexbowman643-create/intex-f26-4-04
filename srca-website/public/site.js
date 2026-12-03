@@ -47,7 +47,7 @@ for (const form of document.querySelectorAll('[data-preview-form]')) {
   form.addEventListener('submit', event => {
     event.preventDefault();
     form.reset();
-    form.querySelector('[role="status"]').textContent = 'Preview complete. Nothing was sent or stored.';
+    form.querySelector('[role="status"]').textContent = 'You have not been subscribed. Please use the contact form to request updates.';
   });
 }
 
@@ -475,7 +475,7 @@ function playConfetti() {
         (m.startDate ? `<div><dt>Started</dt><dd>${started(m.startDate) || '—'}</dd></div>` : '') +
         `</dl>` +
         `<p class="map-detail-asof">${typeName(m)} — ${isSample ? 'sample' : 'approved-entry'} data as of ${when(data.asOf) || 'latest reporting'}.</p>` +
-        `<p class="map-detail-photo-note">Representative image (placeholder).</p>`;
+        `<p class="map-detail-photo-note">Illustrative image; not a photo of this business.</p>`;
     };
     const select = (m, node) => {
       if (selected) {

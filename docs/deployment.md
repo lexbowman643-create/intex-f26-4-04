@@ -1,5 +1,43 @@
 # Production deployments
 
+## Final UI handoff: sample data and readiness
+
+The platform is a BYU INTEX Fall 2026 academic project. The public footer carries
+one discreet academic notice. Operational screens do not repeat development
+setup instructions; this handoff and the linked rollout guides are the reference.
+
+- Preserve `is_demo`, `isDemo`, `Demo: ` names, test/live payment fields and all
+  filtering. A sample record remains identifiable by its existing name or a badge;
+  duplicate badges beside an already labeled name are unnecessary. Never remove
+  identifiers to make seeded records appear real. Approved demo reports remain
+  excluded from public results and AI newsletter sources.
+- November 2026 statistics are supplied historical program figures, not live
+  field totals or independently audited results. Public live metrics use approved,
+  non-demo reports. Employee positions are not unique beneficiaries.
+- Bundled articles, the fictional Get Involved story and illustrative images are
+  not evidence of verified project outcomes. Retain the concise contextual labels
+  and image credits; do not replace an empty live response with sample results.
+- The standalone newsletter signup form does not persist subscriptions. Its
+  notice and result message must say that no subscription occurred and direct
+  people to the contact form. Newsletter opt-in through that form is operational.
+- Keep Stripe sandbox credentials and webhook configuration. No live activation
+  is authorized by UI cleanup. Retain test-payment warnings, test/live filters,
+  refund accounting and provider-confirmed payment status. See [donations](donations.md).
+- Missing payment configuration uses `STRIPE_SECRET_KEY` and
+  `STRIPE_WEBHOOK_SECRET`; missing AI configuration uses `GEMINI_API_KEY`;
+  email needs `MAIL_FROM` and SES permissions. A saved outbox entry does not
+  establish delivery. Settings report connection state; implementation instructions
+  belong here and in the [admin guide](../srca-admin/README.md).
+- Before operational acceptance, review privacy/terms/refund policies, verified
+  governance and registration documents, financial statements, partner listings,
+  public contact details and image permissions with SRCA. Unprovided material must
+  not be invented or implied by a polished interface.
+- Preserve disabled-MFA warnings and consent/security controls. Confirm production
+  two-step verification, backup/recovery, email delivery and physical-device offline
+  photo synchronization during acceptance. Existing deployment health checks are
+  not a substitute for these checks. No infrastructure or production data is
+  changed by this copy cleanup.
+
 Before deploying hostname separation, complete the DNS/certificate, origin-variable,
 provider-callback and device steps in [the rollout guide](hostname-separation.md).
 The workflow verifies both hostnames and rejects mixed routing after deployment.

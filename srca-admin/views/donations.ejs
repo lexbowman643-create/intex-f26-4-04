@@ -4,8 +4,8 @@
   <form method="post" action="/admin/donations/export.csv?view=<%= test ? 'test' : 'live' %>"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="button button--small button--quiet" type="submit">Export CSV</button></form>
 </div>
 <p class="note">
-  <% if (provider === 'demo') { %><strong>Demo mode.</strong> Stripe isn’t connected, so the Donate button opens a demo checkout and nothing is charged. Connect Stripe by setting <code>STRIPE_SECRET_KEY</code> and <code>STRIPE_WEBHOOK_SECRET</code> (see the README).
-  <% } else if (provider === 'unavailable') { %><strong>Checkout unavailable.</strong> Both Stripe credentials are required.
+  <% if (provider === 'demo') { %><strong>Simulated payments.</strong> No money is charged. These records are excluded from real donation totals.
+  <% } else if (provider === 'unavailable') { %><strong>Checkout unavailable.</strong> Contact an administrator to restore payment access.
   <% } else if (testMode) { %><strong>Stripe test mode.</strong> Payments use Stripe’s test cards; no real money moves. These gifts are excluded from real donation totals.
   <% } else { %><strong>Stripe live.</strong> Real payments. Donors pay on Stripe’s page; card details never reach this server.<% } %>
 </p>
