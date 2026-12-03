@@ -397,3 +397,8 @@ tr.overdue td:first-child { box-shadow: inset 4px 0 0 var(--danger); }
 .password-control { display: flex; align-items: center; gap: .65rem; }
 .password-control input { min-width: 0; }
 .password-control button { min-width: 3rem; }
+/* Keep long labels and values within existing form and card layouts. */
+.toolbar label, .form-inline label, .metric-card { min-width: 0; }
+.toolbar input, .toolbar select, .form-inline input, .form-inline select { max-width: 100%; }
+.overview-section-title { flex-wrap: wrap; gap: .5rem 1rem; }
+.message, .meta, .card p { overflow-wrap: anywhere; }

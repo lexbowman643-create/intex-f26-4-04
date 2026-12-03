@@ -213,7 +213,7 @@
           ${sum.conflicts ? `<p class="warn-text">${sum.conflicts} ${sum.conflicts === 1 ? 'record needs' : 'records need'} your choice. <a href="#/entries">See records</a></p>` : ''}
           ${sum.invalid ? `<p class="warn-text">${sum.invalid} ${sum.invalid === 1 ? 'record needs' : 'records need'} fixing. <a href="#/entries">See records</a></p>` : ''}
           ${problem && waiting ? `<p class="warn-text small">${esc(problem)}</p>` : ''}
-          <p class="muted small">Last synced ${esc(ago(lastSync))}. Uploads happen by themselves when there is internet.</p>
+          <p class="muted small">Last synced ${esc(ago(lastSync))}. Syncs automatically when connected.</p>
           ${signedOut ? `<p class="warn-text">Your sign-in has expired. Your records are safe on this phone.</p><a class="button" href="${esc(loginUrl())}">Sign in to upload</a>` : `<button class="button button--quiet button--small" type="button" data-sync>Sync now</button>`}
         </div>
       </section>
@@ -393,7 +393,7 @@
         <div><dt>This week</dt><dd>${esc(hoursText(week * 3600000))}</dd></div>
         <div><dt>This month</dt><dd>${esc(hoursText(month * 3600000))}</dd></div>
       </dl>
-      <p class="muted small">Works without internet: times are saved on this phone and uploaded later. A shift can’t be changed once it’s recorded. If you forgot to clock in or out, ask a manager to fix it.</p>
+      <p class="muted small">Times are saved offline and sync when connected. Recorded shifts cannot be edited here; ask a manager to correct missed clock-ins or clock-outs.</p>
       ${shifts.length ? `<h2>Recent shifts</h2><ul class="shift-list">${shifts.slice(0, 20).map(s => {
         const [label, tone] = shiftState(s);
         return `<li>

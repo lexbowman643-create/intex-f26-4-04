@@ -2,11 +2,12 @@
 <% const day = d => d ? new Date(`${d}T12:00:00`).toLocaleDateString('en-US', { dateStyle: 'medium' }) : '—'; %>
 <h1>Newsletter</h1>
 <% if (flash) { %><p class="alert alert--<%= flash.type %>" role="<%= flash.type === 'error' ? 'alert' : 'status' %>"><%= flash.message %></p><% } %>
-<p class="muted small">AI selects <strong>approved, non-demo</strong> field reports; figures are written directly from their source records. Every figure cites its source as [entry N] so you can check it. A Manager or Admin edits and approves; an Admin sends it to the <strong><%= subscribers %></strong> <%= subscribers === 1 ? 'contact' : 'contacts' %> who asked for updates on the inquiry form. Citations are removed from the email and every copy has an unsubscribe link.</p>
+<p class="muted small">Drafts use approved, non-demo reports. Check each [entry N] citation before approval. Managers or Admins approve; only Admins send.</p>
+<p class="muted small"><strong><%= subscribers %></strong> <%= subscribers === 1 ? 'contact' : 'contacts' %> opted in. Emails omit citations and include an unsubscribe link.</p>
 
 <section class="card">
   <h2 class="h3">Write a new draft</h2>
-  <% if (!aiLive) { %><p class="note small">AI isn’t available (no API key, or switched off in Settings), so the draft will use a simple template.</p><% } %>
+  <% if (!aiLive) { %><p class="note small">AI is unavailable. A template will be used.</p><% } %>
   <form method="post" action="/admin/newsletter/new" class="form-inline">
     <input type="hidden" name="_csrf" value="<%= csrfToken %>">
     <label>From <input type="date" name="start" value="<%= period.start %>" required></label>

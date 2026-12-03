@@ -328,7 +328,10 @@ function playConfetti() {
     const body = await fetchJson('/api/public/results', 5000);
     const valid = body && !body.sample && Array.isArray(body.businesses);
     const live = document.querySelector('[data-live-impact]');
-    if (live) live.textContent = !valid ? 'Live results temporarily unavailable.' : !body.businesses.length ? 'No eligible approved field reports yet.' : body.businessesReporting + ' businesses reporting; ' + body.peopleEmployed + ' employee positions in latest approved snapshots. Latest approval: ' + (when(body.asOf) || 'date unavailable') + '. Positions are not unique people; snapshots may cover different months. Beneficiaries are not summed across reports.';
+    if (live) {
+      if (!valid || !body.businesses.length) live.textContent = !valid ? 'Live results temporarily unavailable.' : 'No approved reports yet.';
+      else live.innerHTML = `<h3>Live reporting</h3><dl class="impact-live-counts"><div><dt>Businesses reporting</dt><dd>${esc(body.businessesReporting)}</dd></div><div><dt>Employee positions</dt><dd>${esc(body.peopleEmployed)}</dd></div></dl><p>Latest approval: ${esc(when(body.asOf) || 'date unavailable')}.</p><p class="impact-report-note">Latest approved reports only. Positions are not unique people, and reporting months may differ. Beneficiaries are not summed across reports.</p>`;
+    }
     return valid ? body : { businesses: [], projects: [], unavailable: true };
   }
 

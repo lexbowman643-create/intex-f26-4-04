@@ -4,7 +4,7 @@
   const metrics = [
     ['People served', totals.peopleServed, 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-4m-5-6a4 4 0 1 1-8 0 4 4 0 0 1 8 0Zm3-4a4 4 0 0 1 0 8'],
     ['Active SRCA businesses', totals.activeBusinesses, 'M3 21h18M6 21V5h12v16M10 9h4m-4 4h4m-3 8v-4h2v4'],
-    ['People employed by them', totals.employees, 'M3 8h18v12H3zM8 8V5h8v3M3 13h18m-11 0v2h4v-2'],
+    ['Employee positions', totals.employees, 'M3 8h18v12H3zM8 8V5h8v3M3 13h18m-11 0v2h4v-2'],
     ['Approved field entries', totals.approvedEntries, 'M6 3h9l4 4v14H6zM14 3v5h5m-9 7 2 2 4-4'],
   ];
   const crm = queue && can('crm.view');
@@ -41,7 +41,7 @@
     <section class="overview-metrics" aria-labelledby="totals-h">
       <div class="overview-section-title">
         <h2 id="totals-h">Headline results</h2>
-        <p>Based on approved field entries and active businesses</p>
+        <p>Approved reports and active businesses</p>
       </div>
       <dl class="metric-grid">
         <% for (const [label, value, icon] of metrics) { %>
@@ -60,7 +60,7 @@
       const reportMax = Math.max(1, approved ?? 0, pending ?? 0);
       const tasks = crm ? [
         ['No reply after ' + responseDays + ' business days', queue.overdueInquiries, '/admin/inquiries', 'Open inquiries'],
-        ['AI categories and draft replies to approve', queue.aiToApprove, '/admin/inquiries?view=review', 'Approve them'],
+        ['AI suggestions to review', queue.aiToApprove, '/admin/inquiries?view=review', 'Approve them'],
       ] : [];
     %>
       <div class="overview-panels">
