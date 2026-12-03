@@ -111,7 +111,7 @@ const pages = new Map([
   </div>
 </section>
 ${missionVideo()}
-<section class="wrap section grid three">${[['Volunteer', 'Ask about ways to contribute your time or skills.', 'Volunteering', 'gold'], ['Give', 'Support education, essential needs and pathways to local work.', 'Donation inquiry', 'sea'], ['Partner', 'Start a conversation about sponsorship or collaboration.', 'Partnership', 'leaf']].map(([title, copy, subject, tone]) => `<article class="program ${tone}"><h2>${title}</h2><p>${copy}</p>${title === 'Give' ? link('/donate', 'Explore giving', true) : link(`/contact?subject=${encodeURIComponent(subject)}`, 'Contact us', true)}</article>`).join('')}</section>`]],
+<section class="wrap section grid three">${[['Volunteer', 'Ask about ways to contribute your time or skills.', 'Volunteering', 'gold'], ['Give', 'Support education, essential needs and pathways to local work.', 'Donation inquiry', 'sea'], ['Partner', 'Start a conversation about sponsorship or collaboration.', 'Partnership', 'leaf']].map(([title, copy, subject, tone]) => `<article class="program ${tone}"><h2>${title}</h2><p>${copy}</p>${title === 'Give' ? link('/donate', 'Explore giving', true) + link('/contact?subject=Donor%20or%20funder', 'Donor inquiries', true) : link(`/contact?subject=${encodeURIComponent(subject)}`, 'Contact us', true)}${title === 'Partner' ? link('/contact?subject=University%20or%20student%20project', 'University and student inquiries', true) : ''}</article>`).join('')}</section>`]],
   ['/donate/thanks', ['Donation status', () => `<section class="wrap section thanks-hero">
 <div class="thanks-mark" aria-hidden="true"><img src="/srca-emblem.png" alt="" width="72" height="72"></div>
 <p class="eyebrow">Solomon Rise &amp; Care Association</p>
@@ -227,6 +227,24 @@ export async function publicWebsite(request, response, next, news, donations = {
   }
   if (page) {
     let body = page[1](section);
+    if (path === '/about') {
+      body += '<section class="wrap section"><h2>Our three pillars</h2><div class="grid three">' + programCards() + '</div></section>';
+      let results;
+      try { results = news ? await news.publicResults() : null; } catch { results = null; }
+      const profiles = results?.businesses || [];
+      body += '<section class="wrap section"><h2>Project profiles</h2><p>Business profiles from approved, non-demo field reports. Employee positions are reporting snapshots, not unique beneficiaries.</p>';
+      body += !results ? '<p>Approved profiles are temporarily unavailable.</p>' : !profiles.length ? '<p>No eligible approved profiles are available yet.</p>' : '<p>Latest approval: ' + escape(results.asOf ? new Date(results.asOf).toISOString().slice(0, 10) : 'date unavailable') + '</p><div class="grid three">' + profiles.map(profile => '<article class="program"><h3>' + escape(profile.name) + '</h3><p>' + escape(profile.pillar) + '</p><p>' + escape(profile.province || 'Location not published') + '</p><p>Reporting month: ' + escape(profile.month || 'not recorded') + '</p><p>Employee positions: ' + escape(profile.employees ?? 'not reported') + '</p></article>').join('') + '</div>';
+      body += '</section>';
+      response.setHeader('Cache-Control', 'no-store');
+    }
+    if (path === '/contact') {
+      const aliases = { Volunteering: 'Volunteer or mentor', 'Donation inquiry': 'Donor or funder', Partnership: 'Business or employment partnership' };
+      const requested = new URL(request.url, 'http://localhost').searchParams.get('subject');
+      const selected = aliases[requested] || requested;
+      if (['Donor or funder', 'University or student project', 'Business or employment partnership', 'Volunteer or mentor', 'General question', 'Other'].includes(selected)) body = body.replace('<option>' + selected + '</option>', '<option selected>' + selected + '</option>');
+      response.setHeader('Cache-Control', 'no-store');
+    }
+
     if (path === '/donate' || path === '/donate/thanks') {
       const presentation = process.env.PRESENTATION_MODE === 'on';
       if (presentation && path === '/donate') body = `<section class="wrap section donation-simple"><div class="donation-panel presentation-panel"><p class="eyebrow">Presentation demo</p><h2>Simulated donation</h2><p class="form-note">This is a <strong>simulated donation for presentation purposes</strong>. No payment is processed and nothing is recorded.</p><form class="form" data-presentation-form method="post" action="/api/public/donations/presentation"><fieldset class="donation-amounts"><legend>Simulated donation amount (USD)</legend><div class="amount-options"><label><input type="radio" name="amount" value="0" checked><span>$0</span></label><label><input type="radio" name="amount" value="25"><span>$25</span></label><label><input type="radio" name="amount" value="100"><span>$100</span></label><label><input type="radio" name="amount" value="1000"><span>$1,000</span></label></div></fieldset><label>Or enter a demonstration amount <div class="custom-amount"><span>$</span><input type="number" name="customAmount" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="Custom demonstration amount"></div></label><button class="button donate-button" type="submit">Donate (demo) <span aria-hidden="true">↗</span></button><p class="form-status" role="status" aria-live="polite"></p></form></div></section>`;
