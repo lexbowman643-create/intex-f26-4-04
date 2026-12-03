@@ -4,7 +4,7 @@
 <% if (flash) { %><p class="alert alert--<%= flash.type %>" role="status"><%= flash.message %></p><% } %>
 <p class="muted">Two people changed the same entry before syncing. Nothing was overwritten: pick which version to keep. The person on the phone can also choose from their app.</p>
 <% if (!conflicts.length) { %><p class="note">No open conflicts.</p><% } %>
-<% const ROWS = [['Business', 'businessId', 'businessName'], ['Month covered', 'periodMonth'], ['Visit date', 'entryDate'], ['Employees', 'employees'], ['Hours worked', 'hoursWorked'], ['Note', 'note']]; %>
+<% const ROWS = [['Business', 'businessId', 'businessName'], ['Month covered', 'periodMonth'], ['Visit date', 'entryDate'], ['People served', 'peopleServed'], ['Report workers', 'employees'], ['Hours worked', 'hoursWorked'], ['Note', 'note']]; %>
 <% conflicts.forEach(c => { %>
 <section class="card">
   <h2 class="h3"><%= c.current.businessName %> <span class="small muted">#<%= c.current.id %></span></h2>

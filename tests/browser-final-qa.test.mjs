@@ -124,9 +124,45 @@ test('full database browser regression: content publishing, university inquiries
   assert.match(await admin.locator('main').innerText(), /University partnership \/ student project/);
   assert.equal(await admin.getByRole('link', { name: 'Add to the university project board' }).count(), 0);
 
+  const headline = async label => {
+    await admin.goto(base + '/admin');
+    return Number((await admin.locator('.metric-card').filter({ hasText: label }).locator('dd').first().textContent()).replaceAll(',', ''));
+  };
+  const initialBusinesses = await headline('Active SRCA businesses');
+  const initialEmployees = await headline('Total employees');
+  await admin.getByRole('link', { name: 'Businesses', exact: true }).click();
+  await admin.getByText('Add business', { exact: true }).click();
+  const newBusiness = admin.locator('form[action="/admin/businesses/new"]');
+  await newBusiness.locator('[name=name]').fill('QA New Business');
+  await newBusiness.locator('[name=pillarId]').selectOption('3');
+  await newBusiness.getByRole('button', { name: 'Create business' }).click();
+  assert.equal(await headline('Active SRCA businesses'), initialBusinesses + 1);
+  for (const status of ['off', 'on']) {
+    await admin.goto(base + '/admin/businesses');
+    const item = admin.locator('section.card').filter({ hasText: 'QA New Business' });
+    await item.getByText('Edit business').click();
+    await item.locator('[name=isActive]').selectOption(status);
+    await item.getByRole('button', { name: 'Save business' }).click();
+    assert.equal(await headline('Active SRCA businesses'), initialBusinesses + (status === 'on' ? 1 : 0));
+  }
+
+  await admin.goto(base + '/admin/users/new');
+  await admin.locator('[name=name]').fill('QA New Employee');
+  await admin.locator('[name=email]').fill('qa-staff@example.invalid');
+  await admin.locator('[name=pillarId]').selectOption('3');
+  await admin.getByRole('button', { name: 'Save', exact: true }).click();
+  assert.equal(await headline('Total employees'), initialEmployees + 1);
+  await admin.getByRole('link', { name: 'Total employees', exact: true }).click();
+  await admin.getByText('QA New Employee', { exact: false }).waitFor();
+  await admin.getByRole('link', { name: 'Add or deactivate Staff accounts' }).click();
+  admin.once('dialog', dialog => dialog.accept());
+  await admin.getByRole('row').filter({ hasText: 'QA New Employee' }).getByRole('button', { name: 'Deactivate', exact: true }).click();
+  assert.equal(await headline('Total employees'), initialEmployees);
+
   await login(field, 'field');
   await field.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
   await field.getByRole('link', { name: /Record work/ }).tap();
+  assert.match(await field.locator('[name=businessId]').textContent(), /QA New Business/);
   await field.locator('[name=businessId]').selectOption({ label: 'QA Browser Business' });
   await field.locator('[name=entryDate]').fill('2025-11-03');
   await field.locator('[name=note]').fill('Original report before review');
@@ -161,14 +197,16 @@ test('full database browser regression: content publishing, university inquiries
   const approvedResults = await readResults();
   assert.equal(approvedResults.activeBusinesses, 1);
   assert.equal(approvedResults.peopleEmployed, 1);
-  assert.equal(approvedResults.businesses[0].name, 'QA Browser Business');
+  assert.deepEqual(approvedResults.locations, [{ province: 'Western', businesses: 1 }]);
+  assert.doesNotMatch(JSON.stringify(approvedResults), /QA Browser Business|2025-11|employees|latitude|longitude/);
   await visitor.reload();
   await visitor.getByRole('heading', { name: 'Live reporting' }).waitFor();
   assert.deepEqual(await visitor.locator('[data-live-impact] dd').allTextContents(), ['1', '1']);
-  const marker = visitor.getByRole('button', { name: /Business: QA Browser Business/ });
+  const marker = visitor.getByRole('button', { name: /Western reporting area/ });
   await marker.focus();
   await marker.press('Enter');
-  await visitor.getByRole('heading', { name: 'QA Browser Business' }).waitFor();
+  await visitor.getByRole('heading', { name: 'Western', exact: true }).waitFor();
+  assert.doesNotMatch(await visitor.locator('main').innerText(), /QA Browser Business/);
   await fieldContext.setOffline(false);
   await field.getByRole('link', { name: 'Done', exact: true }).tap();
   await field.getByRole('button', { name: 'Sync now' }).tap();
@@ -229,5 +267,32 @@ test('full database browser regression: content publishing, university inquiries
   await field.getByRole('link', { name: 'Edit this record' }).waitFor();
   assert.match(await field.locator('main').innerText(), /Second phone accepted edit/);
   assert.doesNotMatch(await field.locator('main').innerText(), /First phone unsent edit/);
+  await field.goto(base + '/app/');
+  await field.getByRole('link', { name: /Record work/ }).tap();
+  await field.locator('[name=entryType]').selectOption('people_served');
+  await field.locator('[name=peopleServed]').fill('12');
+  await field.locator('[name=note]').fill('QA service activity');
+  await field.getByRole('button', { name: 'Save', exact: true }).tap();
+  await field.getByRole('link', { name: 'Done', exact: true }).tap();
+  await field.getByText('All records uploaded', { exact: true }).waitFor();
+  await admin.goto(base + '/admin/entries?status=pending');
+  const serviceReport = admin.getByRole('row').filter({ hasText: 'QA service activity' });
+  assert.match(await serviceReport.innerText(), /12/);
+  await serviceReport.getByRole('button', { name: 'Approve', exact: true }).click();
+  await admin.getByRole('row').filter({ hasText: 'Second phone accepted edit' }).getByRole('button', { name: 'Approve', exact: true }).click();
+  assert.equal(await headline('People served'), 12);
+  assert.equal(await headline('Approved field entries'), 2);
+  assert.match(await admin.locator('main').innerText(), /2 of 2 reports reviewed/);
+  await admin.getByRole('link', { name: 'Approved field entries', exact: true }).click();
+  assert.equal(await admin.locator('tbody tr').count(), 2);
+  assert.equal((await readResults()).serviceEncounters, 12);
+  await visitor.reload();
+  await visitor.getByText('Service encounters', { exact: true }).waitFor();
+  assert.equal(await visitor.locator('[data-live-impact] dd').last().textContent(), '12');
+  await admin.getByRole('row').filter({ hasText: 'QA service activity' }).getByRole('button', { name: 'Move back to pending' }).click();
+  assert.equal(await headline('People served'), 0);
+  assert.equal(await headline('Approved field entries'), 1);
+  assert.match(await admin.locator('main').innerText(), /1 of 2 reports reviewed/);
+  assert.equal((await readResults()).serviceEncounters, null);
   assert.doesNotMatch(output, /\[sessions\]|TypeError|ReferenceError/);
 });

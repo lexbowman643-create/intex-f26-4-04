@@ -96,7 +96,7 @@ if (donationForm) {
   });
   amountChoices.forEach(choice => choice.addEventListener('change', () => { customAmount.value = ''; }));
   // Starts checkout on the server, then goes to the payment page it returns
-  // (Stripe's, or the labelled demo checkout until Stripe is connected).
+  // for Stripe's sandbox.
   donationForm.addEventListener('submit', async event => {
     event.preventDefault();
     const amount = customAmount.value || donationForm.querySelector('[name="amount"]:checked')?.value;
@@ -120,14 +120,6 @@ if (donationForm) {
   });
 }
 
-// Presentation is enabled by server-rendered markup, never by a URL flag.
-const presentationForm = document.querySelector('[data-presentation-form]');
-if (presentationForm) {
-  const custom = presentationForm.querySelector('[name="customAmount"]');
-  const choices = presentationForm.querySelectorAll('[name="amount"]');
-  custom.addEventListener('input', () => { if (custom.value) choices.forEach(c => { c.checked = false; }); });
-  choices.forEach(c => c.addEventListener('change', () => { custom.value = ''; }));
-}
 const donationQuery = new URLSearchParams(window.location.search);
 const sendDonationAction = (action, body) => fetch('/api/public/donations/' + action, {
   method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
@@ -140,10 +132,7 @@ if (donationForm) {
 const shareCard = document.querySelector('#share-card');
 const checkDonation = document.querySelector('#check-donation');
 let shareReady = false;
-if (shareCard?.dataset.presentation === 'true') {
-  setupPassItForward({ referralUrl: window.location.origin + '/donate', presentation: true });
-  playConfetti();
-} else if (checkDonation) {
+if (checkDonation) {
   const check = async () => {
     checkDonation.disabled = true;
     const status = document.querySelector('#donation-status');
@@ -160,8 +149,8 @@ if (shareCard?.dataset.presentation === 'true') {
         shareCard.hidden = true;
         return;
       }
-      document.querySelector('#donation-heading').textContent = data.isTest ? (data.isDemo ? 'Demo gift recorded — no money charged' : 'Sandbox payment confirmed — no real money') : 'Thank You for Making a Difference';
-      status.textContent = data.isTest ? 'This is a test gift, excluded from real donation totals.' : 'SRCA has received payment confirmation. Thank you for supporting our work.';
+      document.querySelector('#donation-heading').textContent = 'Simulated donation confirmed';
+      status.textContent = 'Your donation was recorded for the prototype. No real money was charged.';
       checkDonation.hidden = true;
       // Show the server-verified amount and donor name (never anything the
       // browser supplied). These are only ever revealed for a paid donation.
@@ -188,13 +177,11 @@ function setupPassItForward(data) {
   shareReady = true;
   shareCard.hidden = false;
   const shareUrl = data.referralUrl;
-  const caption = data.presentation ? 'Explore SRCA and its work in the Solomon Islands.'
-    : data.isTest ? "I tried SRCA's sandbox giving experience. Learn about its work in the Solomon Islands."
-    : 'I just supported SRCA and its work helping communities across the Solomon Islands. Join me in making a difference!';
+  const caption = 'Explore SRCA and its academic giving prototype for the Solomon Islands.';
   const meta = document.querySelector('#share-meta');
   document.querySelectorAll('[data-share]').forEach(button => button.addEventListener('click', async () => {
     const kind = button.dataset.share;
-    if (data.token && !data.presentation) sendDonationAction('share', { ref: data.token, platform: kind }).catch(() => {});
+    if (data.token) sendDonationAction('share', { ref: data.token, platform: kind }).catch(() => {});
     if (kind === 'facebook') window.open('https://www.facebook.com/sharer/sharer.php?u=' + encodeURIComponent(shareUrl), '_blank', 'noopener,noreferrer');
     if (kind === 'x') window.open('https://twitter.com/intent/tweet?text=' + encodeURIComponent(caption + ' ' + shareUrl), '_blank', 'noopener,noreferrer');
     if (kind === 'instagram') {
@@ -296,20 +283,19 @@ function playConfetti() {
     { t: 'Pacific Ocean', lat: -5.6, lon: 157.0, sea: true },
   ];
 
-  // Illustrative images for report markers.
-  const PHOTO = {
-    'Education': '/schoolhouse.jpg',
-    'Basic human needs': '/village-water.jpg',
-    'Food support': '/coast.png',
-    'Job creation': '/agriculture.jpg',
+  // Fixed regional reference points. Individual business locations are private.
+  const REGION_POSITIONS = {
+    Central: [-9.1, 160.18],
+    Choiseul: [-6.8, 157.0],
+    Guadalcanal: [-9.75, 160.28],
+    Honiara: [-9.43, 159.96],
+    Isabel: [-8.05, 159.35],
+    'Makira-Ulawa': [-10.52, 161.97],
+    Malaita: [-9.02, 160.9],
+    'Rennell & Bellona': [-11.68, 160.31],
+    Temotu: [-10.72, 165.83],
+    Western: [-8.31, 157.4],
   };
-  const photoFor = item => item.photo || PHOTO[item.pillar] || PHOTO['Job creation'] || '/coast.png';
-  const typeName = item => item.kind === 'project' ? 'Project' : 'Business';
-
-
-  const when = iso => { const d = iso ? new Date(iso) : null; return d && !isNaN(d) ? d.toLocaleDateString('en', { year: 'numeric', month: 'long', day: 'numeric' }) : ''; };
-  const num = value => value != null && value !== '' && Number.isFinite(Number(value)) ? Number(value) : null;
-  const started = iso => { const d = iso ? new Date(iso) : null; return d && !isNaN(d) ? d.toLocaleDateString('en', { year: 'numeric', month: 'long' }) : ''; };
   const plural = (n, word, many) => `${n} ${n === 1 ? word : many || word + 's'}`;
 
   const fetchJson = async (url, ms) => {
@@ -322,31 +308,28 @@ function playConfetti() {
   };
   async function loadData() {
     const body = await fetchJson('/api/public/results', 5000);
-    const valid = body && Array.isArray(body.businesses);
+    const valid = body && Array.isArray(body.locations);
     const live = document.querySelector('[data-live-impact]');
-    if (live && valid && body.businesses.length) {
+    if (live && valid && (body.activeBusinesses || body.serviceEncounters != null)) {
       live.hidden = false;
-      live.innerHTML = `<h3>Live reporting</h3><dl class="impact-live-counts"><div><dt>Businesses reporting</dt><dd>${esc(body.businessesReporting)}</dd></div><div><dt>Employee positions</dt><dd>${esc(body.peopleEmployed)}</dd></div></dl><p>Latest approval: ${esc(when(body.asOf) || 'date unavailable')}.</p><p class="impact-report-note">Includes academic sample records. Positions are not unique people, and reporting months may differ. Beneficiaries are not summed across reports.</p>`;
+      const businessMetrics = body.activeBusinesses ? `<div><dt>Businesses with worker counts</dt><dd>${esc(body.businessesReporting)}</dd></div><div><dt>Workers recorded in business reports</dt><dd>${esc(body.peopleEmployed)}</dd></div>` : '';
+      const serviceMetrics = body.serviceEncounters == null ? '' : `<div><dt>Service encounters</dt><dd>${esc(body.serviceEncounters)}</dd></div>`;
+      live.innerHTML = `<h3>Live reporting</h3><dl class="impact-live-counts">${businessMetrics}${serviceMetrics}</dl><p class="impact-report-note">Service encounters can count the same person more than once. Business reports record workers for individual businesses. Reporting months may differ.</p>`;
     }
-    return valid ? body : { businesses: [], projects: [], unavailable: true };
+    return valid ? body : { locations: [], unavailable: true };
   }
 
   (async () => {
     const [data, land] = await Promise.all([loadData(), fetchJson('/solomon-islands.geojson', 10000)]);
-    const all = []
-      .concat((data.businesses || []).map(b => ({ ...b, kind: 'business' })))
-      .concat((data.projects || []).map(p => ({ ...p, kind: 'project' })));
-    const markers = all
-      .filter(m => num(m.latitude) != null && num(m.longitude) != null)
-      .map(m => ({ ...m, latitude: num(m.latitude), longitude: num(m.longitude) }))
-      .sort((a, b) => a.longitude - b.longitude || b.latitude - a.latitude); // west→east tab order
+    const markers = data.locations.flatMap(location => {
+      const position = Object.hasOwn(REGION_POSITIONS, location.province) && REGION_POSITIONS[location.province];
+      return position ? [{ ...location, latitude: position[0], longitude: position[1] }] : [];
+    }).sort((a, b) => a.longitude - b.longitude || b.latitude - a.latitude);
     const haveMarkers = markers.length > 0;
-    const businessCount = markers.filter(m => m.kind === 'business').length;
-    const projectCount = markers.filter(m => m.kind === 'project').length;
 
     // ── SVG scaffold ──────────────────────────────────────────────────────
     const svg = el('svg', { class: 'map-svg', viewBox: `0 0 ${VW} ${VH}`, role: 'group', 'aria-labelledby': 'impact-map-title', preserveAspectRatio: 'xMidYMid meet' });
-    svg.appendChild(el('title', { id: 'impact-map-title' }, `Map of the Solomon Islands showing ${plural(businessCount, 'SRCA-supported business', 'SRCA-supported businesses')} and ${plural(projectCount, 'project')}. Use Tab to move between markers and Enter to see details.`));
+    svg.appendChild(el('title', { id: 'impact-map-title' }, `Map of the Solomon Islands showing ${plural(markers.length, 'reporting area')}. Use Tab to move between markers and Enter to see details.`));
     svg.appendChild(el('rect', { x: 0, y: 0, width: VW, height: VH, class: 'map-sea' }));
 
     // Graticule every 2° with edge labels.
@@ -430,12 +413,8 @@ function playConfetti() {
     detail.setAttribute('aria-live', 'polite');
     const legend = document.createElement('div');
     legend.className = 'map-legend';
-    legend.innerHTML =
-      '<p class="map-sample-badge">Locations may include fictional academic sample records.</p>' +
-      `<p class="map-legend-line"><span class="map-pin-sample map-pin-sample--business" aria-hidden="true"></span>Business — an SRCA-supported enterprise</p>` +
-      `<p class="map-legend-line"><span class="map-pin-sample map-pin-sample--project" aria-hidden="true"></span>Project — a program such as clean water or school support</p>` +
-      (haveMarkers ? `<p class="map-asof"><strong>${plural(businessCount, 'business', 'businesses')}</strong> · <strong>${plural(projectCount, 'project')}</strong>. Data as of ${when(data.asOf) || 'latest reporting'}.</p>` : '');
-
+    legend.innerHTML = '<p class="map-legend-line"><span class="map-pin-sample map-pin-sample--business" aria-hidden="true"></span>Reporting area</p>' +
+      (haveMarkers ? `<p class="map-asof">${plural(markers.length, 'area')} with approved business reports.</p>` : '');
     const figure = document.createElement('figure');
     figure.className = 'map-figure';
     const caption = document.createElement('figcaption');
@@ -457,20 +436,7 @@ function playConfetti() {
         detail.innerHTML = `<p class="map-detail-hint">Select a marker to see details.</p>`;
         return;
       }
-      const isB = m.kind === 'business';
-      detail.innerHTML =
-        `<div class="map-detail-photo"><img src="${esc(photoFor(m))}" alt="Representative photo for ${esc(m.name)}" loading="lazy"></div>` +
-        `<p class="map-detail-kind map-detail-kind--${isB ? 'business' : 'project'}">${typeName(m)}</p>` +
-        `<h3>${esc(m.name)}</h3>` +
-        `<dl class="map-detail-list">` +
-        `<div><dt>Province</dt><dd>${esc(m.province || '—')}</dd></div>` +
-        `<div><dt>Pillar</dt><dd>${esc(m.pillar || '—')}</dd></div>` +
-        (isB ? `<div><dt>Employee positions</dt><dd>${num(m.employees) ?? '—'}</dd></div>` : '') +
-        (isB ? `<div><dt>Reporting month</dt><dd>${esc(m.month || '—')}</dd></div>` : '') +
-        (m.startDate ? `<div><dt>Started</dt><dd>${started(m.startDate) || '—'}</dd></div>` : '') +
-        `</dl>` +
-        `<p class="map-detail-asof">${typeName(m)} — approved report data as of ${when(data.asOf) || 'latest reporting'}.</p>` +
-        `<p class="map-detail-photo-note">Illustrative image; not a photo of this business.</p>`;
+      detail.innerHTML = `<h3>${esc(m.province)}</h3><p>${esc(plural(m.businesses, 'reporting business', 'reporting businesses'))}</p>`;
     };
     const select = (m, node) => {
       if (selected) {
@@ -489,21 +455,15 @@ function playConfetti() {
     // tappable on phones; markers that would overlap are fanned out around
     // their shared spot with a leader line back to the true location.
     const nodes = markers.map(m => {
-      const isB = m.kind === 'business';
       const p = proj(m.latitude, m.longitude);
-      const group = el('g', { class: `map-marker-btn ${isB ? 'map-marker-business' : 'map-marker-project'}`, tabindex: '0', role: 'button', 'aria-pressed': 'false', 'aria-label': `${typeName(m)}: ${m.name}, ${m.province || 'Solomon Islands'}. Select for details.` });
+      const group = el('g', { class: 'map-marker-btn map-marker-business', tabindex: '0', role: 'button', 'aria-pressed': 'false', 'aria-label': `${m.province} reporting area. Select for details.` });
       const leader = el('line', { x1: 0, y1: 0, x2: 0, y2: 0, class: 'map-leader', 'aria-hidden': 'true' });
       const anchor = el('circle', { cx: 0, cy: 0, r: 3.2, class: 'map-anchor', 'aria-hidden': 'true' });
       const pin = el('g', { 'aria-hidden': 'true' });
       pin.appendChild(el('circle', { r: 17, class: 'map-marker-hit' }));
       pin.appendChild(el('circle', { r: 13, class: 'map-focus-ring' }));
-      if (isB) {
-        pin.appendChild(el('circle', { r: 8.5, class: 'map-pin-ring' }));
-        pin.appendChild(el('circle', { r: 5, class: 'map-pin-core' }));
-      } else {
-        pin.appendChild(el('rect', { x: -8, y: -8, width: 16, height: 16, rx: 3, class: 'map-sq-ring' }));
-        pin.appendChild(el('rect', { x: -4, y: -4, width: 8, height: 8, rx: 1.5, class: 'map-sq-core' }));
-      }
+      pin.appendChild(el('circle', { r: 8.5, class: 'map-pin-ring' }));
+      pin.appendChild(el('circle', { r: 5, class: 'map-pin-core' }));
       group.append(leader, anchor, pin);
       group.addEventListener('click', () => select(m, group));
       group.addEventListener('keydown', event => {

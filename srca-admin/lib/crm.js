@@ -470,12 +470,12 @@ async function completionMetrics() {
       COUNT(*) FILTER (WHERE c.status IN ('Contacted', 'In conversation', 'Partner/Donor'))::int AS in_progress,
       COUNT(*) FILTER (WHERE c.status = 'Completed')::int AS completed,
       COUNT(*) FILTER (WHERE c.status = 'Completed' AND c.completion_note IS NOT NULL)::int AS completed_with_note,
-      COALESCE(AVG(EXTRACT(EPOCH FROM (c.completed_at - (
+      AVG(EXTRACT(EPOCH FROM (c.completed_at - (
         SELECT MIN(i.received_at) FROM inquiries i
         WHERE i.contact_id = c.contact_id AND i.is_spam = FALSE
-      ))) / 86400.0) FILTER (WHERE c.completed_at IS NOT NULL), 0)::float AS avg_days,
-      COUNT(*) FILTER (WHERE c.completed_at >= date_trunc('week', NOW()))::int AS completed_this_week,
-      COUNT(*) FILTER (WHERE c.completed_at >= date_trunc('month', NOW()))::int AS completed_this_month
+      ))) / 86400.0) FILTER (WHERE c.status = 'Completed' AND c.completed_at IS NOT NULL)::float AS avg_days,
+      COUNT(*) FILTER (WHERE c.status = 'Completed' AND c.completed_at >= date_trunc('week', NOW()))::int AS completed_this_week,
+      COUNT(*) FILTER (WHERE c.status = 'Completed' AND c.completed_at >= date_trunc('month', NOW()))::int AS completed_this_month
     FROM contacts c
     WHERE c.archived_at IS NULL
       AND EXISTS (
@@ -492,8 +492,8 @@ async function completionMetrics() {
     inProgress: row.in_progress || 0,
     completed,
     completedWithNote: row.completed_with_note || 0,
-    completionRate: total ? (completed / total) : 0,
-    avgDaysToComplete: Number(row.avg_days || 0),
+    completionRate: total ? completed / total : null,
+    avgDaysToComplete: row.avg_days == null ? null : Number(row.avg_days),
     completedThisWeek: row.completed_this_week || 0,
     completedThisMonth: row.completed_this_month || 0,
   };

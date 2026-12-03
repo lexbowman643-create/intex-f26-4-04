@@ -16,6 +16,7 @@ const SCREENS = [
 
   { group: 'Admin', path: '/admin/donations', title: 'Donations', permission: 'donations.view' },
   { group: 'Admin', path: '/admin/users', title: 'Staff accounts', permission: 'users.manage' },
+  { group: 'Admin', path: '/admin/businesses', title: 'Businesses', permission: 'businesses.view' },
   { group: 'Admin', path: '/admin/exports', title: 'Exports', permission: 'crm.export' },
   { group: 'Admin', path: '/admin/audit', title: 'Audit log', permission: 'audit.view' },
   { group: 'Admin', path: '/admin/settings', title: 'Settings', permission: 'settings.manage' },

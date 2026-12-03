@@ -59,7 +59,7 @@ test('schema upgrade reruns safely and preserves legacy refund/invoice records',
   assert.equal(updated.provider_invoice_id, 'in_legacy');
   assert.equal(updated.provider_payment_id, 'in_legacy');
   assert.equal(updated.refunded_cents, 2500);
-  assert.equal(Number((await donations.totals(true)).all_time), 0);
+  assert.equal(Number((await donations.totals()).all_time), 0);
 });
 
 test('upgrade from the old schema preserves records and duplicate invoices roll back all DDL', async () => {
@@ -104,7 +104,7 @@ test('renewals written by the old application after migration are reused on repl
 });
 
 test('Checkout requires both credentials and sends sandbox/canonical URLs with monthly metadata', async () => {
-  for (const [key, webhook, expected] of [['', '', 'demo'], ['sk_test_example', '', 'unavailable'], ['', 'whsec_example', 'unavailable'], ['sk_test_example', 'whsec_example', 'stripe']]) {
+  for (const [key, webhook, expected] of [['', '', 'unavailable'], ['sk_live_example', 'whsec_example', 'unavailable'], ['rk_live_example', 'whsec_example', 'unavailable'], ['sk_test_example', '', 'unavailable'], ['', 'whsec_example', 'unavailable'], ['sk_test_example', 'whsec_example', 'stripe']]) {
     const result = spawnSync(process.execPath, ['-e', "console.log(require('./srca-admin/lib/stripe').provider)"], {
       encoding: 'utf8', env: { ...process.env, STRIPE_SECRET_KEY: key, STRIPE_WEBHOOK_SECRET: webhook },
     });
@@ -119,7 +119,7 @@ test('Checkout requires both credentials and sends sandbox/canonical URLs with m
       assert.equal(options.body.get('cancel_url'), 'https://public.srca.test/donate?cancelled=1');
       assert.equal(options.body.get('phone_number_collection[enabled]'), 'false');
       assert.match(options.body.get('line_items[0][price_data][product_data][name]'), /Support SRCA in the Solomon Islands/);
-      assert.match(options.body.get('line_items[0][price_data][product_data][description]'), /education, basic needs, and local livelihoods/);
+      assert.match(options.body.get('line_items[0][price_data][product_data][description]'), /sandbox transaction does not move real money/);
       assert.equal(options.body.has('customer_email'), false);
       assert.equal(options.body.get('mode'), frequency === 'monthly' ? 'subscription' : 'payment');
       assert.equal(options.body.get('line_items[0][price_data][unit_amount]'), '2500');
@@ -129,9 +129,10 @@ test('Checkout requires both credentials and sends sandbox/canonical URLs with m
     const result = await donations.startCheckout({}, donations.cleanGift({ amount: 25, frequency, phone: '555-0100' }).gift);
     assert.match(result.url, /cs_test_/);
   }
-  assert.equal((await donations.list({ test: true })).length, 2);
+  assert.equal((await donations.list()).length, 2);
+  assert.ok((await donations.list()).every(d => d.is_test));
   assert.equal((await pg.query('SELECT donor_phone FROM donations WHERE donor_phone IS NOT NULL')).rows.length, 0);
-  assert.equal((await donations.list({ test: false })).length, 0);
+  assert.equal((await pg.query('SELECT COUNT(*)::int AS n FROM donations WHERE NOT is_test')).rows[0].n, 0);
 });
 
 test('referral attribution travels through Checkout, monthly invoices and refunds without duplicating conversions', async () => {
@@ -143,16 +144,16 @@ test('referral attribution travels through Checkout, monthly invoices and refund
   await donations.startCheckout({}, donations.cleanGift({ amount: 25, frequency: 'monthly', ref: token }).gift);
   const referred = (await pg.query("SELECT * FROM donations WHERE provider_session_id = 'cs_test_referred'")).rows[0];
   assert.ok(referred.referral_id);
-  assert.equal((await sharing.analytics(true)).gifts, 0, 'pending checkout is not a conversion');
+  assert.equal((await sharing.analytics()).gifts, 0, 'pending checkout is not a conversion');
   await donations.handleEvent(event('invoice.paid', invoice(referred, 'in_referred')));
   await donations.handleEvent(event('invoice.paid', invoice(referred, 'in_referred_renewal', 'subscription_cycle')));
   const renewal = (await pg.query("SELECT * FROM donations WHERE provider_invoice_id = 'in_referred_renewal'")).rows[0];
   assert.equal(renewal.referral_id, referred.referral_id);
-  assert.equal((await sharing.analytics(true)).gifts, 1);
-  assert.equal(Number((await sharing.analytics(true)).net_cents), 5000);
+  assert.equal((await sharing.analytics()).gifts, 1);
+  assert.equal(Number((await sharing.analytics()).net_cents), 5000);
   await donations.handleEvent(event('charge.refunded', { id: 'ch_referred', payment_intent: 'pi_in_referred', amount: 2500, amount_refunded: 500, currency: 'usd' }));
-  assert.equal(Number((await sharing.analytics(true)).net_cents), 4500);
-  assert.equal(Number((await sharing.analytics(false)).net_cents), 0);
+  assert.equal(Number((await sharing.analytics()).net_cents), 4500);
+  assert.equal((await donations.totals()).donors, 2, 'Renewals share a donor identity with the initial monthly gift');
 });
 
 test('donation validation retains existing amount limits and defaults while accepting opaque referrals', () => {
@@ -177,7 +178,7 @@ test('event, paid donation and CRM link roll back together and retry once', asyn
   assert.equal((await donations.list()).length, 1);
   assert.equal((await pg.query('SELECT * FROM contacts')).rows.length, 1);
   assert.ok((await row(d.donation_id)).contact_id);
-  assert.equal(Number((await donations.totals(true)).all_time), 2500);
+  assert.equal(Number((await donations.totals()).all_time), 2500);
 });
 
 test('concurrent duplicate deliveries commit one receipt and one payment', async () => {
@@ -203,7 +204,7 @@ test('initial invoice before Checkout, renewal duplicate objects and payment fai
   assert.equal(rows.length, 2);
   assert.equal(rows.find(r => r.provider_invoice_id === renewal.id).status, 'paid');
   assert.equal(rows.find(r => r.provider_invoice_id === renewal.id).provider_payment_id, 'pi_in_renewal');
-  assert.equal(Number((await donations.totals(true)).all_time), 5000);
+  assert.equal(Number((await donations.totals()).all_time), 5000);
   assert.equal(new Set(rows.map(r => r.contact_id)).size, 1);
   assert.equal((await pg.query('SELECT * FROM donation_payments')).rows.length, 2);
 });
@@ -218,17 +219,17 @@ test('refunds arriving before payment retry; partial/full and stale events keep 
   await donations.handleEvent(early);
   assert.equal((await row(d.donation_id)).status, 'paid');
   assert.equal((await row(d.donation_id)).refunded_cents, 500);
-  assert.equal(Number((await donations.totals(true)).all_time), 2000);
+  assert.equal(Number((await donations.totals()).all_time), 2000);
   await donations.handleEvent(refund(2500));
   await donations.handleEvent(refund(500));
   await donations.handleEvent(event('invoice.paid', inv));
   assert.equal((await row(d.donation_id)).status, 'refunded');
   assert.equal((await row(d.donation_id)).refunded_cents, 2500);
-  assert.equal(Number((await donations.totals(true)).all_time), 0);
+  assert.equal(Number((await donations.totals()).all_time), 0);
   // A renewal refund maps to that invoice's PaymentIntent, not its invoice ID.
   await donations.handleEvent(event('invoice.paid', invoice(d, 'in_second', 'subscription_cycle')));
   await donations.handleEvent(event('charge.refunded', { id: 'ch_second', payment_intent: 'pi_in_second', amount: 2500, amount_refunded: 1000, currency: 'usd' }));
-  assert.equal(Number((await donations.totals(true)).all_time), 1500);
+  assert.equal(Number((await donations.totals()).all_time), 1500);
 });
 
 test('invoice payment pagination and legacy PaymentIntent shapes retain refund mappings', async () => {
@@ -242,7 +243,7 @@ test('invoice payment pagination and legacy PaymentIntent shapes retain refund m
   await donations.handleEvent(event('invoice.paid', inv));
   assert.equal((await pg.query('SELECT * FROM donation_payments')).rows.length, 2);
   await donations.handleEvent(event('charge.refunded', { id: 'ch_extra', payment_intent: 'pi_second', amount: 1500, amount_refunded: 500, currency: 'usd' }));
-  assert.equal(Number((await donations.totals(true)).all_time), 2000);
+  assert.equal(Number((await donations.totals()).all_time), 2000);
   const legacy = invoice(d, 'in_legacy', 'subscription_cycle', { payments: undefined, payment_intent: 'pi_legacy' });
   await donations.handleEvent(event('invoice.paid', legacy));
   assert.ok((await pg.query("SELECT * FROM donation_payments WHERE payment_id = 'pi_legacy'")).rows.length);
@@ -252,12 +253,12 @@ test('subscription cancellation is monotonic and sandbox receipts cannot become 
   const d = await gift('monthly');
   const sub = { id: 'sub_monthly', status: 'active', metadata: { donation_id: String(d.donation_id) } };
   await donations.handleEvent(event('customer.subscription.created', sub));
-  assert.equal((await donations.totals(true)).monthly_donors, 1);
+  assert.equal((await donations.totals()).monthly_donors, 1);
   await donations.handleEvent(event('customer.subscription.deleted', { ...sub, status: 'canceled' }, { created: now + 2 }));
   await donations.handleEvent(event('customer.subscription.updated', sub));
-  assert.equal((await donations.totals(true)).monthly_donors, 0);
+  assert.equal((await donations.totals()).monthly_donors, 0);
   await assert.rejects(donations.handleEvent(event('checkout.session.completed', session(d), { livemode: true })), /mode mismatch/);
-  assert.equal((await donations.list({ test: false })).length, 0);
+  assert.equal((await pg.query('SELECT COUNT(*)::int AS n FROM donations WHERE NOT is_test')).rows[0].n, 0);
 });
 
 test('signature verification preserves exact bytes and rejects expired/malformed signatures', () => {
@@ -305,7 +306,7 @@ test('sandbox reconciliation repairs an already-receipted legacy payment and par
   const { reconcileSandboxDonation } = require('../srca-admin/lib/donation-reconcile');
   const repaired = await reconcileSandboxDonation(d.donation_id);
   assert.equal(repaired.status, 'paid'); assert.equal(repaired.refunded_cents, 750);
-  assert.equal(Number((await donations.totals(true)).all_time), 1750);
+  assert.equal(Number((await donations.totals()).all_time), 1750);
   await reconcileSandboxDonation(d.donation_id);
   assert.equal((await pg.query('SELECT * FROM donation_payments')).rows.length, 1);
   assert.equal((await pg.query('SELECT * FROM donation_events WHERE event_id = $1', [old.id])).rows.length, 1);
@@ -313,11 +314,13 @@ test('sandbox reconciliation repairs an already-receipted legacy payment and par
   await assert.rejects(reconcileSandboxDonation(d.donation_id), /sandbox donation/);
 });
 
-test('paid sandbox gifts appear on donations, staff dashboard and CRM history without real totals', async t => {
+test('confirmed donations use one history, donor total, CRM link and filtered export', async t => {
   const d = await gift(); await donations.handleEvent(event('checkout.session.completed', session(d)));
   const express = require('../srca-admin/node_modules/express');
   const permissions = require('../srca-admin/lib/permissions');
-  const user = { id: 1, role: 'admin', isActive: true, name: 'Test Admin' };
+  const actor = await pg.query(`INSERT INTO staff_users (email, full_name, role_code, password_hash)
+    VALUES ('donation-admin@example.invalid', 'Test Admin', 'admin', 'fixture') RETURNING user_id`);
+  const user = { id: actor.rows[0].user_id, role: 'admin', isActive: true, name: 'Test Admin' };
   const app = express(); app.set('view engine', 'ejs'); app.set('views', 'srca-admin/views');
   app.engine('ejs', require('../srca-admin/node_modules/ejs').__express);
   app.use((req, res, next) => {
@@ -334,11 +337,25 @@ test('paid sandbox gifts appear on donations, staff dashboard and CRM history wi
   t.after(() => { server.closeAllConnections(); server.close(); });
   const base = `http://127.0.0.1:${server.address().port}`;
   const contactId = (await row(d.donation_id)).contact_id;
-  for (const [path, expected] of [['/admin/donations?view=test', /Test Donor/], ['/admin', /Test gifts — no real money/], [`/admin/inquiries/${contactId}`, /TEST — no real money/]]) {
+  await pg.query(`INSERT INTO donations (provider, public_token, amount_cents, paid_at, status, is_test, donor_email, frequency, designation)
+    VALUES ('demo', 'historical-legacy-receipt', 1000, NOW(), 'paid', FALSE, 'legacy@example.test', 'one_time', 'where_needed')`);
+  for (const [path, amount, expected] of [['/admin/donations', /35\.00/, /Test Donor/], ['/admin', /35\.00/, /Net gifts/],
+    [`/admin/inquiries/${contactId}`, /25\.00/, /Donation history/]]) {
     const response = await nativeFetch(base + path); const html = await response.text();
-    assert.equal(response.status, 200, html); assert.match(html, expected); assert.match(html, /25\.00/);
+    assert.equal(response.status, 200, html); assert.match(html, expected); assert.match(html, amount);
+    assert.doesNotMatch(html, /Real gifts|Test gifts|view=test|view=live/);
   }
-  const live = await (await nativeFetch(base + '/admin/donations?view=live')).text();
-  assert.doesNotMatch(live, /Test Donor/);
-  assert.equal(Number((await donations.totals(false)).all_time), 0);
+  const { all_time, gifts, donors } = await donations.totals();
+  assert.equal(Number(all_time), 3500);
+  assert.equal(gifts, 2);
+  assert.equal(donors, 2);
+  assert.equal((await pg.query('SELECT status FROM contacts WHERE contact_id=$1', [contactId])).rows[0].status, 'Partner/Donor');
+  const report = await nativeFetch(base + '/admin/donations/export.csv?status=paid', { method: 'POST' });
+  const csv = await report.text();
+  assert.equal(report.status, 200, csv);
+  assert.match(csv, /(?:^|,)net_cents,/m);
+  assert.match(csv, /"legacy@example.test"/);
+  assert.doesNotMatch(csv, /(?:^|,)is_test,/m);
+  const empty = await nativeFetch(base + '/admin/donations/export.csv?status=pending', { method: 'POST' });
+  assert.equal((await empty.text()).trim().split('\n').length, 1);
 });

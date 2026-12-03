@@ -60,7 +60,7 @@ test('pillar grants fail closed and legacy flags do not split field reporting', 
   assert.equal((await entries.saveFromDevice(manager, movingReport)).result, 'saved');
   assert.equal((await entries.saveFromDevice(manager, { ...movingReport, businessId: school, changeId: randomUUID(), baseVersion: 1 })).result, 'saved');
   assert.equal((await entries.review(admin, demoReport.clientId, 'approved')).reviewStatus, 'approved');
-  assert.deepEqual(await metrics.totals(admin), { peopleServed: 0, activeBusinesses: 7, employees: 3, approvedEntries: 1 });
+  assert.deepEqual(await metrics.totals(admin), { peopleServed: 0, activeBusinesses: 7, employees: 2, approvedEntries: 1 });
   const realReport = record(school);
   assert.equal((await entries.saveFromDevice(all, realReport)).result, 'saved');
   assert.equal((await entries.review(manager, realReport.clientId, 'approved')).reviewStatus, 'approved');
@@ -82,21 +82,16 @@ test('pillar grants fail closed and legacy flags do not split field reporting', 
   let live = await content.publicResults();
   assert.equal(live.peopleEmployed, 6);
   assert.equal(live.activeBusinesses, 2);
-  assert.equal(live.projects.length, 0);
-  assert.ok(live.asOf);
+  assert.deepEqual(live.locations, []);
   const newer = { ...record(school), periodMonth: '2026-12', employees: 5 };
   await entries.saveFromDevice(all, newer);
   await entries.review(manager, newer.clientId, 'approved');
-  await pg.query('UPDATE businesses SET latitude=-9.435678, longitude=160.123456 WHERE business_id=$1', [school]);
+  await pg.query('UPDATE businesses SET province=\'Guadalcanal\', latitude=-9.435678, longitude=160.123456 WHERE business_id=$1', [school]);
   live = await content.publicResults();
   assert.equal(live.peopleEmployed, 8, 'latest snapshot replaces prior counts');
-  assert.equal((await metrics.totals(admin)).employees, 8);
-  assert.ok(live.businesses.some(b => b.name === 'village water station'));
-  const schoolProfile = live.businesses.find(b => b.name === 'Real school');
-  assert.equal(schoolProfile.latitude, -9.4);
-  assert.equal(schoolProfile.longitude, 160.1);
-  assert.equal(schoolProfile.note, undefined);
-  assert.equal(schoolProfile.month, '2026-12');
+  assert.equal((await metrics.totals(admin)).employees, 2);
+  assert.deepEqual(live.locations, [{ province: 'Guadalcanal', businesses: 1 }]);
+  assert.doesNotMatch(JSON.stringify(live), /Real school|village water station|2026-12|latitude|longitude/);
   await pg.query('DELETE FROM businesses WHERE business_id=$1', [unreported]);
   const shift = { clientId: randomUUID(), businessId: water, clockIn: '2026-11-30T01:00:00Z', clockOut: '2026-11-30T02:00:00Z' };
   const visibleProjects = await entries.listBusinesses(manager);
@@ -104,4 +99,28 @@ test('pillar grants fail closed and legacy flags do not split field reporting', 
   assert.equal((await timeclock.syncFromDevice(manager, [shift], visibleProjects))[0].result, 'saved');
   assert.equal((await timeclock.listMine(manager)).length, 1);
   assert.equal((await entries.findByClientId(demoReport.clientId)).reviewStatus, 'approved');
+
+  const service = { ...record(null), entryType: 'people_served', peopleServed: 6 };
+  assert.equal((await entries.saveFromDevice(restricted, { ...service, pillarId: 2 })).result, 'invalid');
+  assert.equal((await entries.saveFromDevice(restricted, { ...service, pillarId: 1, peopleServed: '' })).result, 'invalid');
+  for (const pillarId of [1, 2, 3]) {
+    const report = { ...service, clientId: randomUUID(), pillarId };
+    assert.equal((await entries.saveFromDevice(all, report)).result, 'saved');
+    assert.equal((await entries.review(admin, report.clientId, 'approved')).peopleServed, 6);
+  }
+  assert.equal((await metrics.totals(admin)).peopleServed, 18);
+  assert.equal((await metrics.totals(restricted)).peopleServed, 6);
+  assert.equal((await entries.pageForAdmin(admin, { status: 'approved', serviceOnly: true })).total, 3);
+  assert.equal((await entries.pageForAdmin(restricted, { status: 'approved' })).total, (await metrics.totals(restricted)).approvedEntries);
+  assert.equal((await content.publicResults()).serviceEncounters, 18);
+
+  // Load Calvin’s existing populate script only into the disposable test database.
+  const before = await metrics.totals(admin);
+  await pg.exec(readFileSync('srca-admin/db/sample-data.sql', 'utf8'));
+  const after = await metrics.totals(admin);
+  assert.ok(after.approvedEntries > before.approvedEntries);
+  assert.equal(after.activeBusinesses - before.activeBusinesses, 6);
+  assert.equal(after.employees - before.employees, 6);
+  assert.equal(after.approvedEntries, (await entries.pageForAdmin(admin, { status: 'approved' })).total);
+
 });

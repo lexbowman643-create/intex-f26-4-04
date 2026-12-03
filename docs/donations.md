@@ -1,19 +1,12 @@
 # Donation sandbox rollout and recovery
 
-This change keeps the existing Beanstalk application, PostgreSQL database, and
-public/staff hostname boundaries. It does not enable live payments or provision
-infrastructure. Do not deploy before the additive database migration is applied.
+Stripe Checkout uses sandbox keys only. Existing installations need the donation and referral tables already documented in the schema. The unified reporting release needs no new migration.
 
-PR #6's referral/sharing and presentation features have been reconciled into
-PR #8. See [the reconciliation record](donation-pr-reconciliation.md) for the
-incorporation map, security changes, test mapping and intentional exclusions.
+See [the historical reconciliation record](donation-pr-reconciliation.md) for the original referral and webhook implementation. Obsolete checkout bypasses have been removed.
 
 ## What changed
 
-- Both `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` are required for Stripe
-  Checkout. With neither set, the existing clearly labelled demo remains. With
-  partial/invalid configuration, checkout is unavailable instead of creating an
-  unverifiable payment. Environment settings are read at process startup.
+- Checkout requires a sandbox `STRIPE_SECRET_KEY` and matching `STRIPE_WEBHOOK_SECRET`. Missing, partial or live credentials leave checkout unavailable.
 - Stripe API calls use version `2025-03-31.basil`, a bounded timeout, and mode
   validation. Checkout keeps idempotency keys and configured public return URLs.
   This rollout uses sandbox keys only; no live keys or provider settings changed.
@@ -31,10 +24,8 @@ incorporation map, security changes, test mapping and intentional exclusions.
   paid status with an explicit refunded amount; full refunds have refunded status.
   Totals show payment amounts less recorded refunds, grouped by original paid date.
   Subscription lifecycle events maintain the active-subscription count.
-- Test gifts have explicit labels on public pages, staff donation rows, exports,
-  dashboard totals and CRM history. Test and real totals remain separate. Financial
-  history retains the existing admin-only `donations.view` permission. New test
-  contacts stay `New`; existing contact details/status are not overwritten.
+- The admin history, dashboard, CSV and contact histories include eligible records across legacy payment environments. Confirmed USD amounts less refunds contribute to the net total. Pending and failed records remain visible without contributing to that amount.
+- New confirmed gift contacts use Partner/Donor status. An existing contact retains its status, assignments and newsletter consent. Financial history requires the admin-only `donations.view` permission.
 - The thank-you URL alone never marks a donation paid. Only verified events do.
 
 ## Existing database upgrade (manual, before deployment)

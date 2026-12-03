@@ -25,7 +25,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3001 (admin site) or http://localhost:3001/app/ (field app). With no database settings the site runs on in-memory demo data that resets on restart:
+Open http://localhost:3001 (admin site) or http://localhost:3001/app/ (field app). With no database settings the site runs on in-memory fixtures that resets on restart:
 
 | Email | Role |
 | --- | --- |
@@ -33,7 +33,7 @@ Open http://localhost:3001 (admin site) or http://localhost:3001/app/ (field app
 | editor@srca.test | Manager |
 | field@srca.test | Staff (Job creation) |
 
-All demo accounts use the password `srca-demo-password`. After the password, the app emails a 6-digit code. Locally, without `MAIL_FROM`, the code is printed in the server log instead (look for `[sign-in]`). Restarting the server resets everything.
+Local fixture accounts use the password `srca-demo-password`. After the password, the app emails a 6-digit code. Locally, without `MAIL_FROM`, the code is printed in the server log instead (look for `[sign-in]`). Restarting the server resets everything.
 
 ## Field app
 
@@ -81,12 +81,10 @@ Defined in `lib/permissions.js`, the single source of truth. The menu and the se
 
 Admins control access, money and exports. Managers run the CRM, publish content, and record and review field work. Staff record results and draft stories in their assigned pillar or all pillars when explicitly granted.
 
-## Local demo sign-in and temporary hosted testing
+## Local sign-in and temporary hosted testing
 
-Calvin's one-click demo buttons and warning banner remain on by default for local
-development. Set `DEV_LOGIN=off` to use the normal local password + email code flow.
-With `NODE_ENV=production`, passwordless demo login is always disabled, even if
-`DEV_LOGIN=on`. Production also refuses the demo-user seeding command.
+Staff use the password and email-code flow. Local fixture accounts are available only
+without PostgreSQL, and the local server can log a code when email is unavailable.
 
 For temporary hosted testing only, explicitly set `MFA_TEST_MODE=on` in the
 Beanstalk environment properties. Only the exact value `on` enables it. Users
@@ -99,8 +97,7 @@ Before judging or client handoff, remove `MFA_TEST_MODE` or set it to `off` and
 allow the environment update to restart all instances. The emailed code is the default.
 Sessions created with the testing bypass are invalidated on their next request
 once the flag is disabled; users must then sign in with password and email code. Confirm
-the warning has disappeared and a fresh password login asks for the code. Do not rely
-on `DEV_LOGIN=off` to disable this separate hosted testing mode.
+the warning has disappeared and a fresh password login asks for the code.
 
 ## Security features
 
@@ -117,7 +114,7 @@ on `DEV_LOGIN=off` to disable this separate hosted testing mode.
 
 ## Admin screens
 
-The CRM, content, consent, donations and settings screens store their data only in PostgreSQL. In demo mode (no database) they show a page explaining how to connect one.
+The CRM, content, consent, donations and settings screens store their data only in PostgreSQL. Without a local database they show a page explaining how to connect one.
 
 | Screen | Who | What it does |
 | --- | --- | --- |
@@ -126,7 +123,8 @@ The CRM, content, consent, donations and settings screens store their data only 
 | Site content | Manager, Admin publish; Staff draft stories only | Edits to the Home hero and About founder profile appear on those public pages after publishing. Published stories appear in News. Every save creates a draft. Managers can publish or restore versions and take stories off the public site. Story consent requirements still apply. |
 | Photos & consent | Manager, Admin | Every photo and story with who consented and when; children view; withdraw (off the public site immediately) and restore. Paged, with small copies of each photo. |
 | Newsletter | Manager, Admin draft and approve; only Admins send | Pick a period and click **Write draft with AI**. Gemini selects approved business-metrics records from active businesses in the chosen period. Only safe entry IDs, employee positions and hours are sent. The application renders each statistic from its cited record; model prose is ignored. Notes, business names and published story text are excluded, even when approved. Every figure cites `[entry N]`; approval is blocked until every citation is an approved entry. **Send me a test**, then an Admin sends to contacts who ticked the newsletter box on the inquiry form (archived contacts skipped). Citations are removed and every email has an unsubscribe link (`/api/public/newsletter/unsubscribe`, signed per contact). Each subscriber gets an issue once; an interrupted send carries on without duplicates. |
-| Settings | Admin | Businesses and projects (with map locations) that the field app lists; auto-reply text; AI on/off; shows whether AI and email are configured. |
+| Businesses | Admin edits; scoped staff read | Create and edit businesses, set their pillar and locations, and manage active status. |
+| Settings | Admin | Auto-reply text, AI switch and connected services. |
 
 ### Public endpoints (for the public website)
 
@@ -136,7 +134,7 @@ Mounted before sessions, so visitors get no cookie. Protected by a same-site Ori
 | --- | --- |
 | `POST /api/public/inquiries` | The contact form (already wired up in `srca-website`). Works with or without JavaScript. |
 | `GET /api/public/results` | Headline results from **approved** entries only, with an `asOf` date, plus each business's latest numbers and map location |
-| `GET /api/public/content/:slug` | Published text for a page / pillar / business / story (withdrawn or consent-less stories return 404) |
+| `GET /api/public/content/:slug` | Published text for a page / pillar / story (withdrawn or consent-less stories return 404) |
 | `GET /api/public/photos/:id` | A photo from an approved entry with consent intact (withdrawn → 404) |
 | `GET`/`POST /api/public/newsletter/unsubscribe` | The unsubscribe link in newsletters (the GET shows a button; only the POST unsubscribes) |
 
@@ -157,31 +155,19 @@ Mounted before sessions, so visitors get no cookie. Protected by a same-site Ori
 
 ### Email
 
-Every email (auto-reply, staff notification, reply) is written to `email_outbox` and shown on the contact. To deliver, set `MAIL_FROM` to an SES-verified address on SRCA's domain, with SPF, DKIM and DMARC set up, and give the instance role `ses:SendEmail`. Without it, emails stay in the outbox marked "not sent: email not set up".
+Email is written to `email_outbox`. SES delivery requires a verified `MAIL_FROM` and
+the instance-role permission `ses:SendEmail`. Prototype replies, notifications and
+newsletters additionally require an exact recipient in `PROTOTYPE_MAIL_RECIPIENTS`.
+Staff sign-in codes retain their separate delivery behavior.
 
 ## Donations
 
 The public Donate page (`/donate`) offers a preset or custom amount, one-time or monthly, and where the gift goes (where needed most, education, basic human needs, job creation). Donors finish on **Stripe Checkout**, Stripe's hosted payment page, so card details never reach SRCA's server.
 
-- **Before Stripe is connected (now):** the Donate button opens a clearly labelled **demo checkout**, with no card fields and nothing charged. Demo gifts are recorded and marked *test*, so the whole flow (Donations screen, CRM link) can be demonstrated.
-- **Admin → Donations** (admins only): totals (this month, all time, monthly donors), the list linked to CRM contacts, status filters, and a CSV export (audited). Test and real gifts are never mixed.
-- Paid gifts are matched to a CRM contact by email; a new real donor gets *Partner/Donor* status; a new test donor stays *New*. Test gifts are labelled in the CRM donation history.
-- **Webhook** `POST /api/public/stripe/webhook`: checks Stripe's signature (and rejects anything older than 5 minutes), applies each event once even if Stripe resends it, and handles `checkout.session.completed`, `checkout.session.async_payment_succeeded/failed`, `checkout.session.expired`, `invoice.paid` (initial monthly gifts and renewals) and `charge.refunded`.
-- Tables: `donations`, `donation_events`, `donation_payments`, `donation_charge_refunds`. Apply the [donation upgrade](../docs/donations.md) before deploying.
-
-**Connecting SRCA's Stripe account (when ready):**
-1. SRCA creates a Stripe account at stripe.com (SRCA should own it, not a student). Stripe asks for the organization's legal and bank details before live payouts, but **test mode works straight away**.
-2. Stripe dashboard → **Developers → API keys**: copy the **Secret key** (`sk_test_…` in test mode).
-3. **Developers → Webhooks → Add endpoint**:
-   - URL: `https://srca.4-04.is404.net/api/public/stripe/webhook`
-   - Events: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired`, `invoice.paid`, `invoice.payment_failed`, `charge.refunded`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`
-
-   Then copy its **Signing secret** (`whsec_…`).
-4. Beanstalk environment properties: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` (secrets via Secrets Manager) and `PUBLIC_BASE_URL=https://srca.4-04.is404.net`.
-5. Test with Stripe's test card `4242 4242 4242 4242` (any future date, any CVC). Gifts show on Donations as *test*.
-6. **Keep this rollout in sandbox mode.** Live payments require a separately approved rollout. See [verification and recovery](../docs/donations.md).
-
-To switch providers later (e.g. PayPal or a donation platform), only `lib/donations.js` changes: `startCheckout()` and the webhook handler.
+- Stripe sandbox Checkout is the only new payment path. Missing, partial or live credentials leave checkout unavailable.
+- The Donations page, dashboard, CRM gift history and CSV show one history. Paid records contribute to confirmed gift and distinct identified donor counts. USD net totals subtract refunds. Dates use the payment date when available and the record creation date otherwise.
+- Signed sandbox webhooks atomically record events, payments, refunds and donor relationships. Event and payment IDs prevent duplicate processing. Legacy environment flags stay available for provider verification.
+- Configure sandbox `STRIPE_SECRET_KEY`, matching `STRIPE_WEBHOOK_SECRET` and the canonical `PUBLIC_BASE_URL`. See [payment verification and recovery](../docs/donations.md).
 
 ## Photo storage
 
@@ -193,7 +179,7 @@ To switch providers later (e.g. PayPal or a donation platform), only `lib/donati
 
 Two modes, chosen at startup:
 
-- **Demo mode** (no `PG*`/`RDS_*` settings): in-memory demo data that resets on restart.
+- **Demo mode** (no `PG*`/`RDS_*` settings): in-memory fixtures that resets on restart.
 - **Database mode** (settings present): everything goes to PostgreSQL, and errors are shown, never hidden. Tables the CRM team hasn't created yet (contacts, inquiries) show "—" on the dashboard.
 
 Settings come from environment variables, or from a `.env` file in development (`cp .env.example .env`).
@@ -202,9 +188,8 @@ Settings come from environment variables, or from a `.env` file in development (
 | --- | --- |
 | `db/roles.sql` | Run as master connected to `intex`: preserves existing roles/passwords, creates missing `srca_owner`, `srca_app`, `srca_readonly` roles, and applies the same least-privilege grants |
 | `db/owner-defaults.sql` | Run as `srca_owner` before schema.sql; assigns default table/sequence grants without changing roles or passwords |
-| `npm run db:setup` | Runs owner-defaults.sql then schema.sql in one transaction as `srca_owner`; safe to repeat |
+| `npm run db:setup` | Initializes an empty database as `srca_owner`; avoid replaying the canonical schema on populated databases |
 | `npm run db:admin -- "Full Name" email` | Creates the first real admin and prints a temporary password |
-| `npm run db:demo-users` | Adds the four demo accounts (refused when `DEV_LOGIN=off`) |
 | `db/sample-data.sql` | Populate script for the IS 402 deliverable: 10 staff, 10 businesses, 36 field reports (72 worker rows), 32 contacts, 44 inquiries, 48 pillar interests, all fictional. Run after `schema.sql` on a **separate** database (e.g. `intex_demo`); it refuses to run on `intex` or twice. Sample staff can't sign in. |
 
 Database roles and grants:
@@ -231,7 +216,7 @@ Tested against PostgreSQL 16 with these roles: the admin and role tests, plus th
 | `lib/screens.js` | Menu (one entry per screen, with its permission) |
 | `lib/middleware.js` | Load user, `requirePermission`, CSRF |
 | `lib/email-code.js`, `lib/passwords.js` | Emailed sign-in codes and password hashing |
-| `lib/users.js`, `lib/audit.js`, `lib/metrics.js` | Data access (SQL with demo fallback) |
+| `lib/users.js`, `lib/audit.js`, `lib/metrics.js` | Data access (SQL with local in-memory fallback) |
 | `routes/auth.js` | Sign-in, email code, my account |
 | `routes/users.js` | Staff account management |
 | `routes/admin.js` | Dashboard, field entries (review, conflicts), photos, exports, audit log |
@@ -254,8 +239,8 @@ Tested against PostgreSQL 16 with these roles: the admin and role tests, plus th
 - An entry recorded on another phone can't be edited if it has photos (edit it on the phone that took them).
 - No "send photos only on Wi-Fi" setting yet.
 - App icons are placeholders until the brand is done.
-- The public pages still show hard-coded text and results. They need to read `/api/public/results` and `/api/public/content/:slug` (public-site work).
-- The field app records business metrics only; visit, people-served and story entry types (and choosing a project) are next.
+- Public results are aggregate-only. About displays supplied historical figures and site content. Business names, exact coordinates and individual reports remain in the staff portal.
+- The field app records business activity and people served. A people-served report can be pillar-only. The existing projects catalog has no report foreign key.
 - Bulk CSV import of existing donors isn't built.
 - New staff get a temporary password from an admin until SRCA's email domain can send invitation links.
 - Two-step sign-in is only as strong as the staff member's email account: staff should use an inbox with its own two-step sign-in. If someone loses access to their email, an admin changes the address on Staff accounts.
@@ -266,7 +251,7 @@ Tested against PostgreSQL 16 with these roles: the admin and role tests, plus th
 - **Field app → Clock in:** Staff pick the business and tap *Clock in*, then *Clock out* when they finish. Works without signal (saved on the phone, sent later). Staff can't change a shift once it's recorded.
 - **Business reports** no longer ask for employees or hours. The server fills them in from finished shifts at that business in the report's month (Solomon Islands time): each person and their total hours (`entry_workers`), with the count and sum on the report. When a shift arrives, or a manager corrects, adds or deletes one, every report for that business and month is recalculated.
 - **Admin → Time clock** (Managers, Admins): filter by month, business and person; hours by person; shifts over 12 hours are flagged; correct a shift, add a missed one or delete one. Each change asks for a reason, which goes in the audit log with the before and after times. Phones pick up corrections on their next sync.
-- Tables: `time_shifts`, plus `field_entries.hours_from` (`clock`, `people` or `typed` for older reports). Rerun `schema.sql` after pulling.
+- Tables: `time_shifts`, plus `field_entries.hours_from` (`clock`, `people` or `typed` for older reports). Use an existing schema or a coordinated targeted migration for older installations.
 
 
 ### AI source safeguards and limitations

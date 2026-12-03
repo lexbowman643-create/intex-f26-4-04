@@ -7,6 +7,8 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const publicHost = 'srca.4-04.is404.net';
 const staffHost = 'staff.4-04.is404.net';
+const serverOutput = new Map();
+const { waitForCode } = require('./fixtures/email-code.cjs');
 test('origin validation rejects opaque cross-origin and unproven requests', () => {
   const { isSameOrigin } = require('../srca-admin/lib/request-origin');
   const expected = `https://${staffHost}`;
@@ -65,7 +67,7 @@ async function start(t, production = false) {
     child.stdout.on('data', c => {
       output += c;
       const match = output.match(/localhost:(\d+)/);
-      if (match) { clearTimeout(timer); resolve(Number(match[1])); }
+      if (match) { clearTimeout(timer); serverOutput.set(Number(match[1]), () => output); resolve(Number(match[1])); }
     });
     child.on('exit', () => { clearTimeout(timer); reject(new Error(output)); });
   });
@@ -146,9 +148,12 @@ test('staff authentication, CSRF and field synchronization survive the split', a
   }
   const login = await staff('/login');
   const csrf = login.text.match(/name="_csrf" value="([^"]+)"/)[1];
-  const post = { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Origin: `https://${staffHost}` }, body: new URLSearchParams({ _csrf: csrf, email: 'field@srca.test' }).toString() };
-  assert.equal((await staff('/dev-login', { ...post, headers: { ...post.headers, Origin: `https://${publicHost}` } })).status, 403);
-  assert.equal((await staff('/dev-login', post)).status, 302);
+  const post = { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Origin: `https://${staffHost}` }, body: new URLSearchParams({ _csrf: csrf, email: 'field@srca.test', password: 'srca-demo-password' }).toString() };
+  assert.equal((await staff('/login', { ...post, headers: { ...post.headers, Origin: `https://${publicHost}` } })).status, 403);
+  assert.equal((await staff('/login', post)).headers.location, '/login/code');
+  const codeCsrf = (await staff('/login/code')).text.match(/name="_csrf" value="([^"]+)"/)[1];
+  const code = await waitForCode(serverOutput.get(port), 'field@srca.test');
+  assert.equal((await staff('/login/code', { ...post, body: new URLSearchParams({ _csrf: codeCsrf, code }).toString() })).status, 302);
   assert.equal((await staff('/account')).status, 200);
   const session = JSON.parse((await staff('/api/app/session')).text);
   const rejected = await staff('/api/app/entries/sync', { method: 'POST', headers: { Origin: `https://${publicHost}`, 'x-csrf-token': session.csrfToken } });

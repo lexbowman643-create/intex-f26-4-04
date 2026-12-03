@@ -4,9 +4,6 @@
 // never touch SRCA's server, which keeps SRCA out of most card-security (PCI)
 // obligations. No Stripe library is needed; the two calls below use fetch.
 //
-// Until Stripe keys are set, the site runs a DEMO provider: the Donate button
-// opens a clearly labelled demo checkout (no card fields, nothing charged) so
-// the whole flow can be shown and tested. Demo donations are marked is_test.
 //
 // To connect Stripe later (README → Donations), set environment properties:
 //   STRIPE_SECRET_KEY      sk_test_… while testing, sk_live_… when SRCA goes live
@@ -49,11 +46,10 @@ const label = gift => `Support SRCA in the Solomon Islands · ${DESIGNATIONS[gif
 
 /**
  * Start a donation. Records it as pending, then returns where to send the
- * donor: Stripe's checkout page, or the demo checkout.
+ * donor: Stripe's sandbox Checkout page.
  */
 async function startCheckout(req, gift) {
-  if (require('./donation-sharing').presentationEnabled()) throw new Error('Checkout is disabled during presentation mode');
-  if (provider === 'unavailable') throw new Error('Both Stripe credentials are required before checkout');
+  if (!stripe.ready) throw new Error('Stripe sandbox credentials are required before checkout');
   const token = crypto.randomBytes(18).toString('hex');
   const referralId = await require('./donation-sharing').resolveReferral(gift.ref);
   const inserted = await query(
@@ -62,7 +58,6 @@ async function startCheckout(req, gift) {
     [provider, token, gift.cents, gift.frequency, gift.designation, testMode, referralId],
   );
   const id = inserted.rows[0].donation_id;
-  if (provider === 'demo') return { url: `/api/public/donations/demo/${token}` };
 
   const base = baseUrl(req);
   const params = new URLSearchParams({
@@ -73,7 +68,7 @@ async function startCheckout(req, gift) {
     'line_items[0][price_data][currency]': 'usd',
     'line_items[0][price_data][unit_amount]': String(gift.cents),
     'line_items[0][price_data][product_data][name]': label(gift),
-    'line_items[0][price_data][product_data][description]': 'Help families in the Solomon Islands through education, basic needs, and local livelihoods.',
+    'line_items[0][price_data][product_data][description]': 'SRCA academic prototype. This sandbox transaction does not move real money.',
     success_url: `${base}/donate/thanks?session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: `${base}/donate?cancelled=1`,
     client_reference_id: String(id),

@@ -42,7 +42,7 @@ test('delayed payments, unknown sessions and full refunds cannot claim success o
   assert.equal((await h.sharing.status({ sessionId: failed.provider_session_id })).status, 'failed');
 });
 
-test('referrals expire after 30 days and sandbox activity cannot enter real reporting', async () => {
+test('referrals expire after 30 days and history aggregates both provider environments', async () => {
   const source = await h.gift({ paid: true });
   const { token } = await h.sharing.status({ sessionId: source.provider_session_id });
   const id = await h.sharing.resolveReferral(token);
@@ -53,12 +53,11 @@ test('referrals expire after 30 days and sandbox activity cannot enter real repo
   const referred = await h.gift({ paid: true });
   await h.pg.query('UPDATE donations SET referral_id = $2, refunded_cents = 500 WHERE donation_id = $1', [referred.donation_id, id]);
   const live = await h.gift({ paid: true, isTest: false });
-  // Deliberately corrupt legacy cross-mode attribution must still be excluded.
+  // Historic attribution contributes to unified totals regardless of old environment metadata.
   await h.pg.query('UPDATE donations SET referral_id = $2 WHERE donation_id = $1', [live.donation_id, id]);
-  assert.deepEqual(await h.sharing.analytics(false), { visits: 0, shares: 0, shares_facebook: 0, shares_instagram: 0, shares_x: 0, shares_copylink: 0, gifts: 0, net_cents: 0, gross_cents: 0 });
-  const testTotals = await h.sharing.analytics(true);
-  assert.equal(testTotals.visits, 1); assert.equal(testTotals.shares, 1);
-  assert.equal(testTotals.gifts, 1); assert.equal(Number(testTotals.net_cents), 2000);
+  const unifiedTotals = await h.sharing.analytics();
+  assert.equal(unifiedTotals.visits, 1); assert.equal(unifiedTotals.shares, 1);
+  assert.equal(unifiedTotals.gifts, 2); assert.equal(Number(unifiedTotals.net_cents), 4500);
   await h.pg.query('UPDATE donation_referrals SET is_test = FALSE WHERE referral_id = $1', [id]);
   assert.equal(await h.sharing.resolveReferral(token), null);
   await h.sharing.recordReferralVisit(token); await h.sharing.recordShare(token, 'x');
@@ -68,20 +67,11 @@ test('referrals expire after 30 days and sandbox activity cannot enter real repo
   assert.equal(await h.sharing.resolveReferral(token), null);
 });
 
-test('presentation is off by default, server-gated, bounded and writes no financial or analytics records', async () => {
-  assert.equal(h.sharing.presentationEnabled(), false);
-  assert.equal((await h.post('presentation', { amount: 0 })).status, 404);
-  for (const amount of ['', '-1', '10001', 'NaN']) assert.equal(h.sharing.cleanPresentGift({ amount }).ok, false);
-  for (const amount of [0, 125.5, 10000]) assert.deepEqual(h.sharing.cleanPresentGift({ amount }), { ok: true, cents: amount * 100 });
-  assert.equal(h.sharing.cleanPresentGift({}).ok, false);
+test('obsolete payment bypass routes cannot create donations', async () => {
   process.env.PRESENTATION_MODE = 'on';
-  const res = await h.post('presentation', { amount: 0 });
-  assert.equal(res.status, 303); assert.equal(res.headers.get('location'), '/donate/thanks?demo=1');
-  assert.equal((await h.post('checkout', { amount: 25 })).status, 409);
-  for (const action of ['status', 'visit', 'share']) assert.equal((await h.post(action, {})).status, 404);
-  for (const table of ['donations', 'donation_events', 'donation_referrals', 'referral_visits', 'share_actions']) {
-    assert.equal((await h.pg.query('SELECT * FROM ' + table)).rows.length, 0);
-  }
+  assert.equal((await h.post('presentation', { amount: 0 })).status, 404);
+  assert.equal((await h.post('demo/012345678901234567890123456789012345/complete', { email: 'qa@example.test' })).status, 404);
+  assert.equal((await h.pg.query('SELECT * FROM donations')).rows.length, 0);
 });
 
 test('combined migration reruns, preserves referral records and rejects duplicate source tokens without deleting history', async () => {
@@ -112,8 +102,8 @@ test('migration from Daniel referral tables preserves history and classifies unk
   assert.equal((await h.pg.query('SELECT is_test FROM donation_referrals')).rows[0].is_test, false);
   assert.equal((await h.pg.query('SELECT is_test FROM referral_visits')).rows[0].is_test, true);
   assert.equal((await h.pg.query('SELECT is_test FROM share_actions')).rows[0].is_test, true);
-  assert.equal((await h.sharing.analytics(false)).visits, 0);
-  assert.equal((await h.sharing.analytics(false)).shares, 0);
+  assert.equal((await h.sharing.analytics()).visits, 1);
+  assert.equal((await h.sharing.analytics()).shares, 1);
 });
 
 test('canonical and production migrations retain app/read-only grants, sequences and append-only audit permissions', async () => {

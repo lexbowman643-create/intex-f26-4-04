@@ -1,0 +1,11 @@
+<%- include('partials/head') %>
+<h1>Total employees</h1>
+<p>One entry per active Staff account in your reporting scope. Manager and Admin accounts are excluded.</p>
+<% if (can('users.manage')) { %><p><a href="/admin/users">Add or deactivate Staff accounts</a></p><% } %>
+<p><strong><%= employees.length %></strong> active Staff</p>
+<ul>
+<% for (const employee of employees) { %>
+  <li><%= employee.name %> · <%= employee.allPillars ? 'All pillars' : pillars.find(p => Number(p.id) === Number(employee.pillarId))?.name || 'Unassigned' %></li>
+<% } %>
+</ul>
+<%- include('partials/foot') %>

@@ -24,8 +24,4 @@ Open [localhost:3000](http://localhost:3000). No dependency install is needed. `
 | `public/site.js` | Mobile navigation and local form preview behavior |
 | `public/coast.png` | AI-generated illustrative coastline. Replace with approved SRCA photography when available. |
 
-Contact and newsletter forms demonstrate input and confirmation states locally. They send and store nothing. Giving links open a contact inquiry. Sample stories and legal text are drafts. The impact area displays an empty state until approved records are supplied. PostgreSQL, deployment, and payment integration are outside this starter.
-
-## Bring this into the team repository
-
-This starter has its own local Git history. To preserve the team repository history, clone the existing [team repository](https://github.com/lexbowman643-create/intex-f26-4-04), create a feature branch from its `main`, and copy the source files into that checkout. Skip this folder's `.git` directory and merge the README and `.gitignore` with the existing team versions. Push the feature branch and open a PR into `main` for teammate review.
+With the integrated server, contact inquiries are stored in PostgreSQL and opted-in contacts can receive approved newsletters within the recipient allowlist. Giving uses Stripe sandbox Checkout. Public impact consists of aggregate approved reporting and separately labeled historical figures. Business and report details stay in the staff portal.

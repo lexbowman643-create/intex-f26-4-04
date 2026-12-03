@@ -6,9 +6,8 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "dev": "DEV_LOGIN=on node --watch server.js",
+    "dev": "node --watch server.js",
     "db:setup": "node scripts/db-setup.js",
-    "db:demo-users": "node scripts/seed-demo-users.js",
     "db:admin": "node scripts/create-admin.js"
   },
   "engines": {

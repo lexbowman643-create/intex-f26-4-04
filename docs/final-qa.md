@@ -22,7 +22,7 @@ The isolated application workflows are ready for presentation after deployment o
 | Impact | Approved field report updates dashboard totals, public business profile and map; keyboard activation reveals the correct marker details. |
 | Authentication and permissions | Password plus emailed-code flow with intercepted email; wrong code rejection; admin, manager and field access boundaries; logout. Existing browser coverage verifies expired-session recovery and HTTPS/origin boundaries. |
 | CRM | Inquiry review, category approval, template response approval with intercepted delivery, notes, status persistence, export and audit actions. |
-| Management | Business/project creation, staff creation and deactivation, university problem/application creation, rubric scores, approval, milestone report and recorded funding release. Funding release here is an application record, not a bank transfer. |
+| Management | Business creation and activation, Staff creation and deactivation, and university submissions through general inquiries. |
 | Publishing | Story consent, draft creation, publication into News, private subsequent drafts, publishing edits, version restoration, consent withdrawal returning public 404 and restoration returning 200. |
 | Newsletters | Draft from approved reporting, citation preservation/removal in the appropriate views, approval, intercepted test/send and recipient completion state. |
 | Field PWA | Mobile/touch navigation, report validation, GPS capture, photo consent validation and upload, offline save/reload, reconnect/sync, reviewer status, clock-in/out and staff time-clock visibility. |

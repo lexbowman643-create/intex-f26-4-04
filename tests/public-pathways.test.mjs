@@ -7,11 +7,11 @@ async function render(url, news) {
   await publicWebsite({ url, method: 'GET' }, { setHeader() {}, writeHead(code) { status = code; }, end(body) { html = body; } }, undefined, news);
   assert.equal(status, 200); return html;
 }
-test('existing pillars and approved profiles render safely, with empty and unavailable states', async () => {
+test('About keeps historical pillars and omits internal business profiles', async () => {
   const news = { getManagedSection: async () => undefined, publicResults: async () => ({ asOf: '2026-12-03', businesses: [{ name: '<private>', pillar: 'Education', province: 'Honiara', month: '2026-11', employees: 3 }] }) };
   const html = await render('/about', news);
-  for (const text of ['Our three pillars', 'Basic human needs', 'Job creation', 'Education', '2026-12-03', '2026-11', 'Employee positions: 3', '&lt;private&gt;']) assert.ok(html.includes(text), text);
-  assert.ok(!html.includes('<private>'));
+  for (const text of ['Our three pillars', 'Basic human needs', 'Job creation', 'Education']) assert.ok(html.includes(text), text);
+  assert.doesNotMatch(html, /private|2026-12-03|2026-11|Report workers: 3|Approved business profiles/);
   news.publicResults = async () => ({ businesses: [] });
   const empty = await render('/about', news);
   assert.doesNotMatch(empty, /about-pillar-profiles|No eligible approved profiles/);
@@ -21,8 +21,7 @@ test('existing pillars and approved profiles render safely, with empty and unava
   for (const figure of ['977', '105', '450+', '65', '110', '600+']) assert.ok(unavailable.includes(figure));
   const order = ['About SRCA', 'id="pillar-education"', 'id="pillar-basic-needs"', 'id="pillar-job-creation"', 'Our beginnings'];
   for (let i = 1; i < order.length; i++) assert.ok(html.indexOf(order[i]) > html.indexOf(order[i - 1]));
-  assert.ok(html.indexOf('&lt;private&gt;') < html.indexOf('id="pillar-basic-needs"'));
-  assert.equal((html.match(/class="about-pillar-profiles"/g) || []).length, 1);
+  assert.doesNotMatch(html, /about-pillar-profiles/);
   assert.match(html, /Illustrative image/);
   let bytes = 0;
   for (const name of ['schoolhouse', 'village-water', 'agriculture']) {

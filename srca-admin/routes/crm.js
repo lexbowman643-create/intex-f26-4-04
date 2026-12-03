@@ -184,7 +184,8 @@ router.post('/:id(\\d+)/inquiries/:inquiryId(\\d+)/reply', edit, async (req, res
     await audit.record(req, 'crm.reply', { type: 'inquiry', id: req.params.inquiryId }, { delivery: outcome.status, fromAiDraft: req.body.fromAi === '1', approvedDraft: req.body.fromDraft === '1' });
     flash(req, outcome.status === 'sent' ? 'success' : 'error', {
       sent: 'Reply sent.',
-      not_configured: 'Reply saved in the outbox. Email sending isn’t set up on this server yet (MAIL_FROM), so it wasn’t delivered.',
+      not_configured: 'Reply saved in the outbox. Email delivery is unavailable.',
+      blocked: 'Reply saved in the outbox. This address is outside the prototype delivery allowlist.',
       failed: 'The reply was saved but sending failed. See the outbox below.',
     }[outcome.status] || 'The reply could not be saved or sent.');
     back(res, contactId(req));

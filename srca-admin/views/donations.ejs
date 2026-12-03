@@ -1,30 +1,24 @@
 <%- include('partials/head') %>
 <% const usd = c => '$' + (Number(c) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); const day = d => d ? new Date(d).toLocaleDateString('en-US', { dateStyle: 'medium' }) : '—'; %>
 <div class="heading-row"><h1>Donations</h1>
-  <form method="post" action="/admin/donations/export.csv?view=<%= test ? 'test' : 'live' %>"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="button button--small button--quiet" type="submit">Export CSV</button></form>
+  <form method="post" action="<%= link('/admin/donations/export.csv') %>"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="button button--small button--quiet" type="submit">Export CSV</button></form>
 </div>
-<p class="note">
-  <% if (provider === 'demo') { %><strong>Simulated payments.</strong> No money is charged. These records are excluded from real donation totals.
-  <% } else if (provider === 'unavailable') { %><strong>Checkout unavailable.</strong> Contact an administrator to restore payment access.
-  <% } else if (testMode) { %><strong>Stripe test mode.</strong> Payments use Stripe’s test cards; no real money moves. These gifts are excluded from real donation totals.
-  <% } else { %><strong>Stripe live.</strong> Real payments. Donors pay on Stripe’s page; card details never reach this server.<% } %>
-</p>
-<nav class="filters" aria-label="Real or test gifts"><a href="/admin/donations?view=live"<%- !test ? ' aria-current="true"' : '' %>>Real gifts</a><a href="/admin/donations?view=test"<%- test ? ' aria-current="true"' : '' %>>Test gifts</a></nav>
+<p class="muted">Amounts are for prototype reporting. Net totals subtract refunds from confirmed USD gifts, including monthly renewals.</p>
 <dl class="tiles">
-  <div><dt><%= test ? 'Test gifts' : 'Real gifts' %> this month, net of refunds</dt><dd><%= usd(totals.this_month) %></dd></div>
-  <div><dt>Net total after refunds</dt><dd><%= usd(totals.all_time) %></dd></div>
-  <div><dt>Gifts</dt><dd><%= totals.gifts %></dd></div>
+  <div><dt>Net gifts (USD)</dt><dd><%= usd(totals.all_time) %></dd></div>
+  <div><dt>Confirmed gifts</dt><dd><%= totals.gifts %></dd></div>
+  <div><dt>Identified donors</dt><dd><%= totals.donors %></dd></div>
   <div><dt>Active monthly subscriptions</dt><dd><%= totals.monthly_donors %></dd></div>
 </dl>
 <section aria-label="Sharing analytics">
-  <h2><%= test ? 'Test' : 'Real' %> referral activity</h2>
+  <h2>Referral activity</h2>
   <p>Sharing actions initiated are not proof of published posts. Visits count landings, not unique people. Referral links expire after 30 days.</p>
   <form class="range-form" method="get" action="/admin/donations">
-    <input type="hidden" name="view" value="<%= test ? 'test' : 'live' %>">
+    <% if (status) { %><input type="hidden" name="status" value="<%= status %>"><% } %>
     <label>From <input type="date" name="from" value="<%= range?.from ? range.from.toISOString().slice(0,10) : '' %>"></label>
-    <label>To <input type="date" name="to" value="<%= range?.to ? range.to.toISOString().slice(0,10) : '' %>"></label>
+    <label>To <input type="date" name="to" value="<%= range?.through ? range.through.toISOString().slice(0,10) : '' %>"></label>
     <button class="button button--small button--quiet" type="submit">Filter</button>
-    <% if (range?.present) { %><a class="button button--small button--quiet" href="/admin/donations?view=<%= test ? 'test' : 'live' %>">Clear</a><% } %>
+    <% if (range.from || range.through) { %><a class="button button--small button--quiet" href="/admin/donations">Clear</a><% } %>
   </form>
   <dl class="tiles">
     <div><dt>Referral visits</dt><dd><%= sharing.visits %></dd></div>
@@ -39,9 +33,10 @@
   </dl>
 </section>
 <nav class="filters" aria-label="Filter by status">
-  <a href="/admin/donations?view=<%= test ? 'test' : 'live' %>"<%- !status ? ' aria-current="true"' : '' %>>All</a>
-  <% statuses.forEach(s => { %><a href="/admin/donations?view=<%= test ? 'test' : 'live' %>&status=<%= s %>"<%- status === s ? ' aria-current="true"' : '' %>><%= s[0].toUpperCase() + s.slice(1) %></a><% }) %>
+  <a href="<%= link('/admin/donations', null) %>"<%- !status ? ' aria-current="true"' : '' %>>All</a>
+  <% statuses.forEach(s => { %><a href="<%= link('/admin/donations', s) %>"<%- status === s ? ' aria-current="true"' : '' %>><%= s[0].toUpperCase() + s.slice(1) %></a><% }) %>
 </nav>
+<% if (list.length === 500) { %><p>Showing the latest 500 donations. Export CSV includes every matching record.</p><% } %>
 <% if (!list.length) { %><p class="note">No donations yet.</p><% } else { %>
 <div class="table-wrap">
 <table>
@@ -51,9 +46,9 @@
     <tr>
       <td class="small"><%= day(d.paid_at || d.created_at) %></td>
       <td><% if (d.contact_id) { %><a href="/admin/inquiries/<%= d.contact_id %>"><%= d.donor_name || d.contact_name || d.donor_email %></a><% } else { %><%= d.donor_name || d.donor_email || '—' %><% } %><br><span class="small muted"><%= d.donor_email || '' %></span></td>
-      <td><strong><%= usd(d.amount_cents) %></strong><%= d.frequency === 'monthly' ? ' / month' : '' %><%= d.renewal_of ? ' (renewal)' : '' %><% if (d.refunded_cents > 0) { %><br><span class="small">Refunded: <%= usd(d.refunded_cents) %> ? Net: <%= usd(d.amount_cents - d.refunded_cents) %></span><% } %></td>
+      <td><strong><%= usd(d.amount_cents) %></strong><%= d.frequency === 'monthly' ? ' / month' : '' %><%= d.renewal_of ? ' (renewal)' : '' %><% if (d.refunded_cents > 0) { %><br><span class="small">Refunded: <%= usd(d.refunded_cents) %> · Net: <%= usd(d.amount_cents - d.refunded_cents) %></span><% } %></td>
       <td class="small"><%= designations[d.designation] %></td>
-      <td><span class="badge <%= d.status === 'paid' ? 'badge--ok' : d.status === 'failed' || d.status === 'refunded' ? 'badge--warn' : '' %>"><%= d.status %></span><%= d.is_test ? ' ' : '' %><% if (d.is_test) { %><span class="badge badge--gold">test</span><% } %></td>
+      <td><span class="badge <%= d.status === 'paid' ? 'badge--ok' : d.status === 'failed' || d.status === 'refunded' ? 'badge--warn' : '' %>"><%= d.status %></span></td>
     </tr>
   <% }) %>
   </tbody>

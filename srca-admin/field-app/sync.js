@@ -149,7 +149,7 @@
   }
 
   // The fields the phone sends; the server adds version, status and names.
-  const FIELDS = ['entryType', 'businessId', 'entryDate', 'periodMonth', 'hoursFrom', 'workers', 'employees', 'hoursWorked', 'note', 'latitude', 'longitude', 'gpsAccuracy', 'recordedAt'];
+  const FIELDS = ['entryType', 'businessId', 'pillarId', 'peopleServed', 'entryDate', 'periodMonth', 'hoursFrom', 'workers', 'employees', 'hoursWorked', 'note', 'latitude', 'longitude', 'gpsAccuracy', 'recordedAt'];
   const pick = source => Object.fromEntries(FIELDS.map(f => [f, source[f] == null ? null : source[f]]));
 
   // ── The sync run ──────────────────────────────────────────────────────────

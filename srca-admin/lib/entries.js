@@ -23,7 +23,7 @@ const memory = require('./memory');
 const { can, pillarScope, canUsePillar } = require('./permissions');
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const ENTRY_TYPES = ['business_metrics']; // visit, people_served and story come next
+const ENTRY_TYPES = ['business_metrics', 'people_served'];
 const MAX_PHOTOS = 6;
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024; // phones shrink photos to ~100–200 KB first
 const MAX_MONTH_HOURS = 744; // 31 days × 24 hours
@@ -95,7 +95,11 @@ async function validate(input, user) {
 
   // Business: must exist and be one this user may record for.
   const business = (await listBusinesses(user)).find(b => Number(b.id) === Number(input.businessId));
-  if (!business) errors.push('Choose a business.');
+  if (entry.entryType === 'people_served' && !input.businessId) {
+    const pillar = Number(input.pillarId ?? pillarScope(user));
+    if (![1, 2, 3].includes(pillar) || !canUsePillar(user, pillar)) errors.push('Choose a pillar you can report for.');
+    else Object.assign(entry, { businessId: null, businessName: null, pillarId: pillar });
+  } else if (!business) errors.push('Choose a business.');
   else Object.assign(entry, { businessId: Number(business.id), businessName: business.name, pillarId: Number(business.pillarId) });
 
   // Dates: the visit date and the month the numbers cover.
@@ -103,15 +107,26 @@ async function validate(input, user) {
   // The month a report covers is the month of its date. Older app versions
   // still send it separately; newer ones leave it to the server.
   entry.periodMonth = /^\d{4}-\d{2}$/.test(input.periodMonth) ? input.periodMonth : entry.entryDate ? entry.entryDate.slice(0, 7) : null;
-  if (!entry.entryDate) errors.push('Enter the date.');
-  if (!entry.periodMonth) errors.push('Choose the month these numbers cover.');
+  const parsedDate = Date.parse(entry.entryDate + 'T00:00:00Z');
+  if (!entry.entryDate || entry.entryDate.startsWith('0000') || !Number.isFinite(parsedDate) ||
+      new Date(parsedDate).toISOString().slice(0, 10) !== entry.entryDate) errors.push('Enter a valid date.');
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(entry.periodMonth || '') || entry.periodMonth.startsWith('0000')) errors.push('Choose a valid reporting month.');
 
   // Employees and hours. Current phones send hoursFrom 'clock': the server
   // fills in each person's hours from their clock-ins (lib/timeclock.js), so
   // Staff never type hours. Reports still queued on phones with an older app
   // version send a list of named people with hours, or typed totals; both are
   // accepted so nothing recorded offline is lost.
-  if (input.hoursFrom === 'clock') {
+  const hasServiceCount = typeof input.peopleServed === 'number' ||
+    (typeof input.peopleServed === 'string' && /^\d+$/.test(input.peopleServed));
+  entry.peopleServed = !hasServiceCount
+    ? null : wholeNumber(input.peopleServed, 0, 1000000);
+  if (entry.peopleServed === null && (entry.entryType === 'people_served' || (input.peopleServed != null && input.peopleServed !== ''))) {
+    errors.push('Enter a whole number of people served between 0 and 1,000,000.');
+  }
+  if (entry.entryType === 'people_served') {
+    Object.assign(entry, { hoursFrom: 'typed', workers: null, employees: null, hoursWorked: null });
+  } else if (input.hoursFrom === 'clock') {
     Object.assign(entry, { hoursFrom: 'clock', workers: null, employees: 0, hoursWorked: 0 }); // filled in when saved
   } else if (Array.isArray(input.workers)) {
     entry.hoursFrom = 'people';
@@ -192,7 +207,7 @@ async function validate(input, user) {
 const ENTRY_COLUMNS = `
   e.entry_id, e.client_id, e.entry_type, e.pillar_id, e.business_id, regexp_replace(b.business_name, '^Demo: ', '') AS business_name,
   to_char(e.entry_date, 'YYYY-MM-DD') AS entry_date, to_char(e.period_month, 'YYYY-MM') AS period_month,
-  e.latitude, e.longitude, e.gps_accuracy_m, e.employees, e.hours_worked, e.hours_from, e.monthly_revenue_sbd,
+  e.latitude, e.longitude, e.gps_accuracy_m, e.people_served, e.employees, e.hours_worked, e.hours_from, e.monthly_revenue_sbd,
   e.note, e.recorded_by, u.full_name AS recorded_by_name, e.recorded_at, e.synced_at, e.updated_at,
   e.version, e.last_change_id, e.review_status, e.review_note, e.reviewed_by, e.reviewed_at, r.full_name AS reviewed_by_name`;
 
@@ -209,6 +224,7 @@ function fromRow(row, photos = [], workers = []) {
     latitude: row.latitude == null ? null : Number(row.latitude),
     longitude: row.longitude == null ? null : Number(row.longitude),
     gpsAccuracy: row.gps_accuracy_m,
+    peopleServed: row.people_served,
     employees: row.employees,
     hoursWorked: row.hours_worked == null ? null : Number(row.hours_worked),
     hoursFrom: row.hours_from,
@@ -313,10 +329,11 @@ async function listForAdmin(user, { status } = {}) {
  * (and its photos) stays small however many entries pile up.
  * `clientId` narrows the list to a single entry.
  */
-async function pageForAdmin(user, { status, page = 1, perPage = 25, clientId = null } = {}) {
+async function pageForAdmin(user, { status, page = 1, perPage = 25, clientId = null, serviceOnly = false } = {}) {
   const pillar = pillarScope(user);
-  const where = `WHERE ($1::int IS NULL OR e.pillar_id = $1) AND ($2::text IS NULL OR e.review_status = $2) AND ($3::uuid IS NULL OR e.client_id = $3)`;
-  const params = [pillar, status || null, clientId];
+  const where = `WHERE ($1::int IS NULL OR e.pillar_id = $1) AND ($2::text IS NULL OR e.review_status = $2) AND ($3::uuid IS NULL OR e.client_id = $3)
+    AND (NOT $4::boolean OR e.people_served IS NOT NULL)`;
+  const params = [pillar, status || null, clientId, serviceOnly];
   const limit = perPage ? `LIMIT ${Number(perPage)} OFFSET ${(Math.max(1, Number(page) || 1) - 1) * Number(perPage)}` : '';
   const rows = await selectEntries({ query }, where, params, limit);
   if (rows) {
@@ -324,7 +341,8 @@ async function pageForAdmin(user, { status, page = 1, perPage = 25, clientId = n
     return { entries: rows, total };
   }
   const all = memory.state.entries
-    .filter(e => (pillar === null || e.pillarId === pillar) && (!status || e.reviewStatus === status) && (!clientId || e.clientId === clientId))
+    .filter(e => (pillar === null || e.pillarId === pillar) && (!status || e.reviewStatus === status) && (!clientId || e.clientId === clientId)
+      && (!serviceOnly || e.peopleServed != null))
     .sort((a, b) => b.syncedAt - a.syncedAt)
     .map(memoryView);
   const start = perPage ? (Math.max(1, Number(page) || 1) - 1) * perPage : 0;
@@ -423,7 +441,8 @@ function saveMemory(user, entry, changeId, baseVersion, input) {
     return { result: 'saved', action, entry: memoryView(created) };
   }
   // update: an edit sends it back for review
-  Object.assign(existing, entry, { workers: entry.workers || existing.workers || null, photos: withUploads(entry.photos, existing.photos), updatedAt: now, version: existing.version + 1, lastChangeId: changeId, reviewStatus: 'pending', reviewNote: null });
+  if (!Object.hasOwn(input, 'peopleServed')) entry.peopleServed = existing.peopleServed;
+  Object.assign(existing, entry, { workers: entry.hoursFrom === 'people' ? entry.workers : null, photos: withUploads(entry.photos, existing.photos), updatedAt: now, version: existing.version + 1, lastChangeId: changeId, reviewStatus: 'pending', reviewNote: null });
   resolveConflictsMemory(entry.clientId, user, 'device');
   if (existing.hoursFrom === 'clock') require('./timeclock').refreshMemory(existing.businessId, existing.periodMonth, existing.clientId);
   return { result: 'saved', action, entry: memoryView(existing) };
@@ -455,14 +474,14 @@ async function saveSql(client, user, entry, changeId, baseVersion, input) {
   const values = [
     entry.entryType, entry.pillarId, entry.businessId, entry.entryDate, `${entry.periodMonth}-01`,
     entry.latitude, entry.longitude, entry.gpsAccuracy, entry.employees, entry.hoursWorked,
-    entry.monthlyRevenue, entry.note, changeId, entry.hoursFrom,
+    entry.monthlyRevenue, entry.note, changeId, entry.hoursFrom, entry.peopleServed,
   ];
   let entryId;
   if (action === 'insert') {
     const inserted = await client.query(
       `INSERT INTO field_entries (entry_type, pillar_id, business_id, entry_date, period_month, latitude, longitude,
-         gps_accuracy_m, employees, hours_worked, monthly_revenue_sbd, note, last_change_id, hours_from, client_id, recorded_by, recorded_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING entry_id`,
+         gps_accuracy_m, employees, hours_worked, monthly_revenue_sbd, note, last_change_id, hours_from, people_served, client_id, recorded_by, recorded_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING entry_id`,
       [...values, entry.clientId, user.id, entry.recordedAt],
     );
     entryId = inserted.rows[0].entry_id;
@@ -471,9 +490,9 @@ async function saveSql(client, user, entry, changeId, baseVersion, input) {
     await client.query(
       `UPDATE field_entries SET entry_type=$1, pillar_id=$2, business_id=$3, entry_date=$4, period_month=$5, latitude=$6,
          longitude=$7, gps_accuracy_m=$8, employees=$9, hours_worked=$10, monthly_revenue_sbd=$11, note=$12,
-         last_change_id=$13, hours_from=$14, version = version + 1, review_status = 'pending', review_note = NULL, updated_at = NOW()
-       WHERE entry_id = $15`,
-      [...values, entryId],
+         last_change_id=$13, hours_from=$14, people_served=CASE WHEN $17 THEN $15 ELSE people_served END, version = version + 1, review_status = 'pending', review_note = NULL, updated_at = NOW()
+       WHERE entry_id = $16`,
+      [...values, entryId, Object.hasOwn(input, 'peopleServed')],
     );
     await client.query(
       `UPDATE entry_conflicts SET resolved_at = NOW(), resolved_by = $2, resolution = 'device' WHERE entry_id = $1 AND resolved_at IS NULL`,
@@ -484,9 +503,9 @@ async function saveSql(client, user, entry, changeId, baseVersion, input) {
   // Employees: from clock-ins, or the list an older app sent (or none).
   if (entry.hoursFrom === 'clock') {
     await require('./timeclock').refreshReports(client, entry.businessId, entry.periodMonth, entryId);
-  } else if (entry.workers) {
+  } else {
     await client.query('DELETE FROM entry_workers WHERE entry_id = $1', [entryId]);
-    for (const w of entry.workers) {
+    for (const w of entry.workers || []) {
       await client.query('INSERT INTO entry_workers (entry_id, user_id, hours) VALUES ($1, $2, $3)', [entryId, w.userId, w.hours]);
     }
   }

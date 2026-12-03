@@ -113,9 +113,6 @@ tr.inactive td { color: var(--muted); }
 .status { display: inline-block; font-size: .78rem; font-weight: 700; text-transform: capitalize; border-radius: 4px; padding: .1rem .45rem; background: var(--gold); }
 .status--approved { background: var(--ok-bg); }
 .status--rejected { background: var(--danger-bg); color: var(--danger); }
-.dev-login { border-style: dashed; background: #fffbea; }
-.dev-buttons { display: flex; flex-wrap: wrap; gap: .5rem; }
-.dev-buttons form { margin: 0; }
 .shell--bare main { gap: 1rem; }
 .demo-banner { margin: 0; padding: .5rem clamp(1rem, 3vw, 2rem); background: var(--gold); color: var(--ink); font-size: .9rem; font-weight: 600; }
 
@@ -403,3 +400,5 @@ tr.overdue td:first-child { box-shadow: inset 4px 0 0 var(--danger); }
 .overview-section-title { flex-wrap: wrap; gap: .5rem 1rem; }
 .message, .meta, .card p { overflow-wrap: anywhere; }
 .password-control .link { white-space: nowrap; }
+
+.metric-card .metric-definition { font-size: .8rem; font-weight: 400; line-height: 1.4; }

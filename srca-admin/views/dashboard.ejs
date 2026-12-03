@@ -2,20 +2,20 @@
 <%
   const show = n => n == null ? '—' : Number(n).toLocaleString('en-US');
   const metrics = [
-    ['People served', totals.peopleServed, 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-4m-5-6a4 4 0 1 1-8 0 4 4 0 0 1 8 0Zm3-4a4 4 0 0 1 0 8'],
-    ['Active SRCA businesses', totals.activeBusinesses, 'M3 21h18M6 21V5h12v16M10 9h4m-4 4h4m-3 8v-4h2v4'],
-    ['Employee positions', totals.employees, 'M3 8h18v12H3zM8 8V5h8v3M3 13h18m-11 0v2h4v-2'],
-    ['Approved field entries', totals.approvedEntries, 'M6 3h9l4 4v14H6zM14 3v5h5m-9 7 2 2 4-4'],
+    ['People served', totals.peopleServed, '/admin/entries?status=approved&measure=people-served', 'Approved service encounters. Repeat visits can count again.', 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-4m-5-6a4 4 0 1 1-8 0 4 4 0 0 1 8 0Zm3-4a4 4 0 0 1 0 8'],
+    ['Active SRCA businesses', totals.activeBusinesses, '/admin/businesses?status=active', 'Businesses marked active in your reporting scope.', 'M3 21h18M6 21V5h12v16M10 9h4m-4 4h4m-3 8v-4h2v4'],
+    ['Total employees', totals.employees, '/admin/employees', 'Distinct active Staff accounts in your scope.', 'M3 8h18v12H3zM8 8V5h8v3M3 13h18m-11 0v2h4v-2'],
+    ['Approved field entries', totals.approvedEntries, '/admin/entries?status=approved', 'All approved reports in your scope.', 'M6 3h9l4 4v14H6zM14 3v5h5m-9 7 2 2 4-4'],
   ];
   const crm = queue && can('crm.view');
 %>
 <% if (user.role === 'field') { %>
   <h1>Dashboard</h1>
-  <p class="muted">Results as of <%= new Date().toLocaleDateString('en-US', { dateStyle: 'long' }) %>, from approved field entries in <%= user.pillarName %>.</p>
+  <p class="muted">Results as of <%= new Date().toLocaleDateString('en-US', { dateStyle: 'long' }) %>, for <%= user.pillarName || "all assigned pillars" %>.</p>
   <section aria-labelledby="totals-h">
     <h2 id="totals-h" class="h3">Headline results</h2>
     <dl class="tiles">
-      <% for (const [label, value] of metrics) { %><div><dt><%= label %></dt><dd><%= show(value) %></dd></div><% } %>
+      <% for (const [label, value, href, definition] of metrics) { %><div><dt><a href="<%= href %>"><%= label %></a></dt><dd><%= show(value) %></dd><dd class="small muted"><%= definition %></dd></div><% } %>
     </dl>
   </section>
   <% if (queue) { %>
@@ -41,14 +41,15 @@
     <section class="overview-metrics" aria-labelledby="totals-h">
       <div class="overview-section-title">
         <h2 id="totals-h">Headline results</h2>
-        <p>Approved reports and active businesses</p>
+        <p>Scope follows the signed-in staff member’s pillar access</p>
       </div>
       <dl class="metric-grid">
-        <% for (const [label, value, icon] of metrics) { %>
+        <% for (const [label, value, href, definition, icon] of metrics) { %>
           <div class="metric-card">
             <span class="metric-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="<%= icon %>"/></svg></span>
-            <dt><%= label %></dt>
+            <dt><a href="<%= href %>"><%= label %></a></dt>
             <dd><%= show(value) %></dd>
+            <dd class="small muted metric-definition"><%= definition %></dd>
           </div>
         <% } %>
       </dl>
@@ -57,7 +58,9 @@
     <% if (queue) {
       const approved = totals.approvedEntries;
       const pending = queue.pendingEntries;
-      const reportMax = Math.max(1, approved ?? 0, pending ?? 0);
+      const rejected = queue.rejectedEntries;
+      const reviewed = approved == null || rejected == null ? null : approved + rejected;
+      const submitted = reviewed == null || pending == null ? null : reviewed + pending;
       const tasks = crm ? [
         ['No reply after ' + responseDays + ' business days', queue.overdueInquiries, '/admin/inquiries', 'Open inquiries'],
         ['AI suggestions to review', queue.aiToApprove, '/admin/inquiries?view=review', 'Approve them'],
@@ -70,12 +73,12 @@
             <% if (can('entries.view')) { %><a href="/admin/entries"><%= can('entries.review') ? 'Review' : 'View' %> entries <span aria-hidden="true">↗</span></a><% } %>
           </header>
           <dl class="report-bars">
-            <% for (const [status, count] of [['Approved', approved], ['Waiting for review', pending]]) { %>
-              <div><dt><%= status %></dt><dd><%= show(count) %></dd>
-                <% if (count != null) { %><dd class="report-meter"><meter min="0" max="<%= reportMax %>" value="<%= count %>" aria-hidden="true"></meter></dd><% } %>
+            <% for (const [status, count, filter] of [['Approved', approved, 'approved'], ['Waiting for review', pending, 'pending'], ['Rejected', rejected, 'rejected']]) { %>
+              <div><dt><a href="/admin/entries?status=<%= filter %>"><%= status %></a></dt><dd><%= show(count) %></dd>
               </div>
             <% } %>
           </dl>
+          <p class="small muted">Review progress: <%= submitted > 0 ? `${reviewed} of ${submitted} reports reviewed (${Math.round(100 * reviewed / submitted)}%)` : submitted === 0 ? 'No reports submitted' : 'Unavailable' %>. Approved and rejected reports count as reviewed.</p>
           <% if (crm) { %>
             <h3 class="overview-subheading">Inquiries awaiting action</h3>
             <dl class="task-list">
@@ -111,13 +114,14 @@
 
     <% if (typeof completion !== 'undefined' && completion) { %>
     <section class="overview-panel" aria-labelledby="completion-h">
-      <header class="overview-section-title"><h2 id="completion-h">Inquiry completion</h2></header>
+      <header class="overview-section-title"><h2 id="completion-h">Inquiry completion</h2><a href="/admin/inquiries">View inquiries</a></header>
+      <p class="small muted">Completion rate counts completed contacts among unarchived contacts with a non-spam inquiry. Time runs from the first qualifying inquiry to completion.</p>
       <dl class="tiles">
         <div><dt>Unique inquiry contacts</dt><dd><%= completion.total %></dd></div>
         <div><dt>New</dt><dd><%= completion.fresh %></dd></div>
         <div><dt>In progress</dt><dd><%= completion.inProgress %></dd></div>
         <div><dt>Completed</dt><dd><%= completion.completed %></dd></div>
-        <div><dt>Completion rate</dt><dd><%= Math.round(completion.completionRate * 100) %>%</dd></div>
+        <div><dt>Completion rate</dt><dd><%= completion.completionRate == null ? "—" : Math.round(completion.completionRate * 100) + "%" %></dd></div>
         <div><dt>Avg time to completion</dt><dd><%= completion.avgDaysToComplete == null ? '—' : completion.avgDaysToComplete.toFixed(1) + ' days' %></dd></div>
         <div><dt>Completed this week / month</dt><dd><%= completion.completedThisWeek %> / <%= completion.completedThisMonth %></dd></div>
       </dl>
@@ -128,8 +132,9 @@
       <section class="overview-panel" aria-labelledby="donations-h">
         <header class="overview-section-title"><h2 id="donations-h">Donations</h2></header>
         <dl class="tiles">
-          <div><dt>Real gifts, net of refunds</dt><dd>$<%= (Number(donationSummary.live.all_time) / 100).toFixed(2) %></dd><a href="/admin/donations?view=live">View real gifts</a></div>
-          <div><dt>Test gifts — no real money</dt><dd>$<%= (Number(donationSummary.test.all_time) / 100).toFixed(2) %></dd><a href="/admin/donations?view=test">View test gifts</a></div>
+          <div><dt><a href="/admin/donations">Net gifts (USD)</a></dt><dd>$<%= (Number(donationSummary.all_time) / 100).toFixed(2) %></dd></div>
+          <div><dt><a href="/admin/donations">Confirmed gifts</a></dt><dd><%= donationSummary.gifts %></dd></div>
+          <div><dt><a href="/admin/donations">Identified donors</a></dt><dd><%= donationSummary.donors %></dd></div>
         </dl>
       </section>
     <% } %>

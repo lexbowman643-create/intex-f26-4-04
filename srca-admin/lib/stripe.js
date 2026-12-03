@@ -1,11 +1,11 @@
 const SECRET = (process.env.STRIPE_SECRET_KEY || '').trim();
 const WEBHOOK_SECRET = (process.env.STRIPE_WEBHOOK_SECRET || '').trim();
-const testMode = !SECRET || /^(sk|rk)_test_/.test(SECRET);
-const ready = /^(sk|rk)_(test|live)_/.test(SECRET) && Boolean(WEBHOOK_SECRET);
-const provider = !SECRET && !WEBHOOK_SECRET ? 'demo' : ready ? 'stripe' : 'unavailable';
+const testMode = true;
+const ready = /^(sk|rk)_test_/.test(SECRET) && Boolean(WEBHOOK_SECRET);
+const provider = ready ? 'stripe' : 'unavailable';
 const API = process.env.NODE_ENV === 'test' && process.env.STRIPE_API_URL || 'https://api.stripe.com/v1';
 async function request(path, { method = 'GET', body, idempotencyKey } = {}) {
-  if (!ready) throw new Error('Both Stripe credentials are required');
+  if (!ready) throw new Error('Stripe sandbox credentials are required');
   const response = await fetch(`${API}${path}`, {
     method, signal: AbortSignal.timeout(10000),
     headers: { Authorization: `Bearer ${SECRET}`, 'Stripe-Version': '2025-03-31.basil',

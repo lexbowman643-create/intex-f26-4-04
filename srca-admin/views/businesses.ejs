@@ -1,0 +1,38 @@
+<%- include('partials/head') %>
+<h1>Businesses</h1>
+<% if (flash) { %><p class="alert alert--<%= flash.type %>" role="<%= flash.type === 'error' ? 'alert' : 'status' %>"><%= flash.message %></p><% } %>
+<p class="muted">Active businesses appear in the field app. A public map marker requires an approved business report and map coordinates.</p>
+<nav class="filters" aria-label="Business status">
+  <a href="/admin/businesses" <%- !activeOnly ? 'aria-current="page"' : '' %>>All businesses</a>
+  <a href="/admin/businesses?status=active" <%- activeOnly ? 'aria-current="page"' : '' %>>Active businesses</a>
+</nav>
+<% const businessForm = b => { %>
+  <form method="post" action="/admin/businesses/<%= b.business_id || 'new' %>" class="form">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <label>Name <input name="name" value="<%= b.display_name || '' %>" maxlength="100" required></label>
+    <label>Pillar <select name="pillarId" required>
+      <% for (const pillar of pillars) { %><option value="<%= pillar.id %>" <%= Number(pillar.id) === b.pillar_id ? 'selected' : '' %>><%= pillar.name %></option><% } %>
+    </select></label>
+    <div class="grid-2">
+      <label>Province <input name="province" value="<%= b.province || '' %>" maxlength="60"></label>
+      <label>Start date <input name="startDate" type="date" value="<%= b.start_date ? new Date(b.start_date).toISOString().slice(0, 10) : '' %>"></label>
+      <label>Latitude <input name="latitude" value="<%= b.latitude ?? '' %>" inputmode="decimal"></label>
+      <label>Longitude <input name="longitude" value="<%= b.longitude ?? '' %>" inputmode="decimal"></label>
+    </div>
+    <label>Description <textarea name="description" rows="2" maxlength="2000"><%= b.description || '' %></textarea></label>
+    <label>Status <select name="isActive"><option value="on">Active</option><option value="off" <%= b.is_active === false ? 'selected' : '' %>>Inactive</option></select></label>
+    <button class="button" type="submit"><%= b.business_id ? 'Save business' : 'Create business' %></button>
+  </form>
+<% }; %>
+<% if (manage) { %><details class="card"><summary>Add business</summary><% businessForm({}); %></details><% } %>
+<p class="small muted"><%= businesses.length %> <%= businesses.length === 1 ? 'business' : 'businesses' %></p>
+<% for (const b of businesses) { %>
+  <section class="card">
+    <h2 class="h3"><%= b.display_name %></h2>
+    <p><%= b.is_active ? 'Active' : 'Inactive' %> · <%= b.pillar_name %><% if (b.province) { %> · <%= b.province %><% } %></p>
+    <% if (b.latitude != null && b.longitude != null) { %><p class="small muted">Map location <%= b.latitude %>, <%= b.longitude %></p><% } %>
+    <% if (b.description) { %><p><%= b.description %></p><% } %>
+    <% if (manage) { %><details><summary>Edit business</summary><% businessForm(b); %></details><% } %>
+  </section>
+<% } %>
+<%- include('partials/foot') %>

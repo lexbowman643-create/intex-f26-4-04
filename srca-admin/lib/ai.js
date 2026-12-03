@@ -143,6 +143,7 @@ function safeEntries(entries) {
   const number = value => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
   return entries.filter(e => Number.isSafeInteger(e.id) && e.id > 0).map(e => ({
     id: e.id, employees: number(e.employees), hoursWorked: number(e.hoursWorked),
+    peopleServed: number(e.peopleServed), entryType: e.entryType === 'people_served' ? 'people_served' : 'business_metrics',
   }));
 }
 
@@ -210,7 +211,14 @@ async function draftReply(contact, inquiry, staffName) {
 // Only numeric source records and safe identifiers are sent to the model.
 
 function newsletterRules({ periodLabel, entries }) {
-  const lines = safeEntries(entries).map(e => '- Business report: ' + (e.employees ?? 'not reported') + ' employee positions; ' + (e.hoursWorked ?? 'not reported') + ' hours worked [entry ' + e.id + ']');
+  const lines = safeEntries(entries).map(e => {
+    const figures = e.entryType === 'people_served' ? [] : [
+      (e.employees ?? 'not reported') + ' report workers',
+      (e.hoursWorked ?? 'not reported') + ' hours worked',
+    ];
+    if (e.peopleServed != null) figures.push(e.peopleServed + ' service encounters');
+    return '- Field report: ' + figures.join('; ') + ' [entry ' + e.id + ']';
+  });
   return { title: 'SRCA update: ' + periodLabel, body: ['Dear friends,',
     'Approved field reporting for ' + periodLabel + '. Figures below describe separate reports, not unique beneficiaries or an aggregated total.',
     ...lines, 'Thank you for your support.', 'Solomon Rise & Care Association'].join('\n\n'), source: 'rules' };

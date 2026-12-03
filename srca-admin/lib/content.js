@@ -144,7 +144,7 @@ async function published(slug) {
   const result = await query(
     `SELECT i.item_type, i.slug, v.title, v.summary, v.body, v.published_at
      FROM content_items i JOIN content_versions v ON v.item_id = i.item_id AND v.published_at IS NOT NULL
-     WHERE i.slug = $1 AND i.withdrawn_at IS NULL
+     WHERE i.slug = $1 AND i.withdrawn_at IS NULL AND i.item_type <> 'business'
        AND (i.item_type <> 'story' OR (i.consent_person IS NOT NULL AND i.consent_given_at IS NOT NULL) OR i.slug = ANY($2::text[]))
      ORDER BY v.published_at DESC, v.version_id DESC LIMIT 1`,
     [slug, await originalStorySlugs()],
@@ -271,36 +271,43 @@ async function getNewsPhoto(slug, versionId) {
   return result.rows[0];
 }
 
-/**
- * Headline results for the public site, calculated only from APPROVED field
- * entries, with the date they're current to.
- */
+// Only province totals leave the staff system. The map places them at fixed
+// regional reference points rather than publishing an individual location.
+const PROVINCES = new Map([
+  ['central', 'Central'], ['choiseul', 'Choiseul'], ['guadalcanal', 'Guadalcanal'],
+  ['honiara', 'Honiara'], ['honiaracity', 'Honiara'], ['capitalterritory', 'Honiara'],
+  ['capitalterritoryhoniara', 'Honiara'],
+  ['isabel', 'Isabel'], ['santaisabel', 'Isabel'], ['makira', 'Makira-Ulawa'],
+  ['makiraulawa', 'Makira-Ulawa'], ['malaita', 'Malaita'],
+  ['rennellbellona', 'Rennell & Bellona'], ['temotu', 'Temotu'], ['western', 'Western'],
+]);
+
 async function publicResults() {
-  const businesses = await query(
-    `SELECT b.business_id, regexp_replace(b.business_name, '^Demo: ', '') AS business_name, b.province, b.start_date, b.latitude, b.longitude, p.pillar_name,
-            latest.employees, latest.period_month, latest.reviewed_at
-     FROM businesses b JOIN pillars p ON p.pillar_id = b.pillar_id
-     JOIN LATERAL (
-       SELECT e.employees, to_char(e.period_month, 'YYYY-MM') AS period_month, e.reviewed_at
-       FROM field_entries e WHERE e.business_id = b.business_id AND e.review_status = 'approved' AND e.entry_type = 'business_metrics'
-       ORDER BY e.period_month DESC NULLS LAST, e.entry_date DESC, e.reviewed_at DESC NULLS LAST, e.client_id DESC LIMIT 1) latest ON TRUE
-     WHERE b.is_active ORDER BY b.business_name`,
-  );
-  const rows = businesses.rows;
-  const reported = rows.filter(r => r.employees != null);
-  const asOf = rows.map(r => r.reviewed_at).filter(Boolean).map(d => new Date(d)).sort((a, b) => b - a)[0] || null;
+  const [businesses, services] = await Promise.all([
+    query(`SELECT b.province, b.latitude IS NOT NULL AND b.longitude IS NOT NULL AS mapped, latest.employees
+      FROM businesses b JOIN LATERAL (
+        SELECT e.employees FROM field_entries e
+        WHERE e.business_id = b.business_id AND e.review_status = 'approved' AND e.entry_type = 'business_metrics'
+        ORDER BY e.period_month DESC NULLS LAST, e.entry_date DESC, e.reviewed_at DESC NULLS LAST, e.client_id DESC LIMIT 1
+      ) latest ON TRUE WHERE b.is_active`),
+    query(`SELECT SUM(people_served)::bigint AS encounters
+      FROM field_entries WHERE review_status = 'approved' AND people_served IS NOT NULL`),
+  ]);
+
+  const byProvince = new Map();
+  const reported = businesses.rows.filter(row => row.employees != null);
+  for (const row of businesses.rows) {
+    const key = String(row.province || '').toLowerCase().replace(/province|&|\\band\\b/g, '').replace(/[^a-z]/g, '');
+    const province = PROVINCES.get(key);
+    if (row.mapped && province) byProvince.set(province, (byProvince.get(province) || 0) + 1);
+  }
+  const encounters = services.rows[0].encounters;
   return {
-    asOf,
-    peopleEmployed: reported.reduce((sum, r) => sum + Number(r.employees), 0),
-    activeBusinesses: rows.length,
+    serviceEncounters: encounters == null ? null : Number(encounters),
+    peopleEmployed: reported.reduce((sum, row) => sum + Number(row.employees), 0),
+    activeBusinesses: businesses.rows.length,
     businessesReporting: reported.length,
-    businesses: rows.map(r => ({
-      name: r.business_name, province: r.province, pillar: r.pillar_name, startDate: r.start_date,
-      latitude: r.latitude == null ? null : Math.round(Number(r.latitude) * 10) / 10, longitude: r.longitude == null ? null : Math.round(Number(r.longitude) * 10) / 10,
-      employees: r.employees, month: r.period_month,
-    })),
-    // Projects have no report association; do not imply their locations are verified.
-    projects: [],
+    locations: [...byProvince].sort(([a], [b]) => a.localeCompare(b)).map(([province, count]) => ({ province, businesses: count })),
   };
 }
 

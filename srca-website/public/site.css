@@ -397,7 +397,6 @@ button, input, textarea, select { font: inherit; }
 .map-legend, .map-detail { padding: 1.1rem 1.25rem; background: #fffdf7; border: 1px solid var(--line); border-radius: .5rem; }
 .map-legend-line { display: flex; align-items: center; gap: .55rem; font-size: .92rem; color: var(--muted); }
 .map-legend-line + .map-legend-line { margin-top: .35rem; }
-.map-sample-badge { display: inline-block; margin-bottom: .6rem; padding: .15rem .6rem; border-radius: 999px; font-size: .72rem; font-weight: 750; letter-spacing: .06em; text-transform: uppercase; background: #f3e4c4; color: #7a4a16; }
 .map-pin-sample { flex: 0 0 auto; width: .95rem; height: .95rem; border-radius: 50%; background: #c6a15d; border: 3px solid #153d32; }
 .map-asof { margin-top: .7rem; font-size: .88rem; color: var(--muted); }
 .map-asof strong { color: var(--ink); }
@@ -542,8 +541,6 @@ button, input, textarea, select { font: inherit; }
 .about-pillar-stats div { display: flex; flex-direction: column; gap: .5rem; border-top: 1px solid #244d3e40; padding-top: 1rem; }
 .about-pillar-stats dt { line-height: 1.45; }
 .about-pillar-stats dd { order: -1; margin: 0; font: clamp(2.3rem, 4vw, 3.4rem)/1.1 var(--display); color: var(--ink); }
-.about-pillar-profiles { margin-top: 2.5rem; padding-top: 1.5rem; border-top: 1px solid #244d3e40; }
-.about-pillar-profiles .data-note { margin: .75rem 0 1.5rem; }
 @media (min-width: 53rem) {
   .about-pillar-main { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .about-pillar-main--reverse figure { order: 2; }

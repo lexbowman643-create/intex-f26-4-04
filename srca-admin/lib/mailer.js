@@ -11,6 +11,8 @@
 const { query, transaction } = require('./db');
 
 const FROM = process.env.MAIL_FROM || null;
+const allowedRecipients = new Set((process.env.PROTOTYPE_MAIL_RECIPIENTS || '')
+  .split(',').map(address => address.trim().toLowerCase()).filter(Boolean));
 let ses;
 
 async function deliver(to, subject, body) {
@@ -28,10 +30,11 @@ async function deliver(to, subject, body) {
  * problems: they are recorded on the outbox row instead, so a mail outage
  * can't lose an inquiry or block a staff action.
  */
-async function send({ kind, to, subject, body, inquiryId = null, userId = null, storedSubject = subject, storedBody = body }) {
+async function send({ kind, to, subject, body, inquiryId = null, userId = null, storedSubject = subject, storedBody = body, staffSignIn = false }) {
   // storedSubject/storedBody: what the outbox keeps, when the real email holds
   // something staff shouldn't be able to read later (a sign-in code).
-  const params = [kind, to, storedSubject, storedBody, inquiryId, userId, FROM ? 'queued' : 'not_configured'];
+  const allowed = staffSignIn || allowedRecipients.has(String(to).trim().toLowerCase());
+  const params = [kind, to, storedSubject, storedBody, inquiryId, userId, FROM && allowed ? 'queued' : 'not_configured'];
   const insert = `INSERT INTO email_outbox (kind, to_address, subject, body, inquiry_id, created_by, status)
      VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING email_id`;
   const automatic = inquiryId != null && (kind === 'autoreply' || kind === 'notify');
@@ -49,6 +52,7 @@ async function send({ kind, to, subject, body, inquiryId = null, userId = null, 
   if (inserted.duplicateId) return { id: inserted.duplicateId, status: 'duplicate' };
   const id = inserted.rows[0].email_id;
   if (!FROM) return { id, status: 'not_configured' };
+  if (!allowed) return { id, status: 'blocked' };
   try {
     await deliver(to, subject, body);
   } catch (err) {
@@ -60,4 +64,4 @@ async function send({ kind, to, subject, body, inquiryId = null, userId = null, 
   return { id, status: 'sent' };
 }
 
-module.exports = { send, configured: Boolean(FROM) };
+module.exports = { send, configured: Boolean(FROM), prototypeDeliveryEnabled: allowedRecipients.size > 0 };

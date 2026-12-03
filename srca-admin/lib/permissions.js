@@ -52,6 +52,8 @@ const PERMISSIONS = {
 
   // Administration
   'users.manage': ['admin'],
+  'businesses.view': ['admin', 'editor', 'field'],
+  'businesses.manage': ['admin'],
   'audit.view': ['admin'],
   'settings.manage': ['admin'],
   'records.hardDelete': ['admin'], // everyone else archives instead

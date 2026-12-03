@@ -18,11 +18,11 @@ environment using GitHub OIDC. Manual dispatch is permitted from main only.
 From the repository root, run `npm install`, then `npm start` (PowerShell may
 require `npm.cmd`). Open http://localhost:3001: public pages at `/`, staff at
 `/admin`, and the offline field app at `/app/`. `PORT` overrides 3001.
-Before the first test run, use `npx playwright install chromium` (CI also installs
+Before the first test run, use `npx playwright install chromium webkit` (CI also installs
 browser system dependencies). `npm test` runs integration, production-configuration,
 and real HTTPS browser form/security checks. `npm run test:unit` runs without a browser.
 The existing folder-level preview commands still work. Without database
-configuration, development uses the existing demo accounts. Production never does.
+configuration, local development can use in-memory fixtures with password sign-in. Production requires PostgreSQL.
 
 The deployment entry point is `srca-admin/server.js`. Bundle the repository
 contents with the root package.json/package-lock.json and both application
@@ -49,99 +49,31 @@ No build step or second Node process is needed.
 - Configure HTTPS and the load balancer health-check path `/health` (HTTP 200).
   This is liveness only: it bypasses redirects, sessions and database queries.
   Database outages leave public pages/health available; staff database operations
-  fail rather than saving demo data. Invalid production configuration prevents startup.
+  return an error rather than saving records to temporary storage. Invalid production configuration prevents startup.
 - Keep secrets in deployment settings/secret storage, never in the bundle.
   Production ignores the development `.env` file.
 
-### After pulling database changes
+### Database maintenance
 
-Deploys never change the database. When a commit changes `srca-admin/db/schema.sql`
-(new tables or columns), rerun it once on RDS as `srca_owner`. It is safe to rerun:
-everything uses IF NOT EXISTS / ON CONFLICT, and no data is dropped. Until then, pages
-that need the new tables show "This page needs a database update" and name the table.
+The production application uses the existing PostgreSQL database. Application deployments do not apply SQL. Treat `srca-admin/db/schema.sql` as initialization for an empty database. It contains migration-era cleanup statements, so replaying it against populated RDS is unsafe. Review and coordinate any narrowly scoped upgrade with the database owner before applying it. The operational unification uses existing tables and columns.
 
-```bash
-export PGHOST=YOUR-RDS-ENDPOINT PGPORT=5432 PGDATABASE=intex PGUSER=srca_owner
-export PGSSLMODE=verify-full PGSSLROOTCERT="$PWD/certs/global-bundle.pem"
-psql -W -v ON_ERROR_STOP=1 --single-transaction -f srca-admin/db/owner-defaults.sql -f srca-admin/db/schema.sql
-```
+### Staff workflows and metric definitions
 
-The News publishing feature adds two columns to `content_versions` for versioned
-story photos. Apply the schema update before deploying that feature. Existing
-published stories with active consent appear in News, with a default photo if
-they have no upload.
+| Measure | Source and action |
+| --- | --- |
+| People served | Sum of recorded service encounters on approved reports in scope. A repeat encounter may count again. Staff select **People served** for pillar-only activity or enter a count on a business report. |
+| Active businesses | Count of active business rows in scope. **Businesses** manages names, locations, pillars and activation. A business appears on the map once it has coordinates and an eligible approved business report. |
+| Total employees | One identity per active Staff account in scope. Add or deactivate that account in **Staff accounts**. Manager and Admin roles are excluded. The database has no roster for workers without Staff accounts. |
+| Approved field entries | Every approved report in the same scope as the filtered **Field entries** page. Review, rejection and reopening change the totals immediately. |
+| Field review progress | Approved plus rejected reports divided by all submitted reports in scope. Pending reports remain in the denominator. Empty populations have no percentage. |
+| Inquiry completion | Completed contacts divided by unarchived contacts with a non-spam inquiry. Duration runs from the first qualifying inquiry to recorded completion. Open work uses New, Contacted and In conversation. |
+| Donations and donors | One history of all confirmed gifts, including renewals and historical providers. Confirmed USD amounts less refunds form the net total. Identified donors are distinct normalized donor email identities, with a linked contact as fallback. Refunds adjust net value; the confirmed transaction stays in history. Status and dates filter both the history and CSV. Stripe accepts sandbox credentials only. |
 
-### Initialize the existing RDS database
+The dashboard links to the records behind its headline totals. The reports and inquiry completion panels show observed progress without assuming target values. Historical November 2026 figures are managed in **Site Content → Historical impact figures**, separately from field reports. Public business counts use the latest eligible approved report for each active business. The map groups eligible activity by province. Names, exact locations, report months and per-business worker counts stay in the staff portal. Public worker counts are report snapshots, so a person can appear in more than one snapshot and those figures differ from the employee roster. Public service encounters use the same approved-report calculation as the global staff total. The legacy Projects table has no report link, so it does not drive map pins.
 
-The existing AWS setup is complete: all three roles and all ten tables exist.
-During setup, assigning default privileges as `postgres` failed. Connecting as
-`srca_owner`, assigning its default privileges, and then running schema.sql
-succeeded. No rerun or AWS changes are needed for that initialized database.
-The steps below document that working order for future initialization.
+CRM classification and draft replies use minimized inputs and retain human review. Newsletter figures are rendered from approved cited reports, with AI used to select source IDs and a deterministic fallback when unavailable. Outbound prototype communications require an exact address in `PROTOTYPE_MAIL_RECIPIENTS`. Staff sign-in codes use the configured staff email flow. Consent and archive rules still apply.
 
-The application's exact role name is **`srca_app`**. `srca_owner` owns schema
-objects and `srca_readonly` is for reports. The following are manual PowerShell
-commands, not actions taken by the integration. Run from the repository root
-on a machine allowed to reach RDS, with PostgreSQL `psql` installed.
-Use the existing database **intex**. roles.sql grants access to the currently
-connected database using psql's DBNAME variable. It preserves existing role
-names and passwords, creating only missing roles. The same least-privilege
-grants remain in place. No RDS instance or database is recreated.
-
-```powershell
-$env:PGHOST = 'YOUR-RDS-ENDPOINT'
-$env:PGPORT = '5432'
-$env:PGDATABASE = 'intex'
-$env:PGSSLMODE = 'verify-full'
-$env:PGSSLROOTCERT = (Resolve-Path 'certs/global-bundle.pem').Path
-$env:PGUSER = 'YOUR-RDS-MASTER-USER'
-psql -W -v ON_ERROR_STOP=1 -c "SELECT rolname FROM pg_roles WHERE rolname IN ('srca_owner','srca_app','srca_readonly');"
-```
-
-Apply the role/grant script as master. Use the prompts below only for missing
-roles; existing passwords are never changed. Prompts keep passwords out of
-command arguments, but input is visible on screen:
-
-```powershell
-psql -W -v ON_ERROR_STOP=1
-```
-
-Inside psql (master password is prompted by `-W`):
-
-```text
-\prompt 'Owner password: ' owner_pw
-\prompt 'Application password: ' app_pw
-\prompt 'Read-only password: ' ro_pw
-\i srca-admin/db/roles.sql
-\q
-```
-
-Reconnect as `srca_owner` and run **owner-defaults.sql before schema.sql**.
-Do not run owner-defaults.sql as `postgres`: the RDS master is not the object
-owner. Default privileges affect future objects only, so running them after
-table creation does not retroactively grant table access. The scripts do not
-change existing role passwords or broaden the application's audit permissions.
-
-Run the existing schema as its owner, then create the first administrator using
-the application role. The schema also inserts four sample businesses; review
-those before launch. Existing tables/data are not dropped. The schema preserves
-the application's append-only audit permissions by revoking UPDATE/DELETE there.
-
-```powershell
-$env:PGUSER = 'srca_owner'
-psql -W -v ON_ERROR_STOP=1 --single-transaction -f srca-admin/db/owner-defaults.sql -f srca-admin/db/schema.sql
-$env:PGUSER = 'srca_app'
-$appPassword = Read-Host 'Application database password' -AsSecureString
-$env:PGPASSWORD = [System.Net.NetworkCredential]::new('', $appPassword).Password
-npm.cmd --prefix srca-admin run db:admin -- "Full Name" admin@example.org
-Remove-Item Env:PGPASSWORD
-```
-
-Alternatively, with owner credentials in environment variables,
-`npm --prefix srca-admin run db:setup` runs owner-defaults.sql followed by
-schema.sql in one transaction. It rejects a connection using another role.
-Clear conflicting RDS_* variables when using PG* variables: RDS_* takes precedence
-in the Node scripts. Never run db:demo-users against production.
+See the [admin guide](srca-admin/README.md), [payment safeguards](docs/donations.md), and [deployment and rollback](docs/deployment.md).
 
 ## IS 404 pull request workflow
 

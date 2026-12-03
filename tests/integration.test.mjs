@@ -133,7 +133,8 @@ test('public pages, assets, reserved routes and standalone preview', async t => 
   assert.equal(await (await fetch(standalone)).text(), home);
 });
 test('staff session, CSRF, admin pages and field entry sync', async t => {
-  const base = await start(t, { DEV_LOGIN: 'on' });
+  const base = await start(t);
+  const { waitForCode } = require('./fixtures/email-code.cjs');
   let cookie = '';
   async function request(route, options = {}) {
     const res = await fetch(base + route, { ...options, redirect: 'manual', headers: { Cookie: cookie, ...options.headers } });
@@ -144,10 +145,15 @@ test('staff session, CSRF, admin pages and field entry sync', async t => {
   const login = await request('/login');
   const html = await login.text();
   const token = html.match(/name="_csrf" value="([^"]+)"/)[1];
-  assert.equal((await request('/dev-login', { method: 'POST' })).status, 403);
-  const signedIn = await request('/dev-login', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ _csrf: token, email: 'admin@srca.test' }) });
+  assert.equal((await request('/login', { method: 'POST' })).status, 403);
+  const credentials = { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' } };
+  const password = await request('/login', { ...credentials, body: new URLSearchParams({ _csrf: token, email: 'admin@srca.test', password: 'srca-demo-password' }) });
+  assert.equal(password.headers.get('location'), '/login/code');
+  const codeToken = (await (await request('/login/code')).text()).match(/name="_csrf" value="([^"]+)"/)[1];
+  const code = await waitForCode(serverOutput.get(base), 'admin@srca.test');
+  const signedIn = await request('/login/code', { ...credentials, body: new URLSearchParams({ _csrf: codeToken, code }) });
   assert.equal(signedIn.status, 302);
-  for (const route of ['/admin', '/admin/users', '/admin/entries', '/admin/audit', '/admin/exports', '/admin/content', '/account']) assert.equal((await request(route)).status, 200, route);
+  for (const route of ['/admin', '/admin/users', '/admin/businesses', '/admin/employees', '/admin/entries', '/admin/audit', '/admin/exports', '/admin/content', '/account']) assert.equal((await request(route)).status, 200, route);
   const session = await (await request('/api/app/session')).json();
   assert.equal(session.user.role, 'admin');
   assert.equal((await request('/api/app/reference')).status, 200);
@@ -400,10 +406,10 @@ test('turning testing off invalidates sessions that skipped MFA', () => {
   assert.equal(result.status, 0, result.stderr);
 });
 
-test('local demo buttons stay enabled by default and DEV_LOGIN=off hides them', async t => {
+test('legacy DEV_LOGIN setting cannot restore passwordless sign-in', async t => {
   for (const flag of ['', 'off']) {
     const base = await start(t, { DEV_LOGIN: flag });
     const html = await (await fetch(base + '/login')).text();
-    assert.equal(html.includes('action="/dev-login"'), flag !== 'off');
+    assert.equal(html.includes('action="/dev-login"'), false);
   }
 });

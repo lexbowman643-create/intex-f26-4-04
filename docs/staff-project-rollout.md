@@ -6,7 +6,7 @@ The production staff project migration has already been applied and verified. Th
 
 1. Rehearse on a restored database copy and verify the four legacy sample rows identified by name, pillar and province in `srca-admin/db/staff-project-upgrade.sql`. The migration marks these shipped fictional samples as demo data and leaves their reports intact.
 2. Apply `srca-admin/db/staff-project-upgrade.sql` as the schema owner before releasing the application. Run the entire file as one transaction. Existing staff retain their restrictions. New field accounts explicitly store either an assigned pillar or the all-pillar grant. Managers and admins derive cross-pillar access from their existing roles.
-3. Review the active reporting catalog at **Settings → Field reporting projects** and add verified SRCA projects there. The older **Projects** list has no field-report association. The map uses eligible approved business reports with coordinates. Recording still uses the original report IDs, so queued reports and photo uploads can continue.
+3. Review the active reporting catalog at **Businesses** and add verified SRCA projects there. The older **Projects** list has no field-report association. The map shows province-level reporting areas from eligible approved business reports with catalog coordinates. Recording still uses the original report IDs, so queued reports and photo uploads can continue.
 
 Manager approval requires a different reviewer on reports the manager submitted. Admin override follows the existing audit trail. Managers keep CRM, inquiry completion metrics, content publishing and operational reporting access. Financial, account and security settings keep their existing admin restrictions.
 

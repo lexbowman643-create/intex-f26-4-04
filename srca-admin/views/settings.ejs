@@ -18,48 +18,9 @@
   <dl class="facts small">
     <dt>AI</dt><dd><%= status.aiKey ? `${status.aiName} connected` : 'Not connected' %><%= status.aiKey && values.ai_enabled !== 'on' ? ' · switched off here' : '' %></dd>
     <dt>Donations</dt><dd><%= status.payments %></dd>
-    <dt>Email</dt><dd><%= status.mail ? `Sending as ${status.mailFrom}` : 'Not connected. Emails are saved in the outbox but not delivered.' %></dd>
+    <dt>Email</dt><dd><%= status.mail ? `Staff sign-in delivery is configured. Other messages require an approved recipient.` : 'Not connected. Emails are saved in the outbox but not delivered.' %></dd>
   </dl>
-  <p class="small muted">These are environment properties on the server (Beanstalk → Configuration). Keys are never shown here.</p>
 </aside>
 </div>
 
-<% const rows = (kind, list, isBusiness) => { %>
-  <div class="table-wrap">
-  <table>
-    <thead><tr><th scope="col">Name</th><th scope="col">Pillar</th><th scope="col">Province</th><th scope="col">Map location</th><% if (isBusiness) { %><th scope="col">Started</th><% } %><th scope="col">Active</th><th scope="col"></th></tr></thead>
-    <tbody>
-    <% list.forEach(item => { const id = isBusiness ? item.business_id : item.project_id; const name = isBusiness ? item.display_name || item.business_name : item.project_name; const formId = `${kind}-${id}`; %>
-      <tr>
-        <td><input form="<%= formId %>" name="name" value="<%= name %>" aria-label="Name" required><% if (isBusiness) { %><br><span class="small muted"><%= item.entries %> field entries</span><% } %></td>
-        <td><select form="<%= formId %>" name="pillarId" aria-label="Pillar"><% pillars.forEach(p => { %><option value="<%= p.id %>" <%= item.pillar_id === Number(p.id) ? 'selected' : '' %>><%= p.name %></option><% }) %></select></td>
-        <td><input form="<%= formId %>" name="province" value="<%= item.province || '' %>" aria-label="Province"></td>
-        <td><input form="<%= formId %>" name="latitude" value="<%= item.latitude ?? '' %>" aria-label="Latitude" placeholder="lat" inputmode="decimal" size="8"> <input form="<%= formId %>" name="longitude" value="<%= item.longitude ?? '' %>" aria-label="Longitude" placeholder="long" inputmode="decimal" size="8"></td>
-        <% if (isBusiness) { %><td><input form="<%= formId %>" type="date" name="startDate" value="<%= item.start_date ? new Date(item.start_date).toISOString().slice(0, 10) : '' %>" aria-label="Start date"></td><% } %>
-        <td><select form="<%= formId %>" name="isActive" aria-label="Active"><option value="on" <%= item.is_active ? 'selected' : '' %>>Yes</option><option value="off" <%= item.is_active ? '' : 'selected' %>>No</option></select></td>
-        <td><form id="<%= formId %>" method="post" action="/admin/settings/<%= kind %>/<%= id %>"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="button button--small" type="submit">Save</button></form></td>
-      </tr>
-    <% }) %>
-    </tbody>
-  </table>
-  </div>
-  <form method="post" action="/admin/settings/<%= kind %>/new" class="toolbar card" style="margin-top: .75rem">
-    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-    <label>Name <input name="name" required></label>
-    <label>Pillar <select name="pillarId"><% pillars.forEach(p => { %><option value="<%= p.id %>" <%= isBusiness && Number(p.id) === 3 ? 'selected' : '' %>><%= p.name %></option><% }) %></select></label>
-    <label>Province <input name="province"></label>
-    <label>Latitude <input name="latitude" inputmode="decimal" size="8"></label>
-    <label>Longitude <input name="longitude" inputmode="decimal" size="8"></label>
-    <% if (isBusiness) { %><label>Started <input type="date" name="startDate"></label><% } %>
-    <button class="button button--small" type="submit">Add</button>
-  </form>
-<% } %>
-
-<h2 class="h3" id="businesses">Field reporting projects</h2>
-<p class="small muted">The list field staff choose from in the app. Real project locations feed the public impact map. Deactivate a project to remove it from the field picker and retain its reports.</p>
-<% rows('businesses', businesses, true) %>
-
-<h2 class="h3" id="projects">Projects</h2>
-<p class="small muted">Schools, water systems, shelters and other project sites, for visit and people-served reports.</p>
-<% rows('projects', projects, false) %>
 <%- include('partials/foot') %>

@@ -3,11 +3,12 @@
   <% if (can('entries.review') && conflictCount) { %><a class="button" href="/admin/entries/conflicts"><%= conflictCount %> sync <%= conflictCount === 1 ? 'conflict' : 'conflicts' %> to resolve</a><% } %>
 </div>
 <% if (flash) { %><p class="alert alert--<%= flash.type %>" role="<%= flash.type === 'error' ? 'alert' : 'status' %>"><%= flash.message %></p><% } %>
-<p class="muted">Entries synced from the field app<% if (user.role === 'field') { %> for <%= user.pillarName %><% } %>. Only approved entries count toward public results.</p>
+<p class="muted">Entries synced from the field app<% if (user.role === 'field') { %> for <%= user.pillarName %><% } %>. Approved reports are eligible for public reporting.</p>
 <nav class="filters" aria-label="Filter by status">
-  <a href="/admin/entries"<%- !status ? ' aria-current="true"' : '' %>>All</a>
-  <% statuses.forEach(s => { %><a href="/admin/entries?status=<%= s %>"<%- status === s ? ' aria-current="true"' : '' %>><%= s[0].toUpperCase() + s.slice(1) %></a><% }) %>
+  <a href="<%= link(null) %>"<%- !status ? ' aria-current="true"' : '' %>>All</a>
+  <% statuses.forEach(s => { %><a href="<%= link(s) %>"<%- status === s ? ' aria-current="true"' : '' %>><%= s[0].toUpperCase() + s.slice(1) %></a><% }) %>
 </nav>
+<% if (serviceOnly) { %><p>Reports with a people-served count · <a href="/admin/entries<%= status ? '?status=' + status : '' %>">Clear report filter</a></p><% } %>
 <% if (!entries.length) { %>
   <p class="note">No entries<%= status ? ` with status “${status}”` : '' %> yet. They appear here as soon as a phone syncs.</p>
 <% } else { %>
@@ -15,15 +16,16 @@
 <% } else { %><p class="small muted"><%= pager.total %> <%= pager.total === 1 ? 'entry' : 'entries' %><%= pager.pages > 1 ? ` · showing ${(pager.page - 1) * 25 + 1}–${(pager.page - 1) * 25 + entries.length}` : '' %></p><% } %>
 <div class="table-wrap">
 <table>
-  <thead><tr><th scope="col">Business and month</th><th scope="col">Employees</th><th scope="col">Hours</th><th scope="col">Photos</th><th scope="col">Recorded</th><th scope="col">Review</th></tr></thead>
+  <thead><tr><th scope="col">Activity and month</th><th scope="col">People served</th><th scope="col">Report workers</th><th scope="col">Hours</th><th scope="col">Photos</th><th scope="col">Recorded</th><th scope="col">Review</th></tr></thead>
   <tbody>
   <% entries.forEach(e => { %>
     <tr id="entry-<%= e.clientId %>">
-      <td><strong><%= e.businessName %></strong> <span class="small muted">#<%= e.id %></span><br><span class="small muted"><%= new Date(e.periodMonth + '-01T12:00:00').toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) %></span>
+      <td><strong><%= e.businessName || "Service activity" %></strong> <span class="small muted">#<%= e.id %></span><br><span class="small muted"><%= e.periodMonth ? new Date(e.periodMonth + '-01T12:00:00').toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) : e.entryDate %></span>
         <% if (e.note) { %><br><span class="small"><%= e.note %></span><% } %></td>
-      <td><%= e.employees %>
-        <% if (e.workers && e.workers.length) { %><ul class="plain small muted"><% e.workers.forEach(w => { %><li><%= w.name %> · <%= Number(w.hours).toLocaleString('en-US') %> h</li><% }) %></ul><% } else if (e.employees != null) { %><br><span class="small muted">total typed in</span><% } %></td>
-      <td><%= Number(e.hoursWorked).toLocaleString('en-US') %></td>
+      <td><%= e.peopleServed ?? "—" %></td>
+      <td><%= e.employees ?? "—" %>
+        <% if (e.workers && e.workers.length) { %><ul class="plain small muted"><% e.workers.forEach(w => { %><li><%= w.name %> · <%= Number(w.hours).toLocaleString('en-US') %> h</li><% }) %></ul><% } else if (e.employees != null) { %><br><span class="small muted"><%= e.hoursFrom === "clock" ? "from time clock" : "reported total" %></span><% } %></td>
+      <td><%= e.hoursWorked == null ? "—" : Number(e.hoursWorked).toLocaleString('en-US') %></td>
       <td>
         <% if (!e.photos.length) { %><span class="muted">None</span><% } %>
         <div class="thumbs">
@@ -36,7 +38,7 @@
           <span class="small muted">Consent: <%= people.map(c => c.isChild ? `${c.personName} (child; guardian ${c.guardianName})` : c.personName).join(', ') %></span>
         <% } %>
       </td>
-      <td class="small"><%= e.recordedByName %><br><%= e.entryDate %><br><%= e.latitude == null ? 'No location' : `${e.latitude.toFixed(4)}, ${e.longitude.toFixed(4)}` %></td>
+      <td class="small"><%= e.recordedByName %><br><%= e.entryDate %><br><%= e.latitude == null || e.longitude == null ? 'No location' : `${e.latitude.toFixed(4)}, ${e.longitude.toFixed(4)}` %></td>
       <td>
         <span class="status status--<%= e.reviewStatus %>"><%= e.reviewStatus %></span><% if (e.version > 1) { %> <span class="small muted">v<%= e.version %></span><% } %>
         <% if (e.reviewedByName && e.reviewStatus !== 'pending') { %><br><span class="small muted">by <%= e.reviewedByName %><%= e.reviewedBy === e.recordedBy ? ' (self)' : '' %></span><% } %>
@@ -45,6 +47,7 @@
           <form method="post" action="/admin/entries/<%= e.clientId %>/review" class="review-form">
             <input type="hidden" name="_csrf" value="<%= csrfToken %>">
             <input type="hidden" name="returnStatus" value="<%= status || '' %>">
+            <input type="hidden" name="returnMeasure" value="<%= serviceOnly ? 'people-served' : '' %>">
             <input type="hidden" name="returnPage" value="<%= pager.page > 1 ? pager.page : '' %>">
             <% if (e.reviewStatus === 'pending') { %>
               <label class="sr-only" for="note-<%= e.clientId %>">Note for the field worker</label>

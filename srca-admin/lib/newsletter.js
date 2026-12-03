@@ -10,12 +10,18 @@ const mailer = require('./mailer');
 
 const text = (value, max) => String(value == null ? '' : value).trim().slice(0, max);
 
+// A service report may be pillar-only. A business snapshot needs an active
+// business. This same rule is used for drafting and citation validation.
+const eligibleSource = `e.review_status = 'approved' AND (
+  (e.entry_type = 'people_served' AND e.people_served IS NOT NULL)
+  OR (e.entry_type = 'business_metrics' AND b.is_active))`;
+
 /** The material an issue is written from. */
 async function sources(start, end) {
   const entries = await query(
-    `SELECT e.entry_id AS id, e.employees, e.hours_worked::float AS "hoursWorked"
-     FROM field_entries e JOIN businesses b ON b.business_id = e.business_id
-     WHERE e.review_status = 'approved' AND b.is_active AND e.entry_type = 'business_metrics'
+    `SELECT e.entry_id AS id, e.employees, e.hours_worked::float AS "hoursWorked", e.people_served AS "peopleServed", e.entry_type AS "entryType"
+     FROM field_entries e LEFT JOIN businesses b ON b.business_id = e.business_id
+     WHERE ${eligibleSource}
        AND e.entry_date BETWEEN $1::date AND $2::date ORDER BY e.entry_date, e.entry_id`, [start, end]);
   return { entries: entries.rows, stories: [] };
 }
@@ -56,7 +62,7 @@ async function get(id) {
 async function badCitations(body) {
   const ids = [...new Set([...String(body).matchAll(/\[entry (\d+)\]/g)].map(m => Number(m[1])))];
   if (!ids.length) return { ids, bad: [] };
-  const result = await query(`SELECT e.entry_id FROM field_entries e JOIN businesses b ON b.business_id=e.business_id WHERE e.entry_id = ANY($1) AND e.review_status = 'approved' AND b.is_active AND e.entry_type = 'business_metrics'`, [ids]);
+  const result = await query(`SELECT e.entry_id FROM field_entries e LEFT JOIN businesses b ON b.business_id=e.business_id WHERE e.entry_id = ANY($1) AND ${eligibleSource}`, [ids]);
   const ok = new Set(result.rows.map(r => r.entry_id));
   return { ids, bad: ids.filter(id => !ok.has(id)) };
 }
@@ -160,7 +166,7 @@ async function deliver(id, userId, publicOrigin) {
   for (const r of recipients.rows) {
     const url = `${publicOrigin}/api/public/newsletter/unsubscribe?c=${r.contact_id}&t=${unsubscribeToken(r.contact_id)}`;
     const result = await mailer.send({ kind: 'other', to: r.email, subject: issue.title, body: emailBody(issue, url), userId });
-    const status = result.status === 'sent' ? 'sent' : result.status === 'not_configured' ? 'not_configured' : 'failed';
+    const status = result.status === 'sent' ? 'sent' : ['not_configured', 'blocked'].includes(result.status) ? 'not_configured' : 'failed';
     await query(
       `INSERT INTO newsletter_deliveries (issue_id, contact_id, status) VALUES ($1, $2, $3) ON CONFLICT (issue_id, contact_id) DO NOTHING`,
       [id, r.contact_id, status],

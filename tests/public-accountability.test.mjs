@@ -14,9 +14,9 @@ async function render(url) {
 test('accountability explains real reporting limits and identifies missing documentation', async () => {
   const html = await render('/accountability');
   for (const text of ['Pending and rejected reports are excluded', 'not an independent audit',
-    'Employee positions are not a count of unique people', 'November 2026', 'latest approval date',
+    'A person served in two activities may be counted twice', 'November 2026', 'grouped by province',
     'does not currently publish a verified board roster', 'No verified financial allocation percentages',
-    'Sandbox and demonstration activity is not a real donation', 'private field notes']) assert.ok(html.includes(text), text);
+    'No real donations are processed', 'private field notes']) assert.ok(html.includes(text), text);
   for (const url of ['/about', '/', '/donate', '/privacy-policy', '/terms-and-conditions', '/contact',
     '/contact?subject=Donor%20or%20funder']) assert.ok(html.includes(`href="${url}"`), url);
 });

@@ -82,7 +82,7 @@
 
   function businessName(entry) {
     const b = reference && reference.businesses.find(x => Number(x.id) === Number(entry.data.businessId));
-    return (b && b.name) || (entry.server && entry.server.businessName) || 'Business';
+    return (b && b.name) || (entry.server && entry.server.businessName) || (entry.data?.entryType === 'people_served' ? 'People served' : 'Business');
   }
 
   /** The words and color shown for an entry's state. */
@@ -198,8 +198,8 @@
         </svg>
       </section>
       <nav class="actions-list" aria-label="Main">
-        <a class="action action--primary" href="#/new">${icon('record')}<span><strong>Record work</strong><small>Project activity and supporting photos</small></span>${icon('chev', 'chev')}</a>
-        ${user.canClock ? `<a class="action ${openShift ? 'action--on' : ''}" href="#/clock">${icon('clock')}<span><strong>${openShift ? 'Clocked in' : 'Clock in'}</strong><small>${openShift ? `${esc(shiftBusiness(openShift))} · since ${esc(clockTime(openShift.clockIn))}` : 'Start your shift at a project'}</small></span>${icon('chev', 'chev')}</a>` : ''}
+        <a class="action action--primary" href="#/new">${icon('record')}<span><strong>Record work</strong><small>Field activity and supporting photos</small></span>${icon('chev', 'chev')}</a>
+        ${user.canClock ? `<a class="action ${openShift ? 'action--on' : ''}" href="#/clock">${icon('clock')}<span><strong>${openShift ? 'Clocked in' : 'Clock in'}</strong><small>${openShift ? `${esc(shiftBusiness(openShift))} · since ${esc(clockTime(openShift.clockIn))}` : 'Start your shift at a business'}</small></span>${icon('chev', 'chev')}</a>` : ''}
         <a class="action" href="#/entries">${icon('list')}<span><strong>My records</strong><small>${mine.length ? `${mine.length} on this phone` : 'Nothing recorded yet'}</small></span>${icon('chev', 'chev')}</a>
         ${user.workspace === '/admin' ? '<a class="button button--quiet" href="/admin">Switch view · Management Dashboard</a>' : ''}
       </nav>
@@ -270,7 +270,8 @@
       ${entry.state === 'invalid' ? `<div class="alert" role="alert"><p>The server couldn’t accept this entry:</p><ul>${(entry.errors || []).map(e => `<li>${esc(e)}</li>`).join('')}</ul></div>` : ''}
       ${entry.state === 'conflict' ? `<p class="alert">Someone else changed this entry before yours was sent. <a href="#/conflict/${entry.clientId}">Choose which version to keep</a></p>` : ''}
       <dl class="facts">
-        <div><dt>Employees</dt><dd>${d.employees == null ? '—' : esc(d.employees)}</dd></div>
+        <div><dt>People served</dt><dd>${esc(d.peopleServed ?? '—')}</dd></div>
+        <div><dt>Report workers</dt><dd>${d.employees == null ? '—' : esc(d.employees)}</dd></div>
         <div><dt>Hours worked</dt><dd>${d.hoursWorked == null ? '—' : esc(d.hoursWorked)}</dd></div>
         <div><dt>Date</dt><dd>${esc(shortDate(d.entryDate))}</dd></div>
         <div><dt>Location</dt><dd>${d.latitude == null ? 'Not recorded' : `${Number(d.latitude).toFixed(4)}, ${Number(d.longitude).toFixed(4)}`}</dd></div>
@@ -388,7 +389,7 @@
           <label class="field">${icon('shop')}<span class="field-body"><span class="field-label">Business</span>
             <select id="clock-business">${businesses.map(b => `<option value="${b.id}" ${Number(last) === Number(b.id) ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></span></label>
           <button class="big-button" type="button" data-clock-in>${icon('clock')} Clock in</button>
-        </section>` : '<p class="alert">This phone doesn’t have the list of projects yet. Connect once to download it.</p>'}
+        </section>` : '<p class="alert">This phone doesn’t have the list of businesses yet. Connect once to download it.</p>'}
       <dl class="facts">
         <div><dt>This week</dt><dd>${esc(hoursText(week * 3600000))}</dd></div>
         <div><dt>This month</dt><dd>${esc(hoursText(month * 3600000))}</dd></div>
@@ -441,7 +442,8 @@
   const COMPARE = [
     ['Business', e => businessName({ data: e, server: e })],
     ['Date', e => e.entryDate],
-    ['Employees', e => e.employees],
+    ['People served', e => e.peopleServed],
+    ['Report workers', e => e.employees],
     ['Hours worked', e => e.hoursWorked],
     ['Note', e => e.note || '—'],
   ];
@@ -471,7 +473,7 @@
   // ── New / edit entry form ─────────────────────────────────────────────────
 
   function projectOptions(pillarId, selected) {
-    return '<option value="">Choose a project</option>' + reference.businesses.filter(project => Number(project.pillarId) === Number(pillarId))
+    return '<option value="">Choose a business</option>' + reference.businesses.filter(project => Number(project.pillarId) === Number(pillarId))
       .map(project => `<option value="${project.id}" ${Number(selected) === Number(project.id) ? 'selected' : ''}>${esc(project.name)}</option>`).join('');
   }
 
@@ -501,17 +503,23 @@
       .map(id => ({ id, name: names[id] || 'Pillar ' + id }));
     const restricted = user.pillarId != null && !user.allPillars;
     const selectedPillar = reference.businesses.find(p => Number(p.id) === Number(d.businessId))?.pillarId
-      || (restricted ? user.pillarId : null);
+      || (restricted ? user.pillarId : d.pillarId);
     const options = projectOptions(selectedPillar, d.businessId);
     if (seq !== renderSeq) return;
     paint(`${appBar(clientId ? 'Edit record' : 'Record work', clientId ? `#/entry/${clientId}` : '#/')}<div class="sheet">
-      <h2 class="sheet-title">Record project activity</h2>
+      <h2 class="sheet-title">Record field activity</h2>
       <div id="form-errors" class="alert" role="alert" tabindex="-1" hidden></div>
       <form id="entry-form" class="form" novalidate>
         ${restricted ? '' : `<label class="field"><span class="field-body"><span class="field-label">Pillar</span>
           <select data-report-pillar required><option value="">Choose a pillar</option>${pillars.map(p => `<option value="${p.id}" ${Number(p.id) === Number(selectedPillar) ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></span></label>`}
-        <label class="field">${icon('shop')}<span class="field-body"><span class="field-label">Project</span>
-          <select name="businessId" required ${selectedPillar ? '' : 'disabled'}>${options}</select></span></label>
+        <label class="field">${icon('shop')}<span class="field-body"><span class="field-label">Business</span>
+          <select name="businessId" ${selectedPillar ? '' : 'disabled'}>${options}</select>
+          <span class="hint">Required for business activity. Optional for people-served reports.</span></span></label>
+        <label class="field"><span class="field-body"><span class="field-label">Report type</span>
+          <select name="entryType"><option value="business_metrics">Business activity</option><option value="people_served" ${d.entryType === 'people_served' ? 'selected' : ''}>People served</option></select></span></label>
+        <label class="field"><span class="field-body"><span class="field-label">People served</span>
+          <input type="number" name="peopleServed" min="0" max="1000000" step="1" inputmode="numeric" value="${esc(d.peopleServed ?? '')}">
+          <span class="hint">Enter the number of service encounters for this activity. Someone served again in another activity may be counted again.</span></span></label>
         <label class="field">${icon('calendar')}<span class="field-body"><span class="field-label">Date</span>
           <input type="date" name="entryDate" value="${esc(d.entryDate)}" max="${today()}" required></span></label>
         <div class="field field--static">${icon('pin')}<span class="field-body"><span class="field-label">Location added automatically</span><span id="gps" aria-live="polite"></span></span></div>
@@ -661,15 +669,23 @@
       entryDate: f.get('entryDate'),
       periodMonth: String(f.get('entryDate') || '').slice(0, 7) || null, // the month of the date
       note: String(f.get('note') || '').trim(),
+      entryType: f.get('entryType'),
+      pillarId: Number(form.querySelector('[data-report-pillar]')?.value || user.pillarId) || null,
+      peopleServed: f.get('peopleServed') === '' ? null : Number(f.get('peopleServed')),
     });
-    draft.data.hoursFrom = 'clock'; // the server fills in employees and hours from clock-ins
+    draft.data.hoursFrom = draft.data.entryType === 'people_served' ? 'typed' : 'clock';
   }
 
   /** The same rules the server checks (lib/entries.js), in plain words. */
   function problems() {
     const d = draft.data;
     const list = [];
-    if (!d.businessId) list.push('Choose a project.');
+    if (!d.businessId && d.entryType !== 'people_served') list.push('Choose a business.');
+    if (!d.businessId && d.entryType === 'people_served' && !d.pillarId) list.push('Choose a pillar.');
+    if ((d.peopleServed != null || d.entryType === 'people_served') &&
+        (!Number.isInteger(d.peopleServed) || d.peopleServed < 0 || d.peopleServed > 1000000)) {
+      list.push('Enter a whole number of people served between 0 and 1,000,000.');
+    }
     if (!d.entryDate) list.push('Enter the date.');
     draft.photos.forEach((p, i) => {
       const n = `Photo ${i + 1}`;
@@ -700,7 +716,6 @@
     const gps = draft.gps || {};
     entry.data = {
       ...draft.data,
-      entryType: 'business_metrics',
       recordedAt: (entry.data && entry.data.recordedAt) || now,
       latitude: draft.entry ? draft.data.latitude : gps.status === 'ok' ? gps.latitude : null,
       longitude: draft.entry ? draft.data.longitude : gps.status === 'ok' ? gps.longitude : null,

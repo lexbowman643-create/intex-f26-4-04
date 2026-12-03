@@ -51,6 +51,7 @@ async function issue(req, user) {
     `If you didn't just try to sign in, ignore this email and tell an SRCA admin: someone may know your password.\n\nSolomon Rise & Care Association`;
   const result = await mailer.send({
     kind: 'other',
+    staffSignIn: true,
     to: user.email,
     subject: `${code} is your SRCA Staff sign-in code`,
     body: body(code),

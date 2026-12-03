@@ -34,21 +34,10 @@ const attemptLimiter = rateLimit({
       error: 'Too many attempts. Wait 15 minutes and try again.',
       email: '',
       next: '',
-      devAccounts: null,
     }),
 });
 
-// ── Demo sign-in shortcut ───────────────────────────────────────────────────
-// One-click sign-in as a demo account, skipping password and MFA, so the team
-// can test and demo quickly.
-// On by default locally; production can never enable passwordless sign-in.
-const { demoLogin: DEV_LOGIN, mfaTesting: MFA_TEST_MODE } = require('../lib/auth-config');
-const DEV_ACCOUNTS = [
-  ['admin@srca.test', 'Admin'],
-  ['editor@srca.test', 'Manager'],
-  ['field@srca.test', 'Staff'],
-];
-if (DEV_LOGIN) console.warn('[auth] Demo sign-in is ON: anyone can sign in as a demo admin. Set DEV_LOGIN=off to disable.');
+const { mfaTesting: MFA_TEST_MODE } = require('../lib/auth-config');
 
 const PENDING_MINUTES = 10;
 const MAX_CODE_FAILURES = 5;
@@ -135,23 +124,8 @@ router.get(['/admin/login', '/app/login', '/field/login'], (req, res) => {
 
 router.get('/login', (req, res) => {
   if (req.user) return res.redirect(staffDestination(req.user, req.query.next));
-  res.render('auth/login', { title: 'Sign in', error: null, email: '', next: safeNext(req.query.next, ''), devAccounts: DEV_LOGIN ? DEV_ACCOUNTS : null });
+  res.render('auth/login', { title: 'Sign in', error: null, email: '', next: safeNext(req.query.next, '') });
 });
-
-if (DEV_LOGIN) {
-  router.post('/dev-login', async (req, res, next) => {
-    try {
-      const email = users.normalizeEmail(req.body.email);
-      const user = DEV_ACCOUNTS.some(([e]) => e === email) ? await users.findByEmail(email) : null;
-      if (!user || !user.isActive) return res.status(404).render('error', { title: 'Demo account not found', message: 'Demo accounts exist only when running without a database.' });
-      req.session.next = safeNext(req.body.next);
-      await audit.record(req, 'auth.devLogin', { type: 'staff_user', id: user.id });
-      await completeSignIn(req, res, user);
-    } catch (err) {
-      next(err);
-    }
-  });
-}
 
 router.post('/login', attemptLimiter, async (req, res, next) => {
   try {
@@ -169,7 +143,6 @@ router.post('/login', attemptLimiter, async (req, res, next) => {
         error: 'That email and password don’t match an active staff account.',
         email,
         next: safeNext(req.body.next, ''),
-        devAccounts: DEV_LOGIN ? DEV_ACCOUNTS : null,
       });
     }
 
@@ -293,5 +266,4 @@ router.post('/account', requireLogin, attemptLimiter, async (req, res, next) => 
   }
 });
 
-router.DEV_LOGIN = DEV_LOGIN;
 module.exports = router;

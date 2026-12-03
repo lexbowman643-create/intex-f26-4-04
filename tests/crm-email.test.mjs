@@ -6,14 +6,18 @@ const require = createRequire(new URL('../srca-admin/package.json', import.meta.
 const db = require('./lib/db');
 const { SESv2Client } = require('@aws-sdk/client-sesv2');
 
-for (const status of ['sent', 'failed', 'not_configured']) {
+for (const status of ['sent', 'failed', 'not_configured', 'blocked']) {
   test(`CRM reply with email status ${status}`, async t => {
     const sender = process.env.MAIL_FROM;
+    const recipients = process.env.PROTOTYPE_MAIL_RECIPIENTS;
+    process.env.PROTOTYPE_MAIL_RECIPIENTS = status === 'blocked' ? 'reviewer@example.test' : 'recipient@example.test';
     if (status === 'not_configured') delete process.env.MAIL_FROM;
     else process.env.MAIL_FROM = 'sender@example.test';
     t.after(() => {
       if (sender === undefined) delete process.env.MAIL_FROM;
       else process.env.MAIL_FROM = sender;
+      if (recipients == null) delete process.env.PROTOTYPE_MAIL_RECIPIENTS;
+      else process.env.PROTOTYPE_MAIL_RECIPIENTS = recipients;
       delete require.cache[require.resolve('./lib/crm')];
       delete require.cache[require.resolve('./lib/mailer')];
     });
@@ -37,9 +41,9 @@ for (const status of ['sent', 'failed', 'not_configured']) {
 
     const crm = require('./lib/crm');
     assert.deepEqual(await crm.sendReply(1, 2, 'Subject', 'Reply', { id: 4 }), { id: 3, status });
-    assert.equal(writes[0].params.at(-1), status === 'not_configured' ? 'not_configured' : 'queued');
-    assert.equal(send.mock.callCount(), status === 'not_configured' ? 0 : 1);
-    if (status !== 'not_configured') assert.match(writes[1].sql, new RegExp(`status = '${status}'`));
+    assert.equal(writes[0].params.at(-1), ['not_configured', 'blocked'].includes(status) ? 'not_configured' : 'queued');
+    assert.equal(send.mock.callCount(), ['not_configured', 'blocked'].includes(status) ? 0 : 1);
+    if (status === 'sent' || status === 'failed') assert.match(writes[1].sql, new RegExp(`status = '${status}'`));
     const crmWrites = writes.filter(({ sql }) => /^UPDATE (inquiries|contacts)/.test(sql));
     if (status === 'sent') {
       assert.equal(crmWrites.length, 3);
@@ -119,8 +123,12 @@ for (const failure of ['none', 'classification', 'save category', 'generate draf
 
 test('Automatic emails claim the outbox once per inquiry, kind and recipient', async t => {
   const sender = process.env.MAIL_FROM;
+  const recipients = process.env.PROTOTYPE_MAIL_RECIPIENTS;
   process.env.MAIL_FROM = 'sender@example.test';
+  process.env.PROTOTYPE_MAIL_RECIPIENTS = 'visitor@example.test,staff@example.test,second@example.test';
   t.after(() => {
+    if (recipients == null) delete process.env.PROTOTYPE_MAIL_RECIPIENTS;
+    else process.env.PROTOTYPE_MAIL_RECIPIENTS = recipients;
     if (sender === undefined) delete process.env.MAIL_FROM;
     else process.env.MAIL_FROM = sender;
     delete require.cache[require.resolve('./lib/mailer')];

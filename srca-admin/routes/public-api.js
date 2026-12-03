@@ -1,7 +1,7 @@
 // Public endpoints used by the public website (no sign-in):
 //   POST /api/public/inquiries                 the inquiry / contact form
 //   GET  /api/public/results                   headline results from approved field entries
-//   GET  /api/public/content/:slug             published page / pillar / business / story text
+//   GET  /api/public/content/:slug             published page / pillar / story text
 //   GET|POST /api/public/newsletter/unsubscribe   the unsubscribe link in newsletters
 //
 // Mounted before sessions, so public visitors never get a session cookie.
@@ -17,7 +17,6 @@ const content = require('../lib/content');
 const media = require('../lib/media');
 const photos = require('../lib/photos');
 const { UUID } = require('../lib/entries');
-const { EMAIL } = require('../lib/web');
 
 const donations = require('../lib/donations');
 const sharing = require('../lib/donation-sharing');
@@ -29,7 +28,7 @@ const router = express.Router();
 // is registered before the JSON parser below.
 router.post('/stripe/webhook', express.raw({ type: 'application/json', limit: '256kb' }), async (req, res, next) => {
   try {
-    if (!require('../lib/stripe').WEBHOOK_SECRET) return res.status(503).json({ error: 'webhook not configured' });
+    if (!require('../lib/stripe').ready) return res.status(503).json({ error: 'webhook not configured' });
     const event = donations.verifyWebhook(req.body.toString('utf8'), req.get('stripe-signature'));
     if (!event) return res.status(400).json({ error: 'invalid signature' });
     const outcome = await donations.handleEvent(event);
@@ -96,7 +95,6 @@ router.post('/inquiries', sameSite, limiter(), needDatabase, async (req, res, ne
 
 router.post('/donations/checkout', sameSite, limiter(), needDatabase, async (req, res, next) => {
   try {
-    if (sharing.presentationEnabled()) return res.status(409).json({ ok: false, errors: ['Presentation mode does not process payments.'] });
     if (donations.provider === 'unavailable') return reply(req, res, 503, { ok: false, errors: ['Online donations are temporarily unavailable. Please try again later.'] });
     const { gift, errors } = donations.cleanGift(req.body);
     if (errors) return reply(req, res, 400, { ok: false, errors });
@@ -109,20 +107,11 @@ router.post('/donations/checkout', sameSite, limiter(), needDatabase, async (req
   }
 });
 
-// Presentation mode is operator-controlled, disabled by default, and never
-// writes a donation or analytics event or calls Stripe.
-router.post('/donations/presentation', (req, res, next) => sharing.presentationEnabled() ? next() : res.sendStatus(404), sameSite, limiter(), (req, res) => {
-  const result = sharing.cleanPresentGift(req.body);
-  if (!result.ok) return reply(req, res, 400, result);
-  res.redirect(303, '/donate/thanks?demo=1');
-});
-
 const analyticsLimiter = rateLimit({ windowMs: 10 * 60 * 1000, limit: 30, standardHeaders: 'draft-7', legacyHeaders: false });
 const statusLimiter = rateLimit({ windowMs: 60 * 1000, limit: 30, standardHeaders: 'draft-7', legacyHeaders: false });
-const noPresentation = (req, res, next) => sharing.presentationEnabled() ? res.sendStatus(404) : next();
 // These operations write state: POST + browser-origin validation, no cached GET
 // side effects. Separate limits keep status checks from consuming form quotas.
-router.post('/donations/status', noPresentation, sameSite, statusLimiter, needDatabase, async (req, res, next) => {
+router.post('/donations/status', sameSite, statusLimiter, needDatabase, async (req, res, next) => {
   try {
     const result = await sharing.status({ sessionId: req.body.session_id, demoToken: req.body.demo_token });
     if (!result) return res.status(404).json({ ok: false, status: 'unconfirmed' });
@@ -130,15 +119,14 @@ router.post('/donations/status', noPresentation, sameSite, statusLimiter, needDa
     res.json({ ok: true, ...result, referralUrl });
   } catch (err) { next(err); }
 });
-router.post('/donations/visit', noPresentation, sameSite, analyticsLimiter, needDatabase, async (req, res, next) => {
+router.post('/donations/visit', sameSite, analyticsLimiter, needDatabase, async (req, res, next) => {
   try { await sharing.recordReferralVisit(req.body.ref); res.sendStatus(204); } catch (err) { next(err); }
 });
-router.post('/donations/share', noPresentation, sameSite, analyticsLimiter, needDatabase, async (req, res, next) => {
+router.post('/donations/share', sameSite, analyticsLimiter, needDatabase, async (req, res, next) => {
   try { await sharing.recordShare(req.body.ref, req.body.platform); res.sendStatus(204); } catch (err) { next(err); }
 });
 
-// Demo checkout: used only while no Stripe keys are set. No card fields and
-// nothing is charged; it lets the full flow be demonstrated and tested.
+// Minimal page shell for newsletter subscription actions.
 const page = (title, body) => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>
 <body style="font:1.05rem/1.6 system-ui,sans-serif;max-width:32rem;margin:3rem auto;padding:0 1rem;color:#153d32;background:#faf8ef">${body}</body></html>`;
 
@@ -162,47 +150,6 @@ router.post('/newsletter/unsubscribe', sameSite, limiter(), needDatabase, async 
     if (!Number.isInteger(id) || !newsletter.tokenOk(id, req.body.t)) return res.status(404).type('html').send(page('Link not valid', '<p>This unsubscribe link isn’t valid.</p>'));
     await newsletter.unsubscribe(id);
     res.set('Cache-Control', 'no-store').type('html').send(page('Unsubscribed', '<h1 style="font-family:Georgia,serif;font-weight:500">You’re unsubscribed</h1><p>You won’t get SRCA newsletters any more. Thank you for following the work. <a href="/">Back to the SRCA website</a></p>'));
-  } catch (err) {
-    next(err);
-  }
-});
-
-router.get('/donations/demo/:token', noPresentation, async (req, res, next) => {
-  try {
-    const d = await donations.findByToken(req.params.token);
-    if (!d || d.provider !== 'demo' || d.status !== 'pending') return res.status(404).type('html').send(page('Not found', '<p>This demo checkout has expired. <a href="/donate">Back to Donate</a></p>'));
-    const amount = `$${(d.amount_cents / 100).toFixed(2)}${d.frequency === 'monthly' ? ' per month' : ''}`;
-    res.set('Cache-Control', 'no-store').type('html').send(page('Demo checkout', `
-<p style="background:#efd59a;padding:.6rem .9rem;border-radius:8px;font-weight:700">Demo checkout: online payments aren’t connected yet. Nothing will be charged.</p>
-<h1 style="font-family:Georgia,serif;font-weight:500">Confirm your gift</h1>
-<p><strong>${amount}</strong> to ${donations.DESIGNATIONS[d.designation]}.</p>
-<p>When SRCA connects its Stripe account, this step becomes Stripe’s secure payment page.</p>
-<form method="post" action="/api/public/donations/demo/${d.public_token}/complete" style="display:grid;gap:.8rem">
-  <label>Name <input name="name" required maxlength="120" style="display:block;width:100%;padding:.5rem"></label>
-  <label>Email for the receipt <input type="email" name="email" required maxlength="254" style="display:block;width:100%;padding:.5rem"></label>
-  <button style="padding:.7rem 1rem;border:0;border-radius:999px;background:#153d32;color:#fff;font-weight:700">Complete demo gift</button>
-</form>
-<form method="post" action="/api/public/donations/demo/${d.public_token}/cancel"><button style="margin-top:.8rem;background:none;border:0;text-decoration:underline;color:inherit">Cancel</button></form>`));
-  } catch (err) {
-    next(err);
-  }
-});
-
-router.post('/donations/demo/:token/complete', noPresentation, sameSite, limiter(), async (req, res, next) => {
-  try {
-    const email = String(req.body.email || '').trim().toLowerCase();
-    if (!EMAIL.test(email)) return res.redirect(303, `/api/public/donations/demo/${encodeURIComponent(req.params.token)}`);
-    const id = await donations.completeDemo(req.params.token, email, String(req.body.name || '').trim().slice(0, 120));
-    res.redirect(303, id ? `/donate/thanks?demo_token=${encodeURIComponent(req.params.token)}` : '/donate/thanks');
-  } catch (err) {
-    next(err);
-  }
-});
-
-router.post('/donations/demo/:token/cancel', noPresentation, sameSite, limiter(), async (req, res, next) => {
-  try {
-    await donations.cancelDemo(req.params.token);
-    res.redirect(303, '/donate?cancelled=1');
   } catch (err) {
     next(err);
   }

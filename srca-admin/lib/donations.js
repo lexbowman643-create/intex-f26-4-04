@@ -24,9 +24,9 @@ async function linkContact(client, donation, email, name) {
   if (!email) return;
   const clean = String(email).trim().toLowerCase().slice(0, 254);
   const result = await client.query(
-    `INSERT INTO contacts (contact_type, full_name, email, status) VALUES ('donor', $1, $2, $3)
+    `INSERT INTO contacts (contact_type, full_name, email, status) VALUES ('donor', $1, $2, 'Partner/Donor')
      ON CONFLICT (email) DO UPDATE SET email = EXCLUDED.email RETURNING contact_id`,
-    [String(name || clean).slice(0, 120), clean, donation.is_test ? 'New' : 'Partner/Donor'],
+    [String(name || clean).slice(0, 120), clean],
   );
   await client.query('UPDATE donations SET contact_id = $2 WHERE donation_id = $1', [donation.donation_id, result.rows[0].contact_id]);
 }
@@ -56,22 +56,6 @@ async function paid(client, donation, { amount, email, name, paymentId, paidAt }
   const row = result.rows[0];
   await linkContact(client, row, row.donor_email, row.donor_name);
   return row;
-}
-
-async function findByToken(token) {
-  if (!/^[0-9a-f]{36}$/.test(String(token))) return null;
-  return (await query('SELECT * FROM donations WHERE public_token = $1', [token])).rows[0] || null;
-}
-async function completeDemo(token, email, name) {
-  return transaction(async client => {
-    const donation = (await client.query("SELECT * FROM donations WHERE public_token = $1 AND provider = 'demo' AND status = 'pending' FOR UPDATE", [token])).rows[0];
-    if (!donation) return null;
-    await paid(client, donation, { amount: donation.amount_cents, email, name, paymentId: `demo-${token}` });
-    return donation.donation_id;
-  });
-}
-async function cancelDemo(token) {
-  await query("UPDATE donations SET status = 'cancelled' WHERE public_token = $1 AND provider = 'demo' AND status = 'pending'", [token]);
 }
 
 // Network enrichment happens before acquiring SQL locks. No event is acknowledged
@@ -247,23 +231,35 @@ async function handleEvent(event) {
   });
 }
 
-async function list({ status, test, contactId } = {}) {
+async function list({ status, contactId, from = null, to = null, limit = 500 } = {}) {
   const result = await query(
     `SELECT d.*, c.full_name AS contact_name FROM donations d LEFT JOIN contacts c ON c.contact_id = d.contact_id
-     WHERE ($1::text IS NULL OR d.status = $1) AND ($2::boolean IS NULL OR d.is_test = $2)
-       AND ($3::int IS NULL OR d.contact_id = $3) ORDER BY d.created_at DESC LIMIT 500`,
-    [status || null, test == null ? null : test, contactId || null],
+     WHERE ($1::text IS NULL OR d.status = $1) AND ($2::int IS NULL OR d.contact_id = $2)
+       AND ($3::timestamptz IS NULL OR COALESCE(d.paid_at, d.created_at) >= $3)
+       AND ($4::timestamptz IS NULL OR COALESCE(d.paid_at, d.created_at) < $4)
+     ORDER BY d.created_at DESC, d.donation_id DESC LIMIT $5`,
+    [status || null, contactId || null, from, to, limit],
   );
   return result.rows;
 }
-async function totals(test) {
+async function totals({ status = null, from = null, to = null } = {}) {
   const result = await query(
-    `SELECT COALESCE(SUM(amount_cents - refunded_cents) FILTER (WHERE paid_at IS NOT NULL), 0)::bigint AS all_time,
-       COALESCE(SUM(amount_cents - refunded_cents) FILTER (WHERE paid_at >= date_trunc('month', NOW())), 0)::bigint AS this_month,
-       COUNT(*) FILTER (WHERE paid_at IS NOT NULL AND amount_cents > refunded_cents)::int AS gifts,
-       COUNT(DISTINCT provider_subscription_id) FILTER (WHERE renewal_of IS NULL AND subscription_status IN ('active', 'trialing'))::int AS monthly_donors
-     FROM donations WHERE is_test = $1`, [Boolean(test)],
+    `WITH selected AS (
+       SELECT d.*, COALESCE(NULLIF(lower(trim(d.donor_email)), ''), NULLIF(lower(trim(c.email)), ''),
+         'contact:' || d.contact_id::text) AS donor_key
+       FROM donations d LEFT JOIN contacts c ON c.contact_id = d.contact_id
+       WHERE ($1::text IS NULL OR d.status = $1)
+         AND ($2::timestamptz IS NULL OR COALESCE(d.paid_at, d.created_at) >= $2)
+         AND ($3::timestamptz IS NULL OR COALESCE(d.paid_at, d.created_at) < $3)
+     )
+     SELECT COALESCE(SUM(amount_cents - refunded_cents) FILTER
+         (WHERE paid_at IS NOT NULL AND currency = 'usd'), 0)::bigint AS all_time,
+       COUNT(*) FILTER (WHERE paid_at IS NOT NULL)::int AS gifts,
+       COUNT(DISTINCT donor_key) FILTER (WHERE paid_at IS NOT NULL)::int AS donors,
+       COUNT(DISTINCT provider_subscription_id) FILTER
+         (WHERE renewal_of IS NULL AND subscription_status IN ('active', 'trialing'))::int AS monthly_donors
+     FROM selected`, [status, from, to],
   );
   return result.rows[0];
 }
-module.exports = { ...checkout, verifyWebhook, handleEvent, findByToken, completeDemo, cancelDemo, list, totals };
+module.exports = { ...checkout, verifyWebhook, handleEvent, list, totals };

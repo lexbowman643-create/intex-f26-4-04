@@ -7,6 +7,7 @@
 const { query, optionalQuery, configured } = require('./db');
 const { can, pillarScope } = require('./permissions');
 const memory = require('./memory');
+const { listWorkers } = require('./entries');
 
 const RESPONSE_DAYS = 5; // client requirement: flag inquiries with no reply after 5 business days
 
@@ -43,40 +44,28 @@ async function totals(user) {
       [pillar],
     ),
     count(`SELECT COUNT(*) AS n FROM businesses WHERE is_active AND ($1::int IS NULL OR pillar_id = $1)`, [pillar]),
-    count(
-      // Latest approved employee count for each business.
-      `SELECT COALESCE(SUM(employees), 0) AS n FROM (
-         SELECT DISTINCT ON (business_id) employees FROM field_entries e
-         JOIN businesses b USING (business_id)
-         WHERE e.review_status = 'approved' AND e.entry_type = 'business_metrics' AND b.is_active
-           AND ($1::int IS NULL OR e.pillar_id = $1)
-         ORDER BY business_id, e.period_month DESC NULLS LAST, e.entry_date DESC,
-                  e.reviewed_at DESC NULLS LAST, e.client_id DESC) latest`,
-      [pillar],
-    ),
+    activeEmployees(user).then(roster => roster.length),
     count(`SELECT COUNT(*) AS n FROM field_entries e WHERE review_status = 'approved' AND ($1::int IS NULL OR pillar_id = $1)`, [pillar]),
   ]);
   if (configured) return { peopleServed, activeBusinesses, employees, approvedEntries };
-  return memoryTotals(pillar);
+  return memoryTotals(pillar, employees);
 }
 
 // Same numbers from the in-memory demo data, so the dashboard reflects what
 // the field app synced even before PostgreSQL is connected.
-function memoryTotals(pillar) {
-  const inScope = e => (pillar === null || e.pillarId === pillar);
-  const approved = memory.state.entries.filter(e => e.reviewStatus === 'approved' && inScope(e));
-  const latest = new Map();
-  for (const e of approved) {
-    if (e.entryType !== 'business_metrics' || !memory.businesses.some(b => b.id === e.businessId && b.isActive)) continue;
-    const seen = latest.get(e.businessId);
-    if (!seen || e.periodMonth > seen.periodMonth) latest.set(e.businessId, e);
-  }
+function memoryTotals(pillar, employees) {
+  const approved = memory.state.entries.filter(e => e.reviewStatus === 'approved' && (pillar === null || e.pillarId === pillar));
   return {
     peopleServed: approved.reduce((sum, e) => sum + (e.peopleServed || 0), 0),
     activeBusinesses: memory.businesses.filter(b => b.isActive && (pillar === null || b.pillarId === pillar)).length,
-    employees: [...latest.values()].reduce((sum, e) => sum + (e.employees || 0), 0),
+    employees,
     approvedEntries: approved.length,
   };
+}
+
+// One identity per active Staff account. Managers and Admins use separate roles.
+async function activeEmployees(user) {
+  return (await listWorkers(user)).filter(worker => worker.role === 'field');
 }
 
 /** Work waiting for staff. */
@@ -89,24 +78,29 @@ async function workQueue(user) {
         `SELECT COUNT(*) AS n FROM field_entries e WHERE review_status = 'pending' AND ($1::int IS NULL OR pillar_id = $1)`,
         [pillar],
       )) ?? (configured ? null : memory.state.entries.filter(e => e.reviewStatus === 'pending' && (pillar === null || e.pillarId === pillar)).length),
+    rejectedEntries:
+      (await count(`SELECT COUNT(*) AS n FROM field_entries WHERE review_status = 'rejected' AND ($1::int IS NULL OR pillar_id = $1)`, [pillar]))
+      ?? (configured ? null : memory.state.entries.filter(e => e.reviewStatus === 'rejected' && (pillar === null || e.pillarId === pillar)).length),
     openInquiries: null,
     overdueInquiries: null,
     myInquiries: null,
     aiToApprove: null,
   };
   if (can(user, 'crm.view')) {
-    queue.openInquiries = await count(`SELECT COUNT(*) AS n FROM contacts WHERE status NOT IN ('Partner/Donor', 'Closed') AND archived_at IS NULL`);
+    const open = `FROM contacts c WHERE c.status IN ('New', 'Contacted', 'In conversation')
+      AND c.archived_at IS NULL AND EXISTS (SELECT 1 FROM inquiries i WHERE i.contact_id = c.contact_id AND NOT i.is_spam)`;
+    queue.openInquiries = await count(`SELECT COUNT(*) AS n ${open}`);
     queue.myInquiries = await count(
-      `SELECT COUNT(*) AS n FROM contacts WHERE owner_user_id = $1 AND status NOT IN ('Partner/Donor', 'Closed') AND archived_at IS NULL`,
+      `SELECT COUNT(*) AS n ${open} AND c.owner_user_id = $1`,
       [user.id],
     );
     const unanswered = await optionalQuery(
       `SELECT i.received_at FROM inquiries i JOIN contacts c ON c.contact_id = i.contact_id
-       WHERE i.first_response_at IS NULL AND NOT i.is_spam AND c.status <> 'Closed' AND c.archived_at IS NULL`,
+       WHERE i.first_response_at IS NULL AND NOT i.is_spam AND c.status IN ('New', 'Contacted', 'In conversation') AND c.archived_at IS NULL`,
     );
     queue.aiToApprove = await count(
       `SELECT COUNT(*) AS n FROM inquiries i JOIN contacts c ON c.contact_id = i.contact_id
-       WHERE c.archived_at IS NULL AND (i.ai_review = 'pending' OR i.draft_status = 'pending')`,
+       WHERE c.archived_at IS NULL AND NOT i.is_spam AND (i.ai_review = 'pending' OR i.draft_status = 'pending')`,
     );
     queue.overdueInquiries = unanswered
       ? unanswered.rows.filter(row => businessDaysBetween(row.received_at) >= RESPONSE_DAYS).length
@@ -115,4 +109,4 @@ async function workQueue(user) {
   return queue;
 }
 
-module.exports = { totals, workQueue, businessDaysBetween, RESPONSE_DAYS };
+module.exports = { activeEmployees, totals, workQueue, businessDaysBetween, RESPONSE_DAYS };

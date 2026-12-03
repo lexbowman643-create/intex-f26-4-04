@@ -154,8 +154,13 @@ router.post('/:id(\\d+)/send', requirePermission('newsletter.send'), load, async
       flash(req, 'error', 'Only an approved newsletter can be sent.');
       return back(req, res);
     }
-    if (!mailer.configured) {
-      flash(req, 'error', 'Email isn’t set up on this server (MAIL_FROM), so nothing can be sent.');
+    if (!mailer.configured || !mailer.prototypeDeliveryEnabled) {
+      flash(req, 'error', 'Newsletter delivery requires a configured sender and an approved prototype recipient.');
+      return back(req, res);
+    }
+    const { ids, bad } = await newsletter.badCitations(req.issue.body);
+    if (!ids.length || bad.length) {
+      flash(req, 'error', 'One or more source reports are no longer eligible. Reopen the draft and review its citations.');
       return back(req, res);
     }
     if (!(await newsletter.startSending(req.issue.issue_id, req.user.id))) return back(req, res);

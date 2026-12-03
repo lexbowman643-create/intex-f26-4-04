@@ -1,5 +1,4 @@
-// Staff pages under /admin: dashboard, exports, audit log and the screens
-// that are still placeholders. Staff accounts live in routes/users.js.
+// Staff dashboard, field review, employee directory, exports and audit log.
 
 const express = require('express');
 const { optionalQuery } = require('../lib/db');
@@ -27,7 +26,7 @@ router.get('/', requirePermission('dashboard.totals'), async (req, res, next) =>
       if (can(req.user, 'donations.view')) {
         try {
           const donations = require('../lib/donations');
-          donationSummary = { live: await donations.totals(false), test: await donations.totals(true) };
+          donationSummary = await donations.totals();
         } catch (err) { if (!['42P01', '42703'].includes(err.code)) throw err; }
       }
       if (can(req.user, 'crm.view')) {
@@ -41,8 +40,14 @@ router.get('/', requirePermission('dashboard.totals'), async (req, res, next) =>
 });
 
 // ── Field entries ───────────────────────────────────────────────────────────
-// Read-only list for now; approve/reject comes next. Field staff see their
-// pillar only (pillarScope inside listForAdmin).
+// Field staff see reports in their authorized pillar scope.
+
+router.get('/employees', requirePermission('dashboard.totals'), async (req, res, next) => {
+  try {
+    const [employees, pillars] = await Promise.all([metrics.activeEmployees(req.user), require('../lib/users').listPillars()]);
+    res.render('employees', { title: 'Total employees', employees, pillars });
+  } catch (err) { next(err); }
+});
 
 const STATUSES = ['pending', 'approved', 'rejected'];
 // Paged so the list (and its photo thumbnails) stays well under a megabyte.
@@ -52,21 +57,26 @@ router.get('/entries', requirePermission('entries.view'), takeFlash, async (req,
   try {
     const status = STATUSES.includes(req.query.status) ? req.query.status : null;
     const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const serviceOnly = req.query.measure === 'people-served';
+    const filters = serviceOnly ? { measure: 'people-served' } : {};
+    const link = (state, pageNumber = 1) => {
+      const params = new URLSearchParams({ ...filters, ...(state ? { status: state } : {}), ...(pageNumber > 1 ? { page: pageNumber } : {}) });
+      return '/admin/entries' + (params.size ? '?' + params : '');
+    };
     const one = entries.UUID.test(req.query.entry || '') ? req.query.entry : null;
     const [{ entries: list, total }, conflicts] = await Promise.all([
-      entries.pageForAdmin(req.user, { status, page, perPage: ENTRIES_PER_PAGE, clientId: one }),
+      entries.pageForAdmin(req.user, { status, page, perPage: ENTRIES_PER_PAGE, clientId: one, serviceOnly }),
       entries.listConflicts(req.user),
     ]);
     const pager = { page, pages: Math.max(1, Math.ceil(total / ENTRIES_PER_PAGE)), total,
-      link: n => `/admin/entries?${new URLSearchParams({ ...(status ? { status } : {}), ...(n > 1 ? { page: n } : {}) })}` };
-    res.render('entries', { title: 'Field entries', entries: list, status, statuses: STATUSES, conflictCount: conflicts.length, pager, single: Boolean(one) });
+      link: n => link(status, n) };
+    res.render('entries', { title: 'Field entries', entries: list, status, statuses: STATUSES, conflictCount: conflicts.length, pager, single: Boolean(one), link, serviceOnly });
   } catch (err) {
     next(err);
   }
 });
 
-// Approve / reject. Editors may approve their own entries (team decision);
-// those approvals are flagged in the audit log as self-approved.
+// Managers require a different approver. Admin self-approval is audited.
 router.post('/entries/:clientId/review', requirePermission('entries.review'), async (req, res, next) => {
   try {
     const decision = req.body.decision;
@@ -86,9 +96,10 @@ router.post('/entries/:clientId/review', requirePermission('entries.review'), as
     if (!entry) return res.status(404).render('error', { title: 'Not found', message: 'That entry doesn’t exist.' });
     const selfApproved = decision === 'approved' && entry.recordedBy === req.user.id;
     await audit.record(req, `entry.${decision === 'approved' ? 'approve' : decision === 'rejected' ? 'reject' : 'reopen'}`, { type: 'field_entry', id: entry.clientId }, { note, selfApproved });
-    flash(req, 'success', `${entry.businessName} (${entry.periodMonth}) ${decision === 'pending' ? 'moved back to pending' : decision}.${selfApproved ? ' Self-approval recorded in the audit log.' : ''}`);
+    flash(req, 'success', `${entry.businessName || 'Field report'} (${entry.periodMonth || entry.entryDate}) ${decision === 'pending' ? 'moved back to pending' : decision}.${selfApproved ? ' Self-approval recorded in the audit log.' : ''}`);
     const back = new URLSearchParams();
     if (STATUSES.includes(req.body.returnStatus)) back.set('status', req.body.returnStatus);
+    if (req.body.returnMeasure === 'people-served') back.set('measure', 'people-served');
     if (Number(req.body.returnPage) > 1) back.set('page', String(Math.floor(Number(req.body.returnPage))));
     res.redirect(`/admin/entries${back.size ? `?${back}` : ''}`);
   } catch (err) {

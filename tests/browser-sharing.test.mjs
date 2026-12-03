@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { donationHarness } from './fixtures/donation-server.mjs';
 
-test('browser sharing waits for payment, records copy/visits and keeps presentation simulated', { timeout: 60000 }, async t => {
+test('browser sharing waits for payment, records copy/visits and rejects attempts to bypass sandbox confirmation', { timeout: 60000 }, async t => {
   const h = await donationHarness(); t.after(() => h.close());
   const browser = await chromium.launch({ ...(process.env.BROWSER_CHANNEL ? { channel: process.env.BROWSER_CHANNEL } : {}), headless: true });
   t.after(() => browser.close());
@@ -22,7 +22,7 @@ test('browser sharing waits for payment, records copy/visits and keeps presentat
       payment_intent: 'pi_browser', amount_total: 2500, currency: 'usd' } } });
   await page.locator('#check-donation').click();
   await page.locator('#share-card').waitFor({ state: 'visible' });
-  assert.match(await page.locator('#donation-heading').textContent(), /Sandbox payment confirmed/);
+  assert.match(await page.locator('#donation-heading').textContent(), /Simulated donation confirmed/);
   assert.equal(await page.locator('.confetti-piece').count(), 0, 'reduced motion');
   const shared = page.waitForResponse(r => r.url().endsWith('/donations/share'));
   await page.locator('[data-share="copylink"]').click();
@@ -34,8 +34,8 @@ test('browser sharing waits for payment, records copy/visits and keeps presentat
   await page.goto(link); assert.equal((await visited).status(), 204);
   assert.equal(await page.locator('input[name="ref"]').inputValue(), new URL(link).searchParams.get('ref'));
   assert.equal((await h.pg.query('SELECT platform FROM share_actions')).rows[0].platform, 'copylink');
-  assert.equal((await h.sharing.analytics(false)).visits, 0);
-  assert.equal((await h.sharing.analytics(false)).shares, 0);
+  assert.equal((await h.sharing.analytics()).visits, 1);
+  assert.equal((await h.sharing.analytics()).shares, 1);
   // A URL flag cannot enable presentation or bypass payment confirmation.
   await page.goto(h.base + '/donate/thanks?demo=1');
   assert.equal(await page.locator('#share-card').isVisible(), false);
@@ -46,19 +46,6 @@ test('browser sharing waits for payment, records copy/visits and keeps presentat
   assert.match(await staticPage.locator('#donation-heading').textContent(), /Awaiting/);
   assert.equal(await staticPage.locator('#share-card').isVisible(), false);
   await noJS.close();
-  const before = await h.sharing.analytics(true);
-  process.env.PRESENTATION_MODE = 'on';
-  await page.goto(h.base + '/donate');
-  assert.equal(await page.locator('[data-presentation-form]').count(), 1);
-  await page.locator('[data-presentation-form] button').click();
-  await page.waitForURL('**/donate/thanks?demo=1');
-  assert.equal(await page.locator('#share-card').isVisible(), true);
-  assert.equal(await page.locator('#donation-heading').textContent(), 'Presentation simulation');
-  assert.match(await page.locator('#donation-status').textContent(), /No payment was processed/);
-  await page.locator('[data-share="copylink"]').click();
-  await page.waitForFunction(() => document.querySelector('#share-meta').textContent.toLowerCase().includes('copied'));
-  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), h.base + '/donate');
-  assert.deepEqual(await h.sharing.analytics(true), before);
   assert.equal((await h.pg.query('SELECT * FROM donations')).rows.length, 1);
   assert.deepEqual(errors, []);
 });

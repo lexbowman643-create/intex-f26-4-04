@@ -8,24 +8,21 @@ setup instructions; this handoff and the linked rollout guides are the reference
 
 - Active businesses use the same reporting workflow, including records carrying the
   legacy database flag. Public pages and newsletter emails disclose fictional
-  academic sample records. Test/live payment fields and safeguards remain separate.
+  academic sample records. One donation history includes all eligible records, with payment environment metadata retained for validation.
 - November 2026 figures are supplied historical program figures. Managers and
   Admins can draft and publish corrections under **Site content → Historical
   impact figures**. Home and About share the published figures. Live snapshots
-  come from approved reports for active businesses. Employee positions are not
-  unique beneficiaries.
+  come from approved reports for active businesses. The public map groups data by province and keeps individual business records private.
 - Bundled articles, the fictional Get Involved story and illustrative images are
   not evidence of verified project outcomes. Retain the concise contextual labels
   and image credits; do not replace an empty live response with sample results.
 - The standalone newsletter signup form does not persist subscriptions. Its
   notice and result message must say that no subscription occurred and direct
   people to the contact form. Newsletter opt-in through that form is operational.
-- Keep Stripe sandbox credentials and webhook configuration. No live activation
-  is authorized by UI cleanup. Retain test-payment warnings, test/live filters,
-  refund accounting and provider-confirmed payment status. See [donations](donations.md).
+- Keep Stripe sandbox credentials and its webhook configuration. The application refuses live credentials. See [donations](donations.md).
 - Missing payment configuration uses `STRIPE_SECRET_KEY` and
   `STRIPE_WEBHOOK_SECRET`; missing AI configuration uses `GEMINI_API_KEY`;
-  email needs `MAIL_FROM` and SES permissions. A saved outbox entry does not
+  email needs `MAIL_FROM` and SES permissions. Prototype delivery also requires `PROTOTYPE_MAIL_RECIPIENTS`. A saved outbox entry does not
   establish delivery. Settings report connection state; implementation instructions
   belong here and in the [admin guide](../srca-admin/README.md).
 - Before operational acceptance, review privacy/terms/refund policies, verified
@@ -46,9 +43,8 @@ Normal password + emailed 6-digit code is the production default (needs `MAIL_FR
 authorized temporary testing, `MFA_TEST_MODE=on` skips the code only after valid
 password verification. Remove it or set it to `off` before judging/client
 handoff; after all instances restart, bypass sessions are invalidated on next
-use. `DEV_LOGIN` never enables passwordless production login. See the
-[admin guide](../srca-admin/README.md#local-demo-sign-in-and-temporary-hosted-testing).
-CI/CD does not set or change either flag.
+use. See the [admin guide](../srca-admin/README.md#local-sign-in-and-temporary-hosted-testing).
+CI/CD does not change that setting.
 
 Pull requests targeting main run the read-only `Validate pull request / validate`
 check: Node.js 24 tests plus runtime ZIP validation, with no OIDC token or AWS

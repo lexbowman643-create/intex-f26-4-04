@@ -210,7 +210,7 @@ async function syncFromDevice(user, inputs, allowedBusinesses) {
     const latest = Date.now() + CLOCK_SKEW_MS;
     if (!UUID.test(clientId)) errors.push('Missing shift ID.');
     if (!can(user, 'time.clock')) errors.push('This account cannot clock in.');
-    if (!business || !canUsePillar(user, business.pillarId)) errors.push('That project isn’t in your assigned pillars.');
+    if (!business || !canUsePillar(user, business.pillarId)) errors.push('That business isn’t in your assigned pillars.');
     if (Number.isNaN(clockIn.getTime()) || clockIn.getTime() > latest) errors.push('The clock-in time isn’t valid. Check the phone’s date and time.');
     if (clockOut && (Number.isNaN(clockOut.getTime()) || clockOut <= clockIn || clockOut.getTime() > latest)) errors.push('The clock-out time isn’t valid. Check the phone’s date and time.');
     if (errors.length) {
@@ -233,7 +233,7 @@ async function saveSql(db, user, clientId, business, clockIn, clockOut) {
   } else if (row.user_id !== user.id) {
     return { result: 'invalid', errors: ['That shift belongs to someone else.'] };
   } else if (!row.edited_at && Number(row.business_id) !== Number(business.id)) {
-    return { result: 'invalid', errors: ['That shift belongs to a different project.'] };
+    return { result: 'invalid', errors: ['That shift belongs to a different business.'] };
   } else if (!row.edited_at && !row.clock_out && clockOut && clockOut > row.clock_in) {
     // The only change a phone may make: clocking out of an open shift.
     await db.query('UPDATE time_shifts SET clock_out = $2 WHERE shift_id = $1', [row.shift_id, clockOut]);
@@ -255,7 +255,7 @@ function saveMemory(user, clientId, business, clockIn, clockOut) {
   } else if (s.userId !== user.id) {
     return { result: 'invalid', errors: ['That shift belongs to someone else.'] };
   } else if (!s.editedAt && s.businessId !== Number(business.id)) {
-    return { result: 'invalid', errors: ['That shift belongs to a different project.'] };
+    return { result: 'invalid', errors: ['That shift belongs to a different business.'] };
   } else if (!s.editedAt && !s.clockOut && clockOut && clockOut > new Date(s.clockIn)) {
     s.clockOut = clockOut;
     action = 'clockOut';
@@ -279,8 +279,8 @@ async function checkManagerInput(input, existing) {
   const clockIn = fromLocalInput(input.clockIn);
   const clockOut = input.clockOut ? fromLocalInput(input.clockOut) : null;
   if (!person) errors.push('Choose who worked.');
-  if (!business) errors.push('Choose a project.');
-  else if ((!existing || existing.businessId !== Number(business.id)) && person && !canUsePillar({ ...person, isActive: true }, business.pillarId)) errors.push('That project isn’t in the worker’s assigned pillars.');
+  if (!business) errors.push('Choose a business.');
+  else if ((!existing || existing.businessId !== Number(business.id)) && person && !canUsePillar({ ...person, isActive: true }, business.pillarId)) errors.push('That business isn’t in the worker’s assigned pillars.');
   if (!clockIn) errors.push('Enter the clock-in date and time.');
   if (input.clockOut && !clockOut) errors.push('Enter a valid clock-out date and time, or leave it empty if they are still working.');
   if (clockIn && clockOut && clockOut <= clockIn) errors.push('Clock-out must be after clock-in.');

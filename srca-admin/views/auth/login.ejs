@@ -12,20 +12,4 @@
   </form>
   <p class="muted small">Forgot your password or lost your phone? Ask an SRCA admin to reset it.</p>
 </section>
-<% if (devAccounts) { %>
-<section class="card narrow dev-login" aria-labelledby="dev-h">
-  <h2 id="dev-h" class="h3">Local test accounts</h2>
-  <p class="muted small">Choose a test account to sign in without a password.</p>
-  <div class="dev-buttons">
-    <% devAccounts.forEach(([email, label]) => { %>
-      <form method="post" action="/dev-login">
-        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-        <input type="hidden" name="email" value="<%= email %>">
-        <input type="hidden" name="next" value="<%= next %>">
-        <button class="button button--small" type="submit"><%= label %></button>
-      </form>
-    <% }) %>
-  </div>
-</section>
-<% } %>
 <%- include('../partials/foot') %>

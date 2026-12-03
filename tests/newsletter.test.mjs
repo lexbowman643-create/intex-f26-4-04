@@ -31,7 +31,7 @@ const db = { configured: true, query: (sql, params) => pg.query(sql, params), op
   transaction: work => pg.transaction(tx => work({ query: (sql, params) => tx.query(sql, params) })) };
 require.cache[require.resolve('../srca-admin/lib/db')] = { exports: db };
 const sent = [];
-require.cache[require.resolve('../srca-admin/lib/mailer')] = { exports: { configured: true, send: async m => { sent.push(m); return { status: m.to.startsWith('bounce') ? 'failed' : 'sent' }; } } };
+require.cache[require.resolve('../srca-admin/lib/mailer')] = { exports: { configured: true, prototypeDeliveryEnabled: true, send: async m => { sent.push(m); return { status: m.to.startsWith('bounce') ? 'failed' : 'sent' }; } } };
 const audit = [];
 require.cache[require.resolve('../srca-admin/lib/audit')] = { exports: { record: async (req, event, target, details) => audit.push({ event, details }) } };
 const express = require('../srca-admin/node_modules/express');
@@ -63,6 +63,10 @@ test.before(async () => {
       `INSERT INTO field_entries (client_id, entry_type, pillar_id, business_id, entry_date, recorded_by, recorded_at, last_change_id, review_status, employees, hours_worked)
        VALUES (gen_random_uuid(), 'business_metrics', $1, $2, '2026-11-15', 1, NOW(), gen_random_uuid(), $3, 4, 160) RETURNING entry_id`, [row.pillar_id, row.business_id, status])).rows[0].entry_id);
   }
+  entryIds.push((await pg.query(
+    `INSERT INTO field_entries (client_id, entry_type, pillar_id, entry_date, recorded_by, recorded_at, last_change_id, review_status, people_served)
+     VALUES (gen_random_uuid(), 'people_served', 1, '2026-11-18', 1, NOW(), gen_random_uuid(), 'approved', 12) RETURNING entry_id`,
+  )).rows[0].entry_id);
   const story = (await pg.query(`INSERT INTO content_items (item_type, slug) VALUES ('story', 'mary-bakery') RETURNING item_id`)).rows[0].item_id;
   await pg.query(`INSERT INTO content_versions (item_id, title, summary, body, created_by, published_by, published_at) VALUES ($1, 'Mary opens a bakery', 'A new bakery in Auki.', 'Mary now employs two neighbours.', 1, 1, '2026-11-20')`, [story]);
   await pg.query(`INSERT INTO contacts (contact_type, full_name, email, newsletter_opt_in) VALUES ('donor', 'Dee Donor', 'dee@example.org', TRUE), ('donor', 'Bo Bounce', 'bounce@example.org', TRUE), ('donor', 'No Thanks', 'no@example.org', FALSE)`);
@@ -103,6 +107,7 @@ test('without AI the template cites only approved entries and nothing is drafted
   assert.match(issue.body, new RegExp(`\\[entry ${entryIds[0]}\\]`));
   assert.doesNotMatch(issue.body, new RegExp(`\\[entry ${entryIds[2]}\\]`), 'Pending entries are never used');
   assert.doesNotMatch(issue.body, /Mary opens a bakery/);
+  assert.ok(issue.body.includes('12 service encounters [entry ' + entryIds[4] + ']'));
   assert.match(issue.body, new RegExp('\\[entry ' + entryIds[1] + '\\]'), 'Legacy flag does not block an approved report');
   assert.doesNotMatch(issue.body, new RegExp('\\[entry ' + entryIds[3] + '\\]'), 'Inactive businesses are excluded');
 });
@@ -182,7 +187,7 @@ test('provider requests exclude arbitrary personal text and reject invalid sourc
   geminiReply = { entryIds: [9999], body: 'A million people helped' };
   const fallback = await ai.newsletterDraft(input);
   assert.equal(fallback.source, 'rules');
-  assert.match(fallback.body, /3 employee positions; 20 hours worked \[entry 42\]/);
+  assert.match(fallback.body, /3 report workers; 20 hours worked \[entry 42\]/);
   for (const request of geminiPrompts.slice(-3)) assert.doesNotMatch(JSON.stringify(request), /Private Person|private@example|15551234567|Secret Street|November/);
   assert.doesNotMatch(fallback.body, /9999|million/);
   assert.deepEqual((await newsletter.badCitations('[entry ' + entryIds[1] + ']')).bad, []);

@@ -68,7 +68,7 @@ function layout(title, path, body) {
   <a class="skip" href="#main">Skip to content</a>
   <header class="header"><div class="wrap header-inner"><a class="brand" href="/"><img class="brand-mark" src="/srca-emblem.png" alt=""><span>Solomon Rise <br>&amp; Care Association</span></a><button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav" hidden>Menu</button><nav id="site-nav" aria-label="Main navigation">${nav}</nav></div></header>
   <main id="main" tabindex="-1">${body}</main>
-  <footer class="footer"><div class="wrap footer-inner"><div><a class="brand" href="/"><img class="brand-mark" src="/srca-emblem.png" alt=""><span>Solomon Rise <br>&amp; Care Association</span></a><p>Solomon Islands</p><p class="academic-note">This BYU INTEX Fall 2026 academic project includes fictional sample records. Report approval is an internal review step. These records do not establish independently verified charity outcomes.</p></div><nav aria-label="Footer"><a href="/donate">Donate</a><a href="/contact">Contact</a><a href="/accountability">Accountability</a><a href="/privacy-policy">Privacy</a><a href="/terms-and-conditions">Terms</a><a href="/image-credits">Image credits</a></nav></div></footer>
+  <footer class="footer"><div class="wrap footer-inner"><div><a class="brand" href="/"><img class="brand-mark" src="/srca-emblem.png" alt=""><span>Solomon Rise <br>&amp; Care Association</span></a><p>Solomon Islands</p><p class="academic-note">This BYU INTEX Fall 2026 academic project includes fictional sample records. Report approval is an internal review step. No real donations are processed. Illustrative records do not establish independently verified charity outcomes.</p></div><nav aria-label="Footer"><a href="/donate">Donate</a><a href="/contact">Contact</a><a href="/accountability">Accountability</a><a href="/privacy-policy">Privacy</a><a href="/terms-and-conditions">Terms</a><a href="/image-credits">Image credits</a></nav></div></footer>
   </body></html>`;
   return responsiveImages(html);
 }
@@ -125,7 +125,7 @@ function historicalFigures(section) {
   return values ? impact.map((stat, i) => ({ ...stat, value: values[i] })) : impact;
 }
 
-function about(founder = managedSections[1], results = null, figuresSource) {
+function about(founder = managedSections[1], figuresSource) {
   const impact = historicalFigures(figuresSource);
   const pillars = [
     { name: programs[0].name, id: 'education', image: '/about-schoolhouse.jpg', alt: 'School community in the Solomon Islands', stats: [impact[0]],
@@ -139,12 +139,10 @@ function about(founder = managedSections[1], results = null, figuresSource) {
       detail: 'A job first, then a business. SRCA focuses on practical, paid work so people can build experience and skills before taking on the risks of running an enterprise. Its microloan experience helped shape this approach.' },
   ];
   const sections = pillars.map((pillar, index) => {
-    const profiles = (results?.businesses || []).filter(profile => profile.pillar === pillar.name);
     return `<section class="about-pillar section about-pillar--${pillar.id}" aria-labelledby="pillar-${pillar.id}"><div class="wrap">
       <div class="about-pillar-main${index % 2 ? ' about-pillar-main--reverse' : ''}"><figure><img src="${pillar.image}" alt="${escape(pillar.alt)}" width="800" height="600" loading="lazy" decoding="async"><figcaption>Illustrative image. <a href="/image-credits">Image credits</a>.</figcaption></figure>
       <div class="about-pillar-copy"><p class="eyebrow">Our three pillars</p><h2 id="pillar-${pillar.id}">${escape(pillar.name)}</h2><p class="lead">${escape(pillar.mission)}</p><p>${escape(pillar.detail)}</p>
       <p class="data-note">Historical program results as of November 2026.</p><dl class="about-pillar-stats">${pillar.stats.map(stat => `<div><dt>${escape(stat.label)}</dt><dd>${escape(stat.value)}</dd></div>`).join('')}</dl></div></div>
-      ${profiles.length ? `<div class="about-pillar-profiles"><h3>Approved business profiles</h3><p class="data-note">Profiles may include fictional academic sample records. Latest approval: ${escape(results.asOf ? new Date(results.asOf).toISOString().slice(0, 10) : 'date unavailable')}. Employee positions are not unique beneficiaries; reporting months may differ.</p><div class="grid three">${profiles.map(profile => `<article class="program"><h4>${escape(profile.name)}</h4>${profile.province ? `<p>${escape(profile.province)}</p>` : ''}<p>Reporting month: ${escape(profile.month || 'not recorded')}</p><p>Employee positions: ${escape(profile.employees ?? 'not reported')}</p></article>`).join('')}</div></div>` : ''}
     </div></section>`;
   }).join('');
   return `<section class="about-purpose section"><div class="wrap about-story grid two"><div><p class="eyebrow">About SRCA</p><h1>Opportunity with dignity.</h1></div><div><p>Solomon Rise &amp; Care Association (SRCA) is a charitable organization based in Honiara. Its mission is to uplift families in the Solomon Islands by bridging the gap between need and opportunity, with dignity, faith and self-reliance.</p><p>Education, basic human needs and job creation guide the work. Historical program figures below are separate from approved live reporting.</p></div></div></section>
@@ -156,12 +154,12 @@ function about(founder = managedSections[1], results = null, figuresSource) {
 const pages = new Map([
   ['/accountability', ['Accountability and transparency', () => `${intro('Accountability', 'How we report our work.', 'Understand where our public results come from, what they measure and what is not yet published.')}<section class="wrap reading section">
     <h2>From field reports to public results</h2><p>Staff record field activity for review. Authorized managers and administrators can approve reports, reject them or return them to pending review. Approval is an internal review step, not an independent audit.</p>
-    <p>Live public results and the impact map use the latest approved business-metrics report for each active business. Pending and rejected reports are excluded. The reporting dataset can include fictional academic sample records.</p>
-    <h2>What the numbers mean</h2><p>Employee positions are not a count of unique people: one person may hold more than one position. Business snapshots may cover different reporting months. We do not combine these figures with school support, water access or other beneficiary measures, and we do not sum beneficiaries across reports that cannot establish unique people.</p>
-    <p>Profile cards show their reporting month, and live results show the latest approval date. That date describes review timing, not a claim that every activity happened on that day. Map locations are approximate. Projects without linked eligible reports are not presented as verified live map results. The live reporting block appears when eligible reports are available.</p>
+    <p>Business totals and the impact map use the latest approved business report for each active business. Pending and rejected reports are excluded. The reporting dataset can include fictional academic sample records.</p>
+    <h2>What the numbers mean</h2><p>Service encounters sum counts from approved field reports. A person served in two activities may be counted twice. Business worker counts come from the latest approved snapshot for each active business. A worker can appear at more than one business and reporting months may differ.</p>
+    <p>The map shows reporting activity grouped by province. The live reporting block appears when eligible reports are available.</p>
     <h2>Historical results and live reporting</h2><p>The November 2026 figures are historical program statistics supplied to the website team. They remain separately labeled and are not added to the live field-report snapshots. They are not presented as independently audited figures. <a href="/">View historical and live impact reporting</a>.</p>
     <h2>Organization and governance information</h2><p>Our <a href="/about">About page</a> provides the existing organizational background, co-founder information and three pillars: Education, Basic human needs and Job creation. This website does not currently publish a verified board roster, legal registration documentation, audited financial statements or a confirmed partner directory. We do not infer organizational partnerships from a founder's employment history or from an invitation to collaborate.</p>
-    <h2 id="donors">Information for donors</h2><p>The <a href="/donate">giving page</a> identifies whether checkout is in sandbox, demonstration or payment mode. Sandbox and demonstration activity is not a real donation. Returning from checkout alone does not confirm payment; the donation-status page waits for provider confirmation.</p><p>No verified financial allocation percentages, tax-deductibility determination or approved refund policy have been supplied for publication here. <a href="/contact?subject=Donor%20or%20funder">Ask SRCA about giving, receipts, refunds or financial documentation</a> before relying on an assumption.</p>
+    <h2 id="donors">Information for donors</h2><p>The <a href="/donate">giving page</a> uses simulated Stripe checkout. No real donations are processed. Returning from checkout alone does not confirm payment; the donation-status page waits for provider confirmation.</p><p>No verified financial allocation percentages, tax-deductibility determination or approved refund policy have been supplied for publication here. <a href="/contact?subject=Donor%20or%20funder">Ask SRCA about giving, receipts, refunds or financial documentation</a> before relying on an assumption.</p>
     <h2>Privacy, questions and corrections</h2><p>Public reporting does not publish private field notes, beneficiary identities or individual consent records. Read the <a href="/privacy-policy">privacy information</a> and <a href="/terms-and-conditions">terms information</a>; these pages identify material still awaiting organizational approval.</p><p>Use the <a href="/contact">contact form</a> to ask about governance, partnerships, a reported result or a correction. Verified direct public phone, email and mailing details have not been supplied for this website.</p>
   </section>`]],
   ['/', ['Home', home]],
@@ -210,7 +208,7 @@ ${missionVideo()}
   ['/blog', ['News', () => `${intro('News', 'Stories and program notes.', 'Illustrative program articles.')}<section class="wrap section" aria-label="Latest news"><div class="grid three">${storyCards(articles)}</div></section>`]],
   ['/contact', ['Contact', () => `<div data-contact-content>${intro('Contact SRCA', 'Let’s start a conversation.', 'Interested in supporting the work, exploring a partnership or learning more? Tell us a little about what brings you here.')}<section class="wrap section contact-layout grid two"><aside class="contact-aside"><p class="eyebrow">Connect with us</p><h2>Good things begin with a conversation.</h2><p>We welcome inquiries from individuals, funders, universities, businesses and community partners.</p><div class="contact-audience"><div><h3>Support the work</h3><p>Ask about helping with education, essential needs or job creation.</p></div><div><h3>Explore a partnership</h3><p>Propose a university partnership, student project or research collaboration. Tell us what you hope to do and the timing you have in mind.</p></div></div><p class="contact-note">Please use this form to contact SRCA. Verified direct contact details are not yet published.</p></aside><div class="contact-form-wrap"><p class="eyebrow">Send an inquiry</p><h2>How can we help?</h2>${form('contact')}</div></section></div>${inquiryConfirmation(true)}`]],
   ['/contact/thanks', ['Thank you', () => inquiryConfirmation()]],
-  ['/privacy-policy', ['Privacy', () => `${intro('Site information', 'Privacy')}<section class="wrap reading section"><p>When you send the inquiry form, SRCA stores what you enter (your name, email, any optional details and your message) so our staff can reply, and sends you a confirmation email. We use it only to respond to you and, if you ticked the box, to send occasional updates. A summary of your message may be processed by an AI service to help our small team sort inquiries; a person reviews every reply before it is sent. To see, correct or delete your information, <a href="/contact">contact us</a>. SRCA’s full approved privacy policy will go here before launch.</p></section>`]],
+  ['/privacy-policy', ['Privacy', () => `${intro('Site information', 'Privacy')}<section class="wrap reading section"><p>When you send the inquiry form, SRCA stores what you enter (your name, email, any optional details and your message) so staff can review your inquiry. The prototype restricts outbound email to approved recipients. We use it only to respond to you and, if you ticked the box, to send occasional updates. Limited categories derived from your inquiry may be processed by an AI service to help our small team sort inquiries; a person reviews every reply before it is sent. To see, correct or delete your information, <a href="/contact">contact us</a>. SRCA’s full approved privacy policy will go here before launch.</p></section>`]],
   ['/image-credits', ['Image credits', () => `${intro('Site information', 'Image and font credits')}<section class="wrap reading section"><p>The photos on this site are illustrative. They are not photos of SRCA projects. Each is used under the license listed, and is hosted on this site.</p>
     <h2>Photos</h2><ul>
       <li><strong>Schoolhouse</strong>: “Solomon Schoolhouse” by Alex DeCiccio, <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>. <a href="https://commons.wikimedia.org/wiki/File:Solomon_Schoolhouse.jpg">Source on Wikimedia Commons</a>.</li>
@@ -242,7 +240,7 @@ function newsCard(story) {
   };
 }
 
-export async function publicWebsite(request, response, next, news, donations = { provider: 'demo', testMode: true }) {
+export async function publicWebsite(request, response, next, news, donations = { provider: 'unavailable' }) {
   const path = new URL(request.url, 'http://localhost').pathname.replace(/\/$/, '') || '/';
   if (next && /^\/(admin|admin-assets|app|api|auth|login|logout|account|dev-login|health)(\/|$)/.test(path)) return next();
   const send = (status, type, body) => {
@@ -325,13 +323,8 @@ export async function publicWebsite(request, response, next, news, donations = {
     }
   }
   if (page) {
-    let body = path === '/' ? home(section, figuresSource) : page[1](section);
+    let body = page[1](section, figuresSource);
     if (path === '/' || path === '/about') response.setHeader('Cache-Control', 'no-store');
-    if (path === '/about') {
-      let results;
-      try { results = news ? await news.publicResults() : null; } catch { results = null; }
-      body = about(section, results, figuresSource);
-    }
     if (path === '/contact') {
       const aliases = { 'University or student project': 'University partnership or student project', Volunteering: 'Volunteer or mentor', 'Donation inquiry': 'Donor or funder', Partnership: 'Business or employment partnership' };
       const requested = new URL(request.url, 'http://localhost').searchParams.get('subject');
@@ -341,25 +334,14 @@ export async function publicWebsite(request, response, next, news, donations = {
     }
 
     if (path === '/donate' || path === '/donate/thanks') {
-      const presentation = process.env.PRESENTATION_MODE === 'on';
-      if (presentation && path === '/donate') body = `<section class="wrap section donation-simple"><div class="donation-panel presentation-panel"><p class="eyebrow">Presentation demo</p><h2>Simulated donation</h2><p class="form-note">This is a <strong>simulated donation for presentation purposes</strong>. No payment is processed and nothing is recorded.</p><form class="form" data-presentation-form method="post" action="/api/public/donations/presentation"><fieldset class="donation-amounts"><legend>Simulated donation amount (USD)</legend><div class="amount-options"><label><input type="radio" name="amount" value="0" checked><span>$0</span></label><label><input type="radio" name="amount" value="25"><span>$25</span></label><label><input type="radio" name="amount" value="100"><span>$100</span></label><label><input type="radio" name="amount" value="1000"><span>$1,000</span></label></div></fieldset><label>Or enter a demonstration amount <div class="custom-amount"><span>$</span><input type="number" name="customAmount" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="Custom demonstration amount"></div></label><button class="button donate-button" type="submit">Donate (demo) <span aria-hidden="true">↗</span></button><p class="form-status" role="status" aria-live="polite"></p></form></div></section>`;
-      if (presentation && path === '/donate/thanks' && new URL(request.url, 'http://localhost').searchParams.get('demo') === '1') {
-        body = body.replace('id="share-card" hidden', 'id="share-card" data-presentation="true"')
-          .replace('<h1 id="donation-heading">Awaiting payment confirmation</h1>', '<h1 id="donation-heading">Presentation simulation</h1>')
-          .replace('We have not confirmed a donation yet. Returning to this page alone does not confirm one.', 'Simulation only. No payment was processed and no donation or analytics were recorded.')
-          .replace('<div class="thanks-actions"><button type="button" id="check-donation" class="button">Check payment status</button></div>', '')
-          .replace('<div class="thanks-detail" id="thanks-detail" hidden><strong id="thanks-amount"></strong><span id="thanks-name"></span></div>', '');
-      }
       if (path === '/donate') {
         const ref = new URL(request.url, 'http://localhost').searchParams.get('ref') || '';
         if (/^[A-Za-z0-9_-]{24,40}$/.test(ref)) body = body.replace('name="ref" value=""', 'name="ref" value="' + ref + '"');
       }
-      const notice = presentation ? 'Presentation mode: simulated only. No payments or records.'
-        : donations.provider === 'demo' ? 'Demo donation: no payment is taken.'
-        : donations.provider === 'unavailable' ? 'Online donations are temporarily unavailable.'
-        : donations.testMode ? 'Sandbox donation: test payments only. No real money is collected.' : 'Secure donation through Stripe.';
+      const unavailable = donations.provider !== 'stripe';
+      const notice = unavailable && path === '/donate' ? 'Checkout is temporarily unavailable.' : 'Simulated checkout. No real money is collected.';
       body = '<p class="wrap note" role="status">' + notice + '</p><p class="wrap note"><a href="/accountability#donors">Donor transparency and questions</a></p>' + body;
-      if (!presentation && donations.provider === 'unavailable') body = body.replace('<button class="button donate-button"', '<button disabled class="button donate-button"');
+      if (unavailable) body = body.replace('<button class="button donate-button"', '<button disabled class="button donate-button"');
       response.setHeader('Cache-Control', 'no-store');
     }
     return send(200, 'text/html; charset=utf-8', layout(page[0], path, body));
