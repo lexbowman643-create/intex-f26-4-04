@@ -121,7 +121,7 @@ test('host boundaries reject wrong-host routes, spoofed hosts and API writes', a
   for (const path of ['/about', '/donate', '/blog', '/post/example', '/site.css']) {
     assert.equal((await call(port, staffHost, path)).status, 404, `Public page not served on staff: ${path}`);
   }
-  for (const path of ['/', '/contact', '/donate', '/blog', '/site.js', '/field-migration', '/field-migration.js']) {
+  for (const path of ['/', '/contact', '/donate', '/blog', '/site.js']) {
     const res = await call(port, publicHost, path);
     assert.equal(res.status, 200, path); assert.equal(res.headers['set-cookie'], undefined);
   }
@@ -159,7 +159,6 @@ test('staff authentication, CSRF and field synchronization survive the split', a
     assert.equal(res.status, 200, res.text);
   }
   assert.equal((await staff('/app/sw.js')).status, 200);
-  assert.equal((await staff('/field-migration')).status, 200);
   const logout = await staff('/logout', { method: 'POST', headers: { 'x-csrf-token': session.csrfToken } });
   assert.equal(logout.status, 302);
   assert.equal((await staff('/api/app/session')).status, 401);

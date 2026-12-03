@@ -64,9 +64,6 @@ Check: the app opens with no address bar (if one shows, the asset-links
 properties or fingerprint are wrong), sign-in and MFA work, clock in and save a
 report in airplane mode, then sync when back online.
 
-Phones that used the old field app on the public host must migrate their unsent
-work first (see `docs/hostname-separation.md`, "Field device migration").
-
 ## Updating
 
 Web changes need nothing: the app loads the live site. Rebuild only to change the

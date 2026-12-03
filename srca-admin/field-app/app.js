@@ -227,7 +227,7 @@
           <button class="button button--signout" type="button" data-signout>${icon('signout')}Sign out</button>
         </div>
       </section>
-      <p class="footer-note">${user.workspace === '/admin' ? '' : '<a href="/admin">Reports and stories</a> · '}<a href="/field-migration">Move or back up field data</a></p>
+      <p class="footer-note">${user.workspace === '/admin' ? '' : '<a href="/admin">Reports and stories</a>'}</p>
     </div>`);
   }
 

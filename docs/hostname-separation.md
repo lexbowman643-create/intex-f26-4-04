@@ -26,8 +26,6 @@ Staff: `/admin/*`, `/admin-assets/*`, `/login`, `/logout`, `/account`, `/auth/*`
 421; X-Forwarded-Host never selects a site. `/health` remains host-independent
 liveness, without redirects, sessions, or database access.
 
-`/field-migration` and its script are available on both sites solely for local
-browser recovery. They expose no staff records or APIs on the public server.
 Public rendering errors return a public error, not a staff login/template.
 
 Staff sessions use PostgreSQL and the production cookie `__Host-srca.sid`:
@@ -52,7 +50,7 @@ The default `no-referrer` caused an observed production Edge login POST to send
 The staff DNS record, dual-domain HTTPS certificate and both Beanstalk origin
 properties have been reported configured by the project owner. The feature remains
 undeployed; this local review has not independently verified live AWS settings.
-Provider callback configuration and device migration still need cutover verification.
+Provider callback configuration still needs cutover verification.
 
 1. Add the staff DNS record at the existing DNS provider, targeting the same
    Beanstalk environment as the public record. Do not create another hosted zone.
@@ -74,37 +72,6 @@ Provider callback configuration and device migration still need cutover verifica
    `https://srca.4-04.is404.net/api/public/stripe/webhook`; preserve the signing
    secret and subscribed events. Success/cancel URLs use PUBLIC_BASE_URL.
    Verify delivery in the provider dashboards after cutover; callbacks are not redirected.
-
-## Field device migration
-
-Before cutover, ask workers to come online and sync all entries, photos and shifts.
-Do not clear browser storage or uninstall the old app. Stop editing on the old
-installation once migration starts. Inventory devices that still have pending work.
-
-After deployment, old `/app/` and `/api/app/*` requests are blocked on the public
-host. An already-cached app may still open offline; this does NOT mean it can sync.
-
-For each device with local records to preserve:
-
-1. Close other field-app tabs. In the SAME browser/profile that holds the old app,
-   open `https://srca.4-04.is404.net/field-migration`. This URL is outside the old
-   service worker's `/app/` scope. Download the backup; original storage is untouched.
-2. On `https://staff.4-04.is404.net/field-migration`, sign in as the original worker.
-   Restore the file BEFORE opening/syncing the new field app. A backup containing
-   another worker's records is rejected; involve an administrator for shared devices.
-3. Restore is atomic and requires empty destination entries/photos/shifts. It
-   preserves record/change IDs, upload offsets, photo blobs, and conflicts. It
-   never overwrites destination work or transfers cached authentication. If the
-   destination already contains data, export BOTH copies and have an administrator
-   reconcile them; do not clear either copy just to bypass the check.
-4. Open `https://staff.4-04.is404.net/app/`, sync, resolve conflicts/errors, and verify
-   entries, shifts and completed photos on the server. Install the staff app and
-   update bookmarks. Only then remove the old installation and private backup file.
-
-Backups contain sensitive data. Keep them on the device and do not email/upload
-them to general file-sharing services. Very large backups may exceed device memory;
-retain the old storage and arrange assisted recovery if export/import fails.
-Manual device/browser verification is required before declaring rollout complete.
 
 ## Validation and rollback
 

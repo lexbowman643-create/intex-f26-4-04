@@ -77,7 +77,6 @@ const storyContent = require('./lib/content');
 const news = db.configured ? storyContent : undefined;
 
 // Recovery only accesses the browser's own offline storage.
-app.use(require('./routes/field-migration'));
 const publicApi = require('./routes/public-api');
 const publicRouter = express.Router();
 publicRouter.use('/api/public', express.urlencoded({ extended: false, limit: '20kb' }), publicApi);

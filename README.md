@@ -6,7 +6,7 @@ Project repository for Solomon Rise & Care Association.
 
 Production serves the charity website at https://srca.4-04.is404.net and staff
 operations (including `/app/`) at https://staff.4-04.is404.net.
-See [hostname separation and field migration](docs/hostname-separation.md) before rollout.
+See [hostname separation](docs/hostname-separation.md) before rollout.
 Both origins are required production environment properties; no new infrastructure or database is needed.
 
 ## Local application

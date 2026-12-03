@@ -108,7 +108,7 @@ function staffDestination(user, value) {
     }
     return home;
   }
-  if (path === '/account' || (path === '/field-migration' && can(user, 'entries.create'))) {
+  if (path === '/account') {
     return target.pathname + target.search + target.hash;
   }
   const screen = SCREENS.find(screen => screen.path !== '/admin' && (path === screen.path || path.startsWith(screen.path + '/')));
