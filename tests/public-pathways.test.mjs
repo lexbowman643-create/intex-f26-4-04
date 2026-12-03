@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { statSync } from 'node:fs';
 import { publicWebsite } from '../srca-website/server.mjs';
 async function render(url, news) {
   let html, status;
@@ -12,9 +13,26 @@ test('existing pillars and approved profiles render safely, with empty and unava
   for (const text of ['Our three pillars', 'Basic human needs', 'Job creation', 'Education', '2026-12-03', '2026-11', 'Employee positions: 3', '&lt;private&gt;']) assert.ok(html.includes(text), text);
   assert.ok(!html.includes('<private>'));
   news.publicResults = async () => ({ businesses: [] });
-  assert.match(await render('/about', news), /No eligible approved profiles/);
+  const empty = await render('/about', news);
+  assert.doesNotMatch(empty, /about-pillar-profiles|No eligible approved profiles/);
   news.publicResults = async () => { throw Error('offline'); };
-  assert.match(await render('/about', news), /profiles are temporarily unavailable/);
+  const unavailable = await render('/about', news);
+  assert.doesNotMatch(unavailable, /about-pillar-profiles|placeholder/);
+  for (const figure of ['977', '105', '450+', '65', '110', '600+']) assert.ok(unavailable.includes(figure));
+  const order = ['About SRCA', 'id="pillar-education"', 'id="pillar-basic-needs"', 'id="pillar-job-creation"', 'Our beginnings'];
+  for (let i = 1; i < order.length; i++) assert.ok(html.indexOf(order[i]) > html.indexOf(order[i - 1]));
+  assert.ok(html.indexOf('&lt;private&gt;') < html.indexOf('id="pillar-basic-needs"'));
+  assert.equal((html.match(/class="about-pillar-profiles"/g) || []).length, 1);
+  assert.match(html, /Illustrative image/);
+  let bytes = 0;
+  for (const name of ['schoolhouse', 'village-water', 'agriculture']) {
+    assert.ok(html.includes(`src="/about-${name}.jpg"`));
+    bytes += statSync(`srca-website/public/about-${name}.jpg`).size;
+    const image = await render(`/about-${name}.jpg`);
+    assert.equal(image[0], 255); assert.equal(image[1], 216);
+  }
+  assert.ok(bytes < 300 * 1024, 'pillar images stay within a combined 300 KiB budget');
+  assert.equal((html.match(/loading="lazy"/g) || []).length, 4);
 });
 test('all four inquiry pathways prefill safely while preserving checkout and impact', async () => {
   const join = await render('/join');

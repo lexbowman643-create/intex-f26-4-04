@@ -37,3 +37,9 @@ mission-documentary.webp: Actual thumbnail for SRCA's supplied documentary,
 https://www.youtube.com/watch?v=SdPi1J95JD0 . Retrieved from
 https://i.ytimg.com/vi/SdPi1J95JD0/maxresdefault.jpg on 2026-12-02.
 Resized to 960 x 540 and encoded as WebP (11,010 bytes); served locally.
+
+about-schoolhouse.jpg, about-village-water.jpg, about-agriculture.jpg:
+Optimized derivatives of the corresponding credited images above, resized
+locally to an 800-pixel maximum side and JPEG quality 65. Original attribution
+and licenses apply (including CC BY-SA 4.0 for the schoolhouse derivative).
+Illustrative images, not evidence of SRCA projects.
