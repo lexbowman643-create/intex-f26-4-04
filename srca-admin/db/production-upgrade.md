@@ -15,7 +15,7 @@ versions can display equivalent definitions differently.
 | Admin and field baseline | Auth, sessions, audit, businesses, entries, photos, consent, and conflicts. These are prerequisites for the upgrade script. |
 | Admin features | `app_settings`, `projects`, business coordinates and description, CRM contacts, inquiries, notes, people, pillars, triage overrides, and email outbox. |
 | Content and consent | `content_items`, `content_versions`, both story photo columns, and `entry_photos.withdrawn_by`. |
-| Facebook and donations | `staff_identities`, `facebook_deletion_requests`, `donations`, and `donation_events`, with the keys and indexes in the current schema. |
+| Donations | `donations` and `donation_events`, with the keys and indexes in the current schema. Facebook sign-in was removed: `staff_identities` and `facebook_deletion_requests` are dropped. |
 | Field reporting | `entry_workers`, `time_shifts`, their keys and indexes, and `field_entries.hours_from`. Legacy reports retain their totals. Existing reports with named worker rows are tagged `people`. |
 | CRM AI | Expanded `inquiries_ai_source_check`, three review columns, five draft columns, and their constraints. Existing AI suggestions with no review status are tagged `approved` to match the previous workflow. |
 | Permissions | `srca_owner` owns the application objects. `srca_app` needs normal application DML and sequence access, with append-only audit writes. `srca_readonly` needs table reads. Check database and schema permissions separately using the findings and `roles.sql`. |

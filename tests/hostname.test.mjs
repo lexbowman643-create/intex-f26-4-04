@@ -24,7 +24,7 @@ test('origin validation rejects opaque cross-origin and unproven requests', () =
     { referer: 'https://evil.test', 'sec-fetch-site': 'same-origin' },
   ]) assert.equal(check(headers), false, JSON.stringify(headers));
 });
-test('Facebook and Stripe generate separate canonical URLs despite hostile request headers', () => {
+test('Stripe uses the canonical public URLs despite hostile request headers', () => {
   const result = spawnSync(process.execPath, ['-e', `
     const assert = require('node:assert/strict');
     const crypto = require('node:crypto');
@@ -32,23 +32,7 @@ test('Facebook and Stripe generate separate canonical URLs despite hostile reque
       query: async () => ({ rows: [{ donation_id: 1 }] })
     } };
     const req = { protocol: 'http', get: () => 'attacker.test' };
-    const fb = require('./srca-admin/lib/facebook');
-    const uri = 'https://${staffHost}/auth/facebook/callback';
-    const dialog = new URL(fb.dialogUrl(req, 'state-value'));
-    assert.equal(dialog.searchParams.get('redirect_uri'), uri);
-    assert.equal(dialog.searchParams.get('state'), 'state-value');
-    assert.equal(fb.baseUrl(req), 'https://${staffHost}');
-    let calls = 0;
-    global.fetch = async url => {
-      calls++;
-      if (calls === 1) {
-        assert.equal(new URL(url).searchParams.get('redirect_uri'), uri);
-        return { ok: true, json: async () => ({ access_token: 'test-token' }) };
-      }
-      return { ok: true, json: async () => ({ id: '123', name: 'Staff' }) };
-    };
     (async () => {
-      assert.equal((await fb.profileFromCode(req, 'test-code')).facebookId, '123');
       const donations = require('./srca-admin/lib/donations');
       global.fetch = async (url, options) => {
         assert.equal(options.body.get('success_url'), 'https://${publicHost}/donate/thanks?session_id={CHECKOUT_SESSION_ID}');
@@ -62,7 +46,7 @@ test('Facebook and Stripe generate separate canonical URLs despite hostile reque
       assert.equal(donations.verifyWebhook(raw, 't=' + time + ',v1=' + signature).id, 'evt_test');
       assert.equal(donations.verifyWebhook(raw + ' ', 't=' + time + ',v1=' + signature), null);
     })().catch(err => { console.error(err); process.exitCode = 1; });
-  `], { encoding: 'utf8', env: { ...process.env, NODE_ENV: 'test', PUBLIC_BASE_URL: `https://${publicHost}`, STAFF_BASE_URL: `https://${staffHost}`, FACEBOOK_APP_ID: 'test', FACEBOOK_APP_SECRET: 'test-secret', STRIPE_SECRET_KEY: 'sk_test_fake', STRIPE_WEBHOOK_SECRET: 'test-webhook' } });
+  `], { encoding: 'utf8', env: { ...process.env, NODE_ENV: 'test', PUBLIC_BASE_URL: `https://${publicHost}`, STAFF_BASE_URL: `https://${staffHost}`, STRIPE_SECRET_KEY: 'sk_test_fake', STRIPE_WEBHOOK_SECRET: 'test-webhook' } });
   assert.equal(result.status, 0, result.stderr);
 });
 async function start(t, production = false) {
@@ -122,7 +106,7 @@ test('production uses canonical HTTPS redirects and a host-only secure cookie', 
 });
 test('host boundaries reject wrong-host routes, spoofed hosts and API writes', async t => {
   const port = await start(t);
-  for (const path of ['/admin', '/ADMIN/users', '/login', '/logout', '/account', '/auth/facebook/callback', '/auth/facebook/data-deletion', '/app/', '/app/sw.js', '/admin-assets/admin.css', '/api/app/session', '/api/app/entries/sync']) {
+  for (const path of ['/admin', '/ADMIN/users', '/login', '/logout', '/account', '/app/', '/app/sw.js', '/admin-assets/admin.css', '/api/app/session', '/api/app/entries/sync']) {
     for (const method of ['GET', 'POST']) {
       const res = await call(port, publicHost, path, { method });
       assert.equal(res.status, 404, `${method} ${path}`);
@@ -146,7 +130,11 @@ test('host boundaries reject wrong-host routes, spoofed hosts and API writes', a
   assert.equal((await call(port, publicHost, '/api/public/donations/checkout', form)).status, 503);
   assert.equal((await call(port, publicHost, '/api/public/inquiries', { ...form, headers: { ...form.headers, Origin: `https://${staffHost}` } })).status, 403);
   assert.equal((await call(port, publicHost, '/api/public/stripe/webhook', form)).status, 503, 'Unconfigured webhook is retryable; no session or CSRF required');
-  assert.equal((await call(port, staffHost, '/auth/facebook/data-deletion', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'signed_request=invalid' })).status, 400);
+  // Facebook sign-in was removed: its old addresses don't exist on either host.
+  for (const path of ['/auth/facebook/start', '/auth/facebook/callback', '/auth/facebook/data-deletion']) {
+    assert.equal((await call(port, staffHost, path)).status, 404, path);
+    assert.ok([403, 404].includes((await call(port, staffHost, path, { method: 'POST' })).status), `POST ${path} is refused`);
+  }
 });
 test('staff authentication, CSRF and field synchronization survive the split', async t => {
   const port = await start(t);

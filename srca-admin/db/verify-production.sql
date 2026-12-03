@@ -158,9 +158,6 @@ WITH relations AS (
   ('column', 'entry_workers.entry_id', 'integer NOT NULL'),
   ('column', 'entry_workers.hours', 'numeric(6,2) NOT NULL'),
   ('column', 'entry_workers.user_id', 'integer NOT NULL'),
-  ('column', 'facebook_deletion_requests.completed_at', 'timestamp with time zone NOT NULL DEFAULT now()'),
-  ('column', 'facebook_deletion_requests.confirmation_code', 'character varying(32) NOT NULL'),
-  ('column', 'facebook_deletion_requests.requested_at', 'timestamp with time zone NOT NULL DEFAULT now()'),
   ('column', 'field_entries.business_id', 'integer'),
   ('column', 'field_entries.client_id', 'uuid NOT NULL'),
   ('column', 'field_entries.employees', 'integer'),
@@ -232,12 +229,6 @@ WITH relations AS (
   ('column', 'projects.province', 'character varying(60)'),
   ('column', 'roles.role_code', 'character varying(20) NOT NULL'),
   ('column', 'roles.role_label', 'character varying(40) NOT NULL'),
-  ('column', 'staff_identities.connected_at', 'timestamp with time zone NOT NULL DEFAULT now()'),
-  ('column', 'staff_identities.display_name', 'character varying(120)'),
-  ('column', 'staff_identities.identity_id', 'integer NOT NULL DEFAULT nextval(''staff_identities_identity_id_seq''::regclass)'),
-  ('column', 'staff_identities.provider', 'character varying(20) NOT NULL'),
-  ('column', 'staff_identities.provider_user_id', 'character varying(64) NOT NULL'),
-  ('column', 'staff_identities.user_id', 'integer NOT NULL'),
   ('column', 'staff_users.created_at', 'timestamp with time zone NOT NULL DEFAULT now()'),
   ('column', 'staff_users.email', 'character varying(254) NOT NULL'),
   ('column', 'staff_users.full_name', 'character varying(120) NOT NULL'),
@@ -331,7 +322,6 @@ WITH relations AS (
   ('constraint', 'entry_workers.entry_workers_hours_check', 'CHECK (((hours >= (0)::numeric) AND (hours <= (744)::numeric)))'),
   ('constraint', 'entry_workers.entry_workers_pkey', 'PRIMARY KEY (entry_id, user_id)'),
   ('constraint', 'entry_workers.entry_workers_user_id_fkey', 'FOREIGN KEY (user_id) REFERENCES staff_users(user_id)'),
-  ('constraint', 'facebook_deletion_requests.facebook_deletion_requests_pkey', 'PRIMARY KEY (confirmation_code)'),
   ('constraint', 'field_entries.field_entries_business_id_fkey', 'FOREIGN KEY (business_id) REFERENCES businesses(business_id)'),
   ('constraint', 'field_entries.field_entries_client_id_key', 'UNIQUE (client_id)'),
   ('constraint', 'field_entries.field_entries_employees_check', 'CHECK ((employees >= 0))'),
@@ -365,11 +355,6 @@ WITH relations AS (
   ('constraint', 'projects.projects_pkey', 'PRIMARY KEY (project_id)'),
   ('constraint', 'projects.projects_project_name_key', 'UNIQUE (project_name)'),
   ('constraint', 'roles.roles_pkey', 'PRIMARY KEY (role_code)'),
-  ('constraint', 'staff_identities.staff_identities_pkey', 'PRIMARY KEY (identity_id)'),
-  ('constraint', 'staff_identities.staff_identities_provider_check', 'CHECK (((provider)::text = ''facebook''::text))'),
-  ('constraint', 'staff_identities.staff_identities_provider_provider_user_id_key', 'UNIQUE (provider, provider_user_id)'),
-  ('constraint', 'staff_identities.staff_identities_user_id_fkey', 'FOREIGN KEY (user_id) REFERENCES staff_users(user_id) ON DELETE CASCADE'),
-  ('constraint', 'staff_identities.staff_identities_user_id_provider_key', 'UNIQUE (user_id, provider)'),
   ('constraint', 'staff_users.field_staff_have_pillar', 'CHECK ((((role_code)::text = ''field''::text) = (pillar_id IS NOT NULL)))'),
   ('constraint', 'staff_users.staff_users_email_key', 'UNIQUE (email)'),
   ('constraint', 'staff_users.staff_users_pillar_id_fkey', 'FOREIGN KEY (pillar_id) REFERENCES pillars(pillar_id)'),
@@ -413,7 +398,6 @@ WITH relations AS (
   ('sequence', 'photo_consents_consent_id_seq', 'srca_owner'),
   ('sequence', 'pillars_pillar_id_seq', 'srca_owner'),
   ('sequence', 'projects_project_id_seq', 'srca_owner'),
-  ('sequence', 'staff_identities_identity_id_seq', 'srca_owner'),
   ('sequence', 'staff_users_user_id_seq', 'srca_owner'),
   ('sequence', 'time_shifts_shift_id_seq', 'srca_owner'),
   ('sequence', 'triage_overrides_override_id_seq', 'srca_owner'),
@@ -432,14 +416,12 @@ WITH relations AS (
   ('table', 'entry_conflicts', 'srca_owner'),
   ('table', 'entry_photos', 'srca_owner'),
   ('table', 'entry_workers', 'srca_owner'),
-  ('table', 'facebook_deletion_requests', 'srca_owner'),
   ('table', 'field_entries', 'srca_owner'),
   ('table', 'inquiries', 'srca_owner'),
   ('table', 'photo_consents', 'srca_owner'),
   ('table', 'pillars', 'srca_owner'),
   ('table', 'projects', 'srca_owner'),
   ('table', 'roles', 'srca_owner'),
-  ('table', 'staff_identities', 'srca_owner'),
   ('table', 'staff_users', 'srca_owner'),
   ('table', 'time_shifts', 'srca_owner'),
   ('table', 'triage_overrides', 'srca_owner'),
@@ -490,7 +472,7 @@ FROM effective_access WHERE granted <> allowed
 UNION ALL
 SELECT 'retired table retained', 'table', relname, 'review separately', 'present'
 FROM relations WHERE relkind IN ('r','p')
-  AND relname IN ('donor_updates')
+  AND relname IN ('donor_updates', 'staff_identities', 'facebook_deletion_requests')
 ORDER BY 1, 2, 3;
 
 COMMIT;

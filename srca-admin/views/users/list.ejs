@@ -42,8 +42,7 @@
             <input id="email-<%= s.id %>" name="email" type="email" value="<%= s.email %>" required maxlength="254">
             <button class="button button--small" type="submit">Save</button>
           </form>
-        </details><% if (facebookNames.has(s.id)) { %><br><span class="small muted">Facebook: <%= facebookNames.get(s.id) %></span>
-        <form method="post" action="/admin/users/<%= s.id %>/facebook-disconnect" data-confirm="Disconnect Facebook from <%= s.name %>'s account?"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="link small" type="submit">Disconnect Facebook</button></form><% } %></td>
+        </details></td>
       <td class="small"><%= s.lastLoginAt ? new Date(s.lastLoginAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) : 'Never' %></td>
       <td class="actions">
         <% const action = (path, label, confirm) => { %>

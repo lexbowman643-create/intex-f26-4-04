@@ -125,9 +125,6 @@ app.use((req, res, next) => {
 // before sessions so visitors never get a session cookie; see the file for
 // how they are protected instead.
 app.use('/api/public', publicApi);
-// Facebook's servers post data-deletion requests here (no session or CSRF token).
-const facebookRoutes = require('./routes/facebook');
-app.use(facebookRoutes.deletion);
 
 // ── Sessions (the sign-in cookie) ───────────────────────────────────────────
 // Production uses __Host-srca.sid; local HTTP uses srca.sid. The
@@ -190,11 +187,6 @@ app.use((req, res, next) => {
   res.locals.mfaTesting = require('./lib/auth-config').mfaTesting;
   next();
 });
-app.use((req, res, next) => {
-  res.locals.facebookEnabled = require('./lib/facebook').configured; // shows "Continue with Facebook"
-  next();
-});
-app.use(facebookRoutes); // before authRoutes, so My account knows the Facebook connection
 app.use(authRoutes);
 app.use('/api/app', require('./routes/api'));
 app.use('/admin/users', require('./routes/users'));
@@ -203,6 +195,7 @@ app.use('/admin/inquiries', require('./routes/crm'));
 app.use('/admin/content', require('./routes/content'));
 app.use('/admin/media', require('./routes/media'));
 app.use('/admin/university', require('./routes/university'));
+app.use('/admin/newsletter', require('./routes/newsletter'));
 app.use('/admin/donations', require('./routes/donations'));
 app.use('/admin/settings', require('./routes/settings'));
 app.use('/admin', require('./routes/admin'));

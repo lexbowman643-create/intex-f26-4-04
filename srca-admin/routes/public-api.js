@@ -4,6 +4,7 @@
 //   GET  /api/public/content/:slug             published page / pillar / business / story text
 //   GET  /api/public/university-problems       open problems for student teams
 //   POST /api/public/university-applications   student team applications
+//   GET|POST /api/public/newsletter/unsubscribe   the unsubscribe link in newsletters
 //
 // Mounted before sessions, so public visitors never get a session cookie.
 // Protection instead of CSRF tokens: form posts must come from this site
@@ -23,6 +24,7 @@ const { EMAIL } = require('../lib/web');
 const donations = require('../lib/donations');
 const sharing = require('../lib/donation-sharing');
 const university = require('../lib/university');
+const newsletter = require('../lib/newsletter');
 
 const router = express.Router();
 
@@ -158,6 +160,31 @@ router.post('/donations/share', noPresentation, sameSite, analyticsLimiter, need
 // nothing is charged; it lets the full flow be demonstrated and tested.
 const page = (title, body) => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>
 <body style="font:1.05rem/1.6 system-ui,sans-serif;max-width:32rem;margin:3rem auto;padding:0 1rem;color:#153d32;background:#faf8ef">${body}</body></html>`;
+
+// ── Newsletter unsubscribe (the link at the bottom of every issue) ──────────
+// The link opens a page with a button, so mail scanners that follow links
+// don't unsubscribe people by accident.
+router.get('/newsletter/unsubscribe', (req, res) => {
+  const id = Number(req.query.c);
+  const ok = Number.isInteger(id) && newsletter.tokenOk(id, req.query.t);
+  res.set('Cache-Control', 'no-store').status(ok ? 200 : 404).type('html').send(ok
+    ? page('Unsubscribe', `<h1 style="font-family:Georgia,serif;font-weight:500">Stop SRCA updates?</h1>
+<p>You won’t get the Solomon Rise & Care Association newsletter any more.</p>
+<form method="post" action="/api/public/newsletter/unsubscribe"><input type="hidden" name="c" value="${id}"><input type="hidden" name="t" value="${String(req.query.t).replace(/[^A-Za-z0-9_-]/g, '')}">
+<button style="padding:.7rem 1rem;border:0;border-radius:999px;background:#153d32;color:#fff;font-weight:700">Unsubscribe</button></form>`)
+    : page('Link not valid', '<p>This unsubscribe link isn’t valid. Use the link in the newest email, or <a href="/contact">contact SRCA</a>.</p>'));
+});
+
+router.post('/newsletter/unsubscribe', sameSite, limiter(), needDatabase, async (req, res, next) => {
+  try {
+    const id = Number(req.body.c);
+    if (!Number.isInteger(id) || !newsletter.tokenOk(id, req.body.t)) return res.status(404).type('html').send(page('Link not valid', '<p>This unsubscribe link isn’t valid.</p>'));
+    await newsletter.unsubscribe(id);
+    res.set('Cache-Control', 'no-store').type('html').send(page('Unsubscribed', '<h1 style="font-family:Georgia,serif;font-weight:500">You’re unsubscribed</h1><p>You won’t get SRCA newsletters any more. Thank you for following the work. <a href="/">Back to the SRCA website</a></p>'));
+  } catch (err) {
+    next(err);
+  }
+});
 
 router.get('/donations/demo/:token', noPresentation, async (req, res, next) => {
   try {

@@ -46,6 +46,10 @@ const PERMISSIONS = {
   'content.publish': ['admin', 'editor'],
   'media.manage': ['admin', 'editor'], // consent records, withdraw photos/stories
 
+  // Newsletter: AI drafts; managers and admins edit and approve; admins send.
+  'newsletter.draft': ['admin', 'editor'],
+  'newsletter.send': ['admin'],
+
   // University project board: managers and admins review and score;
   // only admins release milestone money.
   'university.review': ['admin', 'editor'],

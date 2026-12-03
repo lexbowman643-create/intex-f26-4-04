@@ -12,6 +12,7 @@ const SCREENS = [
   { group: 'Everyday work', path: '/admin/time', title: 'Time clock', permission: 'time.manage' },
   { group: 'Everyday work', path: '/admin/content', title: 'Site content', permission: 'content.draft' },
   { group: 'Everyday work', path: '/admin/media', title: 'Photos & consent', permission: 'media.manage' },
+  { group: 'Everyday work', path: '/admin/newsletter', title: 'Newsletter', permission: 'newsletter.draft' },
   { group: 'Everyday work', path: '/admin/university', title: 'University projects', permission: 'university.review' },
 
   { group: 'Admin', path: '/admin/donations', title: 'Donations', permission: 'donations.view' },

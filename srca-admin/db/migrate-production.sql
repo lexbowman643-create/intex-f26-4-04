@@ -245,25 +245,10 @@ UPDATE field_entries e SET hours_from = 'people' WHERE hours_from = 'typed' AND 
 
 ALTER TABLE entry_photos ADD COLUMN IF NOT EXISTS withdrawn_by INT REFERENCES staff_users (user_id);
 
--- ── Facebook sign-in for staff ──────────────────────────────────────────────
--- A staff member connects Facebook themselves; it never creates accounts.
-CREATE TABLE IF NOT EXISTS staff_identities (
-  identity_id      SERIAL PRIMARY KEY,
-  user_id          INT NOT NULL REFERENCES staff_users (user_id) ON DELETE CASCADE,
-  provider         VARCHAR(20) NOT NULL CHECK (provider IN ('facebook')),
-  provider_user_id VARCHAR(64) NOT NULL,          -- Facebook's app-scoped user id
-  display_name     VARCHAR(120),
-  connected_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  UNIQUE (provider, provider_user_id),            -- one staff account per Facebook account
-  UNIQUE (user_id, provider)                      -- one Facebook account per staff account
-);
-
--- Deletion requests Facebook sent us (Meta's data-deletion callback).
-CREATE TABLE IF NOT EXISTS facebook_deletion_requests (
-  confirmation_code VARCHAR(32) PRIMARY KEY,
-  requested_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  completed_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()   -- deletion happens immediately
-);
+-- ── Facebook sign-in (removed Dec 2) ────────────────────────────────────────
+-- Facebook sign-in was taken out. This deletes the connected Facebook ids and
+-- names, and the deletion log, on databases that still have them.
+DROP TABLE IF EXISTS staff_identities, facebook_deletion_requests;
 
 -- ── Online donations (Stripe Checkout, or the demo provider until keys are set) ──
 CREATE TABLE IF NOT EXISTS donations (
@@ -388,8 +373,8 @@ GRANT SELECT ON TABLE
   photo_consents, entry_conflicts, app_settings, projects,
   contacts, contact_pillars, contact_people, contact_notes,
   inquiries, triage_overrides, email_outbox, content_items,
-  content_versions, entry_workers, time_shifts, staff_identities,
-  facebook_deletion_requests, donations, donation_events, donation_payments, donation_charge_refunds, donation_referrals, referral_visits, share_actions
+  content_versions, entry_workers, time_shifts,
+  donations, donation_events, donation_payments, donation_charge_refunds, donation_referrals, referral_visits, share_actions
   TO srca_readonly;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
   pillars, roles, staff_users, user_sessions,
@@ -397,7 +382,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
   entry_conflicts, app_settings, projects, contacts,
   contact_pillars, contact_people, contact_notes, inquiries,
   triage_overrides, email_outbox, content_items, content_versions,
-  entry_workers, time_shifts, staff_identities, facebook_deletion_requests,
+  entry_workers, time_shifts,
   donations, donation_events, donation_payments, donation_charge_refunds, donation_referrals, referral_visits, share_actions
   TO srca_app;
 GRANT SELECT, INSERT ON TABLE audit_log TO srca_app;
@@ -407,7 +392,7 @@ GRANT USAGE, SELECT ON SEQUENCE
   field_entries_entry_id_seq, photo_consents_consent_id_seq, entry_conflicts_conflict_id_seq, projects_project_id_seq,
   contacts_contact_id_seq, contact_people_person_id_seq, contact_notes_note_id_seq, inquiries_inquiry_id_seq,
   triage_overrides_override_id_seq, email_outbox_email_id_seq, content_items_item_id_seq, content_versions_version_id_seq,
-  time_shifts_shift_id_seq, staff_identities_identity_id_seq, donations_donation_id_seq,
+  time_shifts_shift_id_seq, donations_donation_id_seq,
   donation_referrals_referral_id_seq, referral_visits_visit_id_seq, share_actions_share_id_seq
   TO srca_app;
 

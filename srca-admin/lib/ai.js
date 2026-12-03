@@ -1,4 +1,4 @@
-// AI helpers: inquiry triage and draft replies.
+// AI helpers: inquiry triage, draft replies and newsletter drafts.
 //
 // Services (called with fetch; the first key that is set is used):
 //   GEMINI_API_KEY     Google's Gemini API (generateContent endpoint)
@@ -170,4 +170,48 @@ async function draftReply(contact, inquiry, staffName) {
   }
 }
 
-module.exports = { triage, triageRules, draftReply, available, provider, PROVIDER_LABELS, MODEL };
+// ── Newsletter drafts ───────────────────────────────────────────────────────
+// Input is already-public material only: approved business reports (business
+// name, date, employee count, hours) and published stories. No staff or
+// beneficiary names, contacts or photos.
+
+function newsletterRules({ periodLabel, entries, stories }) {
+  const hours = entries.reduce((sum, e) => sum + (Number(e.hoursWorked) || 0), 0);
+  const lines = entries.map(e => `- ${e.businessName}: ${e.employees ?? 'some'} ${Number(e.employees) === 1 ? 'person' : 'people'} working, ${Number(e.hoursWorked || 0).toLocaleString('en-US')} hours [entry ${e.id}]`);
+  const storyLines = stories.map(st => `- ${st.title}${st.summary ? `: ${st.summary}` : ''}`);
+  return {
+    title: `SRCA update: ${periodLabel}`,
+    body: [
+      'Dear friends,',
+      `Here is what happened across SRCA's work in the Solomon Islands in ${periodLabel}.`,
+      entries.length ? `Local businesses reported ${hours.toLocaleString('en-US')} hours of paid work:\n${lines.join('\n')}` : '',
+      storyLines.length ? `New stories on our website:\n${storyLines.join('\n')}` : '',
+      'Thank you for standing with these families and businesses. Every gift and every hour of support helps opportunity reach the people who are ready for it.',
+      'With gratitude,\nSolomon Rise & Care Association',
+    ].filter(Boolean).join('\n\n'),
+    source: 'rules',
+  };
+}
+
+async function newsletterDraft(input) {
+  if (!(await available())) return newsletterRules(input);
+  const facts = input.entries.map(e => `[entry ${e.id}] ${e.businessName} (${e.pillar || 'job creation'}), report dated ${e.entryDate}: ${e.employees ?? 'unknown'} employees, ${e.hoursWorked ?? 'unknown'} hours worked${e.note ? `. Note: ${String(e.note).slice(0, 300)}` : ''}`).join('\n');
+  const stories = input.stories.map(st => `- "${st.title}"${st.summary ? `: ${st.summary}` : ''}\n  ${String(st.body || '').replace(/\s+/g, ' ').slice(0, 600)}`).join('\n');
+  try {
+    const text = await ask(
+      'You write the email newsletter for Solomon Rise & Care Association (SRCA), a small charity in the Solomon Islands working on education, clean water and shelter, and job creation through small businesses. Readers are donors and supporters. Warm, specific, hopeful, never exaggerated. Use ONLY the facts given. After every sentence that uses a number or a fact from a report, cite it exactly like [entry 12]. Never invent numbers, names, quotes or outcomes. Plain text, short paragraphs, 200 to 350 words, ending with a thank-you signed "Solomon Rise & Care Association". Reply as JSON: {"title": "...", "body": "..."}.',
+      `Period: ${input.periodLabel}\n\nApproved field reports:\n${facts || '(none)'}\n\nStories published on the website:\n${stories || '(none)'}`,
+      { maxTokens: 1200, json: true },
+    );
+    const out = firstJson(text);
+    const title = String(out.title || '').trim().slice(0, 160);
+    const body = String(out.body || '').trim();
+    if (!title || body.length < 80) throw new Error('Draft too short');
+    return { title, body, source: provider() };
+  } catch (err) {
+    console.warn(`[ai] newsletter draft fell back to the template: ${err.message}`);
+    return newsletterRules(input);
+  }
+}
+
+module.exports = { triage, triageRules, draftReply, newsletterDraft, newsletterRules, available, provider, PROVIDER_LABELS, MODEL };

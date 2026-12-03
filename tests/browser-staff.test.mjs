@@ -49,6 +49,7 @@ function testStaff(engine, browserType) {
       const target = role === 'field' ? '/app/' : '/admin';
       await page.goto(base + (role === 'field' ? '/app/login?next=%2Fadmin%2Fusers' : '/login?next=%2F%2Fevil.invalid'));
       await page.waitForURL(url => url.pathname === '/login');
+      assert.equal(await page.getByText('Facebook').count(), 0, 'Facebook sign-in is gone');
       assert.equal(await page.locator('[name="role"]').count(), 0);
       await page.locator('[name="email"]').fill(role + '@srca.test');
       await page.locator('[name="password"]').fill('srca-demo-password');
@@ -56,6 +57,7 @@ function testStaff(engine, browserType) {
       await page.getByRole('button', { name: 'Continue', exact: true }).click();
       await page.waitForURL('**/login/code');
       assert.equal((await context.request.get(base + '/api/app/session')).status(), 401);
+      assert.equal(await page.getByText('Facebook').count(), 0);
       await page.locator('[name="code"]').fill(await waitForCode(() => output, role + '@srca.test', before));
       await page.locator('form[action="/login/code"] button').click();
       await page.waitForURL(base + target);
@@ -126,11 +128,14 @@ function testStaff(engine, browserType) {
       await page.waitForURL(url => url.pathname === '/login');
       assert.equal((await context.request.get(base + '/api/app/session')).status(), 401);
       if (role === 'field') {
-        const beforeFacebook = output.length;
-        await page.getByRole('link', { name: 'Continue with Facebook' }).click();
+        assert.equal((await context.request.get(base + '/auth/facebook/start', { maxRedirects: 0 })).status(), 404);
+        const beforeAgain = output.length;
+        await page.locator('[name="email"]').fill('field@srca.test');
+        await page.locator('[name="password"]').fill('srca-demo-password');
+        await page.getByRole('button', { name: 'Continue', exact: true }).click();
         await page.waitForURL('**/login/code');
         assert.equal((await context.request.get(base + '/api/app/session')).status(), 401);
-        await page.locator('[name="code"]').fill(await waitForCode(() => output, 'field@srca.test', beforeFacebook));
+        await page.locator('[name="code"]').fill(await waitForCode(() => output, 'field@srca.test', beforeAgain));
         await page.locator('form[action="/login/code"] button').click();
         await page.waitForURL(url => url.pathname === '/app/');
         await page.getByRole('button', { name: 'Sync now' }).waitFor();

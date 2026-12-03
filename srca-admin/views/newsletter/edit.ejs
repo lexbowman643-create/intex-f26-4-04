@@ -1,0 +1,51 @@
+<%- include('../partials/head') %>
+<% const day = d => d ? new Date(d).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) : '—'; %>
+<p class="small"><a href="/admin/newsletter">← Newsletter</a></p>
+<h1><%= issue.title %></h1>
+<% if (flash) { %><p class="alert alert--<%= flash.type %>" role="<%= flash.type === 'error' ? 'alert' : 'status' %>"><%= flash.message %></p><% } %>
+<p class="small muted">Written by <%= source[issue.ai_source] %> for <%= issue.created_by_name %>, <%= day(issue.created_at) %> · <span class="badge <%= issue.status === 'sent' ? 'badge--ok' : issue.status === 'draft' ? '' : 'badge--gold' %>"><%= issue.status %></span>
+  <% if (issue.approved_by_name) { %> · approved by <%= issue.approved_by_name %>, <%= day(issue.approved_at) %><% } %>
+  <% if (issue.sent_at) { %> · sent by <%= issue.sent_by_name %>, <%= day(issue.sent_at) %><% } %></p>
+
+<% if (citations.bad.length) { %><p class="alert alert--error" role="alert">Entry <%= citations.bad.join(', ') %> <%= citations.bad.length === 1 ? 'isn’t an approved entry' : 'aren’t approved entries' %>. Fix or remove <%= citations.bad.length === 1 ? 'that citation' : 'those citations' %> before approving.</p><% } %>
+<% if (citations.ids.length) { %><p class="small muted">Check each figure: <% citations.ids.forEach((id, i) => { %><a href="/admin/entries/by-id/<%= id %>" target="_blank" rel="noopener">entry <%= id %></a><%= i < citations.ids.length - 1 ? ', ' : '' %><% }) %></p><% } %>
+
+<% if (issue.status === 'draft') { %>
+<form method="post" action="/admin/newsletter/<%= issue.issue_id %>" class="form card">
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <label>Subject line <input name="title" value="<%= issue.title %>" required maxlength="160"></label>
+  <label>Text <span class="hint">Keep the [entry N] citations; they’re removed from the email.</span><textarea name="body" rows="18" required><%= issue.body %></textarea></label>
+  <div class="row"><button class="button" type="submit">Save draft</button></div>
+</form>
+<div class="button-row">
+  <form method="post" action="/admin/newsletter/<%= issue.issue_id %>/approve"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="button" type="submit">Approve</button></form>
+  <form method="post" action="/admin/newsletter/<%= issue.issue_id %>/delete" data-confirm="Delete this draft?"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="button button--quiet" type="submit">Delete draft</button></form>
+</div>
+<% } else { %>
+<section class="card">
+  <h2 class="h3">How it reads in the email</h2>
+  <div class="message"><%= issue.body.replace(/\s*\[entry \d+\]/g, '') %></div>
+</section>
+<% } %>
+
+<% if (issue.status !== 'draft') { %>
+<section class="card">
+  <h2 class="h3">Send</h2>
+  <% if (issue.status === 'approved') { %>
+    <p>Ready to go to <strong><%= subscribers %></strong> <%= subscribers === 1 ? 'subscriber' : 'subscribers' %>.<% if (!mailReady) { %> <span class="badge badge--warn">Email isn’t set up on this server</span><% } %></p>
+    <div class="button-row">
+      <form method="post" action="/admin/newsletter/<%= issue.issue_id %>/test"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="button button--quiet" type="submit">Send me a test</button></form>
+      <% if (can('newsletter.send')) { %>
+      <form method="post" action="/admin/newsletter/<%= issue.issue_id %>/send" data-confirm="Email this newsletter to <%= subscribers %> subscribers now? This can’t be undone."><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="button" type="submit" <%= mailReady && subscribers ? '' : 'disabled' %>>Send to <%= subscribers %> subscribers</button></form>
+      <% } else { %><p class="small muted">An Admin sends approved newsletters.</p><% } %>
+      <form method="post" action="/admin/newsletter/<%= issue.issue_id %>/reopen"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="link" type="submit">Move back to draft</button></form>
+    </div>
+  <% } else if (issue.status === 'sending') { %>
+    <p>Sending… <strong><%= issue.delivered %></strong> delivered so far. Refresh to update.</p>
+    <% if (can('newsletter.send')) { %><form method="post" action="/admin/newsletter/<%= issue.issue_id %>/send"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="link small" type="submit">Stuck? Carry on sending (nobody gets it twice)</button></form><% } %>
+  <% } else { %>
+    <p><strong><%= issue.delivered %></strong> delivered<% if (issue.undelivered) { %>, <%= issue.undelivered %> couldn’t be sent (see the email outbox)<% } %>.</p>
+  <% } %>
+</section>
+<% } %>
+<%- include('../partials/foot') %>

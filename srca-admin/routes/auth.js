@@ -1,4 +1,4 @@
-// Sign-in flow: password (or Facebook), then (first time) a new password,
+// Sign-in flow: password, then (first time) a new password,
 // then a 6-digit code we email to the person, on every sign-in.
 //
 //   /login ──► /login/password (only if an admin issued a temporary password)
@@ -87,7 +87,7 @@ async function completeSignIn(req, res, user, mfaBypassed = false) {
   res.redirect(next);
 }
 
-// Called only AFTER password verification (or Facebook) or required password
+// Called only AFTER password verification or required password
 // replacement: emails the code and moves on to the code step.
 async function continuePasswordSignIn(req, res, user) {
   if (MFA_TEST_MODE && !user.mustChangePassword) {
@@ -101,7 +101,7 @@ async function continuePasswordSignIn(req, res, user) {
   return res.redirect('/login/code');
 }
 
-function renderCode(res, user, status, { error = null, notice = null } = {}) {
+async function renderCode(res, user, status, { error = null, notice = null } = {}) {
   res.status(status).render('auth/code', {
     title: 'Check your email',
     to: emailCode.maskEmail(user.email),
@@ -210,11 +210,15 @@ router.post('/login/password', requirePending, async (req, res, next) => {
 // Old addresses (bookmarks, the previous authenticator-app steps).
 router.get(['/login/mfa', '/login/mfa-setup'], (req, res) => res.redirect('/login/code'));
 
-router.get('/login/code', requirePending, (req, res) => {
-  if (req.pending.mustChangePassword) return res.redirect('/login/password');
-  const problem = req.session.codeProblem;
-  delete req.session.codeProblem;
-  renderCode(res, req.pending, problem === 'mail' ? 503 : 200, { error: problem ? PROBLEMS[problem] : null });
+router.get('/login/code', requirePending, async (req, res, next) => {
+  try {
+    if (req.pending.mustChangePassword) return res.redirect('/login/password');
+    const problem = req.session.codeProblem || null;
+    delete req.session.codeProblem;
+    await renderCode(res, req.pending, problem === 'mail' ? 503 : 200, { error: problem ? PROBLEMS[problem] : null });
+  } catch (err) {
+    next(err);
+  }
 });
 
 router.post('/login/code', attemptLimiter, requirePending, async (req, res, next) => {
@@ -233,7 +237,7 @@ router.post('/login/code', attemptLimiter, requirePending, async (req, res, next
       : result === 'none'
         ? 'There’s no code waiting for this sign-in. Send a new one below.'
         : 'That code didn’t match. Check the newest email from SRCA and try again.';
-    renderCode(res, user, 401, { error });
+    await renderCode(res, user, 401, { error });
   } catch (err) {
     next(err);
   }
@@ -242,9 +246,9 @@ router.post('/login/code', attemptLimiter, requirePending, async (req, res, next
 router.post('/login/code/resend', attemptLimiter, requirePending, async (req, res, next) => {
   try {
     const sent = await emailCode.issue(req, req.pending);
-    if (!sent.ok) return renderCode(res, req.pending, sent.reason === 'mail' ? 503 : 429, { error: PROBLEMS[sent.reason] });
+    if (!sent.ok) return await renderCode(res, req.pending, sent.reason === 'mail' ? 503 : 429, { error: PROBLEMS[sent.reason] });
     await audit.record(req, 'auth.codeSent', { type: 'staff_user', id: req.pending.id }, { resend: true });
-    renderCode(res, req.pending, 200, { notice: 'We sent a new code. Use the newest email.' });
+    await renderCode(res, req.pending, 200, { notice: 'We sent a new code. Use the newest email.' });
   } catch (err) {
     next(err);
   }
@@ -289,7 +293,4 @@ router.post('/account', requireLogin, attemptLimiter, async (req, res, next) => 
 });
 
 router.DEV_LOGIN = DEV_LOGIN;
-// Shared with routes/facebook.js, so Facebook sign-in continues through the
-// same steps (and the same MFA testing mode) as a password sign-in.
-router.helpers = { regenerate, continuePasswordSignIn };
 module.exports = router;

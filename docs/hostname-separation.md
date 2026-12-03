@@ -68,12 +68,8 @@ Provider callback configuration and device migration still need cutover verifica
    The managed proxy must sanitize forwarding headers, and instances must not
    accept untrusted direct traffic. Host dispatch itself ignores forwarded Host.
    Live AWS topology has not been inspected by this implementation.
-5. Set the two origin properties above. Configure Meta's valid OAuth redirect as
-   `https://staff.4-04.is404.net/auth/facebook/callback`, and its deletion callback
-   as `https://staff.4-04.is404.net/auth/facebook/data-deletion`. Allow the staff
-   domain as required by the existing Meta app. Privacy policy remains
-   `https://srca.4-04.is404.net/privacy-policy`. Finish/restart old OAuth flows
-   during cutover: an old public-host session cannot complete on staff.
+5. Set the two origin properties above. Privacy policy remains
+   `https://srca.4-04.is404.net/privacy-policy`.
 6. Stripe's endpoint remains
    `https://srca.4-04.is404.net/api/public/stripe/webhook`; preserve the signing
    secret and subscribed events. Success/cancel URLs use PUBLIC_BASE_URL.
@@ -126,12 +122,11 @@ application code. New runtime files are covered by the existing packaging allowl
 
 After approved deployment, check both HTTPS hostnames, cookies, MFA, permissions,
 public inquiry delivery, publish/unpublish and consent behavior, Stripe test-mode
-checkout/webhook, Facebook sign-in/deletion, and a real device's offline/sync cycle.
+checkout/webhook, and a real device's offline/sync cycle.
 The workflow also checks both hosts' public/staff routing boundaries.
 
 If rolling back, coordinate provider settings and device activity. The old version
-serves mixed routes on both hosts and uses PUBLIC_BASE_URL for Facebook. Set Meta's
-old callback back only if reverting that code, and restart login flows. Restoring
+serves mixed routes on both hosts. Restoring
 the old version removes hostname isolation; it is not a security-preserving rollback.
 Do not drop tables, reset sessions globally, remove DNS/certificate coverage, or
 clear device storage as part of rollback. Prefer a forward fix if feasible.

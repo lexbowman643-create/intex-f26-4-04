@@ -57,7 +57,7 @@ router.get('/', async (req, res, next) => {
   try {
     const message = req.session.flash || null;
     delete req.session.flash; // shown once, including any temporary password
-    res.render('users/list', { title: 'Staff accounts', staff: await users.list(), pillars: await users.listPillars(), message, facebookNames: await require('../lib/facebook').connectedMap() });
+    res.render('users/list', { title: 'Staff accounts', staff: await users.list(), pillars: await users.listPillars(), message });
   } catch (err) {
     next(err);
   }

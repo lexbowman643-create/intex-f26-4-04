@@ -482,25 +482,10 @@ UPDATE field_entries e SET hours_from = 'people' WHERE hours_from = 'typed' AND 
 
 ALTER TABLE entry_photos ADD COLUMN IF NOT EXISTS withdrawn_by INT REFERENCES staff_users (user_id);
 
--- ── Facebook sign-in for staff ──────────────────────────────────────────────
--- A staff member connects Facebook themselves; it never creates accounts.
-CREATE TABLE IF NOT EXISTS staff_identities (
-  identity_id      SERIAL PRIMARY KEY,
-  user_id          INT NOT NULL REFERENCES staff_users (user_id) ON DELETE CASCADE,
-  provider         VARCHAR(20) NOT NULL CHECK (provider IN ('facebook')),
-  provider_user_id VARCHAR(64) NOT NULL,          -- Facebook's app-scoped user id
-  display_name     VARCHAR(120),
-  connected_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  UNIQUE (provider, provider_user_id),            -- one staff account per Facebook account
-  UNIQUE (user_id, provider)                      -- one Facebook account per staff account
-);
-
--- Deletion requests Facebook sent us (Meta's data-deletion callback).
-CREATE TABLE IF NOT EXISTS facebook_deletion_requests (
-  confirmation_code VARCHAR(32) PRIMARY KEY,
-  requested_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  completed_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()   -- deletion happens immediately
-);
+-- ── Facebook sign-in (removed Dec 2) ────────────────────────────────────────
+-- Facebook sign-in was taken out. This deletes the connected Facebook ids and
+-- names, and the deletion log, on databases that still have them.
+DROP TABLE IF EXISTS staff_identities, facebook_deletion_requests;
 
 -- ── Online donations (Stripe Checkout, or the demo provider until keys are set) ──
 CREATE TABLE IF NOT EXISTS donations (
@@ -617,3 +602,36 @@ ALTER TABLE donation_referrals ALTER COLUMN is_test SET NOT NULL;
 -- out of real reporting; new activity gets its mode exclusively from the server.
 ALTER TABLE referral_visits ADD COLUMN IF NOT EXISTS is_test BOOLEAN NOT NULL DEFAULT TRUE;
 ALTER TABLE share_actions ADD COLUMN IF NOT EXISTS is_test BOOLEAN NOT NULL DEFAULT TRUE;
+
+-- ── Newsletter (Dec 2) ──────────────────────────────────────────────────────
+-- AI drafts an issue from approved field entries and published stories; a
+-- Manager or Admin edits and approves it; an Admin sends it to contacts who
+-- opted in. Figures cite their source as [entry N] until it is sent.
+CREATE TABLE IF NOT EXISTS newsletter_issues (
+  issue_id     SERIAL PRIMARY KEY,
+  period_start DATE NOT NULL,
+  period_end   DATE NOT NULL,
+  title        VARCHAR(160) NOT NULL,
+  body         TEXT NOT NULL,
+  ai_source    VARCHAR(10) NOT NULL CHECK (ai_source IN ('gemini', 'claude', 'rules')),
+  status       VARCHAR(10) NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'approved', 'sending', 'sent')),
+  created_by   INT NOT NULL REFERENCES staff_users (user_id),
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  approved_by  INT REFERENCES staff_users (user_id),
+  approved_at  TIMESTAMPTZ,
+  sent_by      INT REFERENCES staff_users (user_id),
+  sent_at      TIMESTAMPTZ,
+  CHECK (period_end >= period_start)
+);
+
+-- One row per subscriber per issue: nobody gets an issue twice, and a send
+-- that was interrupted can carry on where it stopped.
+CREATE TABLE IF NOT EXISTS newsletter_deliveries (
+  issue_id   INT NOT NULL REFERENCES newsletter_issues (issue_id) ON DELETE CASCADE,
+  contact_id INT NOT NULL REFERENCES contacts (contact_id) ON DELETE CASCADE,
+  status     VARCHAR(20) NOT NULL CHECK (status IN ('sent', 'failed', 'not_configured')),
+  sent_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (issue_id, contact_id)
+);
+
+ALTER TABLE contacts ADD COLUMN IF NOT EXISTS newsletter_unsubscribed_at TIMESTAMPTZ;

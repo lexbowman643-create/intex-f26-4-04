@@ -1,0 +1,34 @@
+<%- include('../partials/head') %>
+<% const day = d => d ? new Date(`${d}T12:00:00`).toLocaleDateString('en-US', { dateStyle: 'medium' }) : '—'; %>
+<h1>Newsletter</h1>
+<% if (flash) { %><p class="alert alert--<%= flash.type %>" role="<%= flash.type === 'error' ? 'alert' : 'status' %>"><%= flash.message %></p><% } %>
+<p class="muted small">AI writes a draft from <strong>approved</strong> field entries and <strong>published</strong> stories. Every figure cites its source as [entry N] so you can check it. A Manager or Admin edits and approves; an Admin sends it to the <strong><%= subscribers %></strong> <%= subscribers === 1 ? 'contact' : 'contacts' %> who asked for updates on the inquiry form. Citations are removed from the email and every copy has an unsubscribe link.</p>
+
+<section class="card">
+  <h2 class="h3">Write a new draft</h2>
+  <% if (!aiLive) { %><p class="note small">AI isn’t available (no API key, or switched off in Settings), so the draft will use a simple template.</p><% } %>
+  <form method="post" action="/admin/newsletter/new" class="form-inline">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <label>From <input type="date" name="start" value="<%= period.start %>" required></label>
+    <label>To <input type="date" name="end" value="<%= period.end %>" required></label>
+    <button class="button" type="submit">Write draft with AI</button>
+  </form>
+</section>
+
+<h2 class="h3">Issues</h2>
+<% if (!issues.length) { %><p class="note">No newsletters yet.</p><% } else { %>
+<div class="table-wrap">
+<table>
+  <thead><tr><th scope="col">Subject</th><th scope="col">Period</th><th scope="col">Written by</th><th scope="col">Status</th></tr></thead>
+  <tbody>
+  <% issues.forEach(n => { %>
+    <tr><td><a href="/admin/newsletter/<%= n.issue_id %>"><strong><%= n.title %></strong></a></td>
+      <td class="small"><%= day(n.start) %> – <%= day(n.end) %></td>
+      <td class="small"><%= n.created_by_name %><br><span class="muted"><%= n.ai_source === 'rules' ? 'Template' : 'AI · ' + (n.ai_source === 'gemini' ? 'Gemini' : 'Claude') %></span></td>
+      <td><span class="badge <%= n.status === 'sent' ? 'badge--ok' : n.status === 'draft' ? '' : 'badge--gold' %>"><%= n.status %></span><% if (n.status === 'sent' || n.status === 'sending') { %><br><span class="small muted"><%= n.delivered %> delivered</span><% } %></td></tr>
+  <% }) %>
+  </tbody>
+</table>
+</div>
+<% } %>
+<%- include('../partials/foot') %>

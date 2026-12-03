@@ -108,6 +108,8 @@ tr.inactive td { color: var(--muted); }
 .pager { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin: 1rem 0 1.5rem; }
 .pager a { padding: .35rem .9rem; border: 1px solid var(--line); border-radius: 999px; text-decoration: none; background: var(--card); }
 .media-card > a { display: block; }
+.button-row { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin: 1rem 0; }
+.button-row form { margin: 0; }
 .status { display: inline-block; font-size: .78rem; font-weight: 700; text-transform: capitalize; border-radius: 4px; padding: .1rem .45rem; background: var(--gold); }
 .status--approved { background: var(--ok-bg); }
 .status--rejected { background: var(--danger-bg); color: var(--danger); }
@@ -158,10 +160,6 @@ tr.overdue td:first-child { box-shadow: inset 4px 0 0 var(--danger); }
 .danger-button { background: var(--danger); }
 .danger-button:hover { background: #6a2210; }
 
-.button--facebook { background: #1877f2; color: #fff; display: inline-block; text-align: center; }
-.button--facebook:hover { background: #1464d1; }
-.or-line { display: flex; align-items: center; gap: .75rem; color: var(--muted); font-size: .85rem; margin: 1rem 0; }
-.or-line::before, .or-line::after { content: ''; flex: 1; border-top: 1px solid var(--line); }
 .plain { list-style: none; margin: .25rem 0 0; padding: 0; }
 .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: .6rem; align-items: end; }
 .form-grid .form-inline { grid-column: 1 / -1; }

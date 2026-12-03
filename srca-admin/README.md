@@ -10,6 +10,7 @@ One Node server for Solomon Rise & Care Association staff:
   - **Time clock:** every shift Staff clocked in the field app, hours by person, and corrections (Managers and Admins; each change needs a reason and is audited).
   - **Site content:** drafts, publishing and version history.
   - **Photos & consent:** consent records and withdrawal.
+  - **Newsletter:** AI drafts from approved entries and published stories; staff approve; Admins send to subscribers.
   - **University projects:** problems for student teams, applications scored on a rubric, and milestone funding.
   - **Admin tools:** staff accounts, exports, audit log and settings.
 
@@ -105,7 +106,7 @@ on `DEV_LOGIN=off` to disable this separate hosted testing mode.
 ## Security features
 
 - Passwords hashed with scrypt; 12+ characters; temporary passwords must be replaced at first sign-in.
-- Two-step sign-in by email: after the password (or Facebook), a 6-digit code is emailed. It works once, for 10 minutes; a new one can be sent every 30 seconds, 5 per sign-in. Only a salted hash is kept, in the session; the outbox stores the email with the code hidden. Production needs `MAIL_FROM` (SES): without working email nobody can finish signing in, so check it before turning `MFA_TEST_MODE` off.
+- Two-step sign-in by email: after the password, a 6-digit code is emailed. It works once, for 10 minutes; a new one can be sent every 30 seconds, 5 per sign-in. Only a salted hash is kept, in the session; the outbox stores the email with the code hidden. Production needs `MAIL_FROM` (SES): without working email nobody can finish signing in, so check it before turning `MFA_TEST_MODE` off.
 - Rate limiting on password and code entry; 5 wrong codes ends the sign-in attempt.
 - Session ID regenerated at each sign-in step; cookie is HttpOnly, SameSite=Lax, Secure in production, 8-hour idle timeout.
 - The user and role are re-read on every request, so deactivating someone or changing their role takes effect on their next click.
@@ -125,6 +126,7 @@ The CRM, content, consent, donations and settings screens store their data only 
 | Field entries | Manager, Admin review; Staff view their pillar | Approve, or reject with a note the field worker sees in the app. Self-approval allowed and flagged in the audit log. Sync conflicts screen: both versions side by side. |
 | Site content | Manager, Admin publish; Staff draft stories only | Pages, pillar pages, business profiles, stories. Every save is a new version; publish any version; restore old versions as drafts; take off the public site. Stories need recorded consent before publishing. |
 | Photos & consent | Manager, Admin | Every photo and story with who consented and when; children view; withdraw (off the public site immediately) and restore. Paged, with small copies of each photo. |
+| Newsletter | Manager, Admin draft and approve; only Admins send | Pick a period and click **Write draft with AI**. Gemini (or the template if AI is off) writes from approved field entries (business, date, employees, hours, note) and stories published in that period; no contacts, staff or beneficiary details are sent to the AI. Every figure cites `[entry N]`; approval is blocked until every citation is an approved entry. **Send me a test**, then an Admin sends to contacts who ticked the newsletter box on the inquiry form (archived contacts skipped). Citations are removed and every email has an unsubscribe link (`/api/public/newsletter/unsubscribe`, signed per contact). Each subscriber gets an issue once; an interrupted send carries on without duplicates. |
 | University projects | Manager, Admin; only Admins release money | Post problems for student teams. Applications come from the public API or are added from a "University or student project" inquiry (button on the inquiry). Each reviewer scores the rubric; approve or reject; plan milestones; record each progress report; an Admin then releases that milestone's money (audited). |
 | Settings | Admin | Businesses and projects (with map locations) that the field app lists; auto-reply text; AI on/off; shows whether AI and email are configured. |
 
@@ -140,6 +142,7 @@ Mounted before sessions, so visitors get no cookie. Protected by a same-site Ori
 | `GET /api/public/photos/:id` | A photo from an approved entry with consent intact (withdrawn → 404) |
 | `GET /api/public/university-problems` | Open problems for student teams |
 | `POST /api/public/university-applications` | A student team's application to an open problem |
+| `GET`/`POST /api/public/newsletter/unsubscribe` | The unsubscribe link in newsletters (the GET shows a button; only the POST unsubscribes) |
 
 ### AI (documented for the client)
 
@@ -159,27 +162,6 @@ Mounted before sessions, so visitors get no cookie. Protected by a same-site Ori
 ### Email
 
 Every email (auto-reply, staff notification, reply) is written to `email_outbox` and shown on the contact. To deliver, set `MAIL_FROM` to an SES-verified address on SRCA's domain, with SPF, DKIM and DMARC set up, and give the instance role `ses:SendEmail`. Without it, emails stay in the outbox marked "not sent: email not set up".
-
-## Facebook sign-in (staff)
-
-Staff can sign in with "Continue with Facebook" instead of their password. The emailed 6-digit code is still required, so two-step sign-in stays intact (in `MFA_TEST_MODE` it is skipped exactly as it is for passwords).
-
-- **Connect, never create:** a staff member signs in normally, then clicks **Connect Facebook** on My account. Facebook sign-in only works for connected accounts. One Facebook account maps to one staff account.
-- **Disconnecting:** staff disconnect on My account; admins can disconnect anyone on Staff accounts. Connect, disconnect, Facebook sign-ins and refusals are all in the audit log.
-- **Data:** only `public_profile` (Facebook's app-scoped id and name), which needs no Meta app review. Everything runs server-side, with no Facebook JavaScript SDK on any page, and an `appsecret_proof` on Graph calls. Stored in `staff_identities`.
-- **Data deletion:** `POST /auth/facebook/data-deletion` is Meta's callback. It verifies the signed request with the app secret, deletes the link at once, and returns a status URL (`/auth/facebook/deletion-status?code=…`). The public privacy page (`/privacy-policy#facebook`) explains the deletion steps.
-
-Setup (someone with a Facebook account; about 15 minutes):
-1. developers.facebook.com → **Create app** → use case "Authenticate and request data from users with Facebook Login". Name it e.g. "SRCA Staff".
-2. **Facebook Login → Settings → Valid OAuth Redirect URIs:** `https://staff.4-04.is404.net/auth/facebook/callback` (and `http://localhost:3001/auth/facebook/callback` for local testing).
-3. **App settings → Basic:**
-   - Privacy Policy URL: `https://srca.4-04.is404.net/privacy-policy`
-   - User data deletion: callback URL `https://staff.4-04.is404.net/auth/facebook/data-deletion`
-   - App icon, and a contact email.
-4. Copy the **App ID** and **App Secret** into the Beanstalk environment properties `FACEBOOK_APP_ID` and `FACEBOOK_APP_SECRET` (keep the secret in Secrets Manager). Set `PUBLIC_BASE_URL=https://srca.4-04.is404.net` and `STAFF_BASE_URL=https://staff.4-04.is404.net`.
-5. While the app is in **Development** mode, only people added under **App roles** (developers and testers) can use it. That's enough for the team and the demo. Publishing it for all staff means switching it to Live, which Meta allows for `public_profile` without review.
-
-Without `FACEBOOK_APP_ID`/`FACEBOOK_APP_SECRET`, the Facebook buttons don't appear.
 
 ## Donations
 

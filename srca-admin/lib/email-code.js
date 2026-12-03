@@ -1,4 +1,4 @@
-// Two-step sign-in by email: after the password (or Facebook), we email a
+// Two-step sign-in by email: after the password, we email a
 // 6-digit code and the person types it in. Only the session holds the code,
 // and only as a salted hash: it isn't in the database or the email outbox.
 //
