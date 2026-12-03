@@ -6,20 +6,13 @@ The production staff project migration has already been applied and verified. Th
 
 1. Rehearse on a restored database copy and verify the four legacy sample rows identified by name, pillar and province in `srca-admin/db/staff-project-upgrade.sql`. The migration marks these shipped fictional samples as demo data and leaves their reports intact.
 2. Apply `srca-admin/db/staff-project-upgrade.sql` as the schema owner before releasing the application. Run the entire file as one transaction. Existing staff retain their restrictions. New field accounts explicitly store either an assigned pillar or the all-pillar grant. Managers and admins derive cross-pillar access from their existing roles.
-3. Review the active reporting catalog at **Settings → Field reporting projects** and add verified SRCA projects there. The older **Projects** list feeds the public map and is separate from the field-report references. Recording still uses the original report IDs, so queued reports and photo uploads can continue.
+3. Review the active reporting catalog at **Settings → Field reporting projects** and add verified SRCA projects there. The older **Projects** list has no field-report association. The map uses eligible approved business reports with coordinates. Recording still uses the original report IDs, so queued reports and photo uploads can continue.
 
 Manager approval requires a different reviewer on reports the manager submitted. Admin override follows the existing audit trail. Managers keep CRM, inquiry completion metrics, content publishing and operational reporting access. Financial, account and security settings keep their existing admin restrictions.
 
-## Fictional demonstration data
+## Academic sample data
 
-Point the local app at a dedicated, non-production PostgreSQL database whose name ends in `_demo`. Apply the schema or migration first, then use:
-
-```powershell
-npm --prefix srca-admin run db:demo-projects
-npm --prefix srca-admin run db:demo-projects -- --retire
-```
-
-Seeding is repeatable. Retiring removes flagged projects from pickers by deactivating them and retains their history. Demo targets and their reports are excluded from public impact, the map and live dashboard aggregates. Staff can still review demo reports in the field-entry list, where they are labeled **Demo**. A report cannot move between real and demonstration projects. Stripe donations and webhooks do not use this catalog.
+Calvin’s normalization sample dataset remains in `srca-admin/db/sample-data.sql` for an isolated database as documented in the file. The app uses one workflow for active reporting targets. The legacy database flag is retained for compatibility. Public pages and newsletter emails disclose that academic reporting can include fictional records.
 
 ## Stripe sandbox branding
 

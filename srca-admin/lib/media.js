@@ -18,7 +18,7 @@ async function listPhotos({ view = '', page = 1, perPage = 20 } = {}) {
   const [result, count] = await Promise.all([
     query(
       `SELECT p.photo_id, p.people_shown, p.upload_complete, p.withdrawn_at, w.full_name AS withdrawn_by_name, p.created_at,
-              e.client_id, e.entry_id, e.review_status, b.business_name, to_char(e.period_month, 'YYYY-MM') AS period_month, u.full_name AS recorded_by_name,
+              e.client_id, e.entry_id, e.review_status, regexp_replace(b.business_name, '^Demo: ', '') AS business_name, to_char(e.period_month, 'YYYY-MM') AS period_month, u.full_name AS recorded_by_name,
               COALESCE(json_agg(json_build_object('name', c.person_name, 'isChild', c.is_child, 'guardian', c.guardian_name, 'at', c.recorded_at))
                 FILTER (WHERE c.consent_id IS NOT NULL), '[]') AS consents
        FROM entry_photos p JOIN field_entries e ON e.entry_id = p.entry_id

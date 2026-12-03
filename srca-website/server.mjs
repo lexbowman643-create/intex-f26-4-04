@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 const imageManifest = JSON.parse(await readFile(new URL('./image-manifest.json', import.meta.url), 'utf8'));
-import { programs, articles, impact, managedSections } from './content.mjs';
+import { programs, articles, impact, managedSections, historicalValues } from './content.mjs';
 
 const navigation = [['/', 'Home'], ['/about', 'About'], ['/join', 'Get involved'], ['/donate', 'Donate'], ['/blog', 'News'], ['/contact', 'Contact']];
 const assets = new Map([
@@ -68,7 +68,7 @@ function layout(title, path, body) {
   <a class="skip" href="#main">Skip to content</a>
   <header class="header"><div class="wrap header-inner"><a class="brand" href="/"><img class="brand-mark" src="/srca-emblem.png" alt=""><span>Solomon Rise <br>&amp; Care Association</span></a><button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav" hidden>Menu</button><nav id="site-nav" aria-label="Main navigation">${nav}</nav></div></header>
   <main id="main" tabindex="-1">${body}</main>
-  <footer class="footer"><div class="wrap footer-inner"><div><a class="brand" href="/"><img class="brand-mark" src="/srca-emblem.png" alt=""><span>Solomon Rise <br>&amp; Care Association</span></a><p>Solomon Islands</p><p class="academic-note">Academic project: BYU INTEX, Fall 2026.</p></div><nav aria-label="Footer"><a href="/donate">Donate</a><a href="/contact">Contact</a><a href="/accountability">Accountability</a><a href="/privacy-policy">Privacy</a><a href="/terms-and-conditions">Terms</a><a href="/asset-credits.txt">Image credits</a></nav></div></footer>
+  <footer class="footer"><div class="wrap footer-inner"><div><a class="brand" href="/"><img class="brand-mark" src="/srca-emblem.png" alt=""><span>Solomon Rise <br>&amp; Care Association</span></a><p>Solomon Islands</p><p class="academic-note">This BYU INTEX Fall 2026 academic project includes fictional sample records. Report approval is an internal review step. These records do not establish independently verified charity outcomes.</p></div><nav aria-label="Footer"><a href="/donate">Donate</a><a href="/contact">Contact</a><a href="/accountability">Accountability</a><a href="/privacy-policy">Privacy</a><a href="/terms-and-conditions">Terms</a><a href="/asset-credits.txt">Image credits</a></nav></div></footer>
   </body></html>`;
   return responsiveImages(html);
 }
@@ -104,7 +104,8 @@ const missionVideo = () => `<section class="mission-video section" aria-labelled
   </button></div>
 </div></section>`;
 
-function home(hero = undefined) {
+function home(hero = undefined, figuresSource) {
+  const impact = historicalFigures(figuresSource);
   const impactRows = [
     { image: '/schoolhouse.jpg', alt: 'Students and community members outside a school in the Solomon Islands', label: 'Education', stats: [impact[0]] },
     { image: '/village-water.jpg', alt: 'A community water point in the Solomon Islands', label: 'Basic human needs', stats: [impact[1]] },
@@ -113,13 +114,19 @@ function home(hero = undefined) {
   const figures = impactRows.map((row, index) => `<article class="impact-row${index % 2 ? ' impact-row--reverse' : ''}"><div class="impact-photo"><img src="${row.image}" alt="${escape(row.alt)}" loading="lazy"></div><div class="impact-copy"><p class="eyebrow">${escape(row.label)}</p><div class="impact-stats">${row.stats.map(stat => `<div class="impact-stat"><strong>${escape(stat.value)}</strong><span>${escape(stat.label)}</span></div>`).join('')}</div></div></article>`).join('');
   return `<section class="hero"><img class="hero-image" src="/coast.png" alt="" fetchpriority="high"><div class="hero-copy"><p class="eyebrow">Solomon Islands</p><h1>${escape((hero || managedSections[0]).title)}</h1><p>${escape((hero || managedSections[0]).body)}</p><div class="actions">${link('/join', 'Get involved')}</div></div></section>
   ${missionVideo()}
-  <section class="impact section"><div class="wrap"><p class="eyebrow">Community impact</p><h2>Real work. Measurable impact.</h2><p class="impact-intro">A closer look at the people and communities behind the numbers.</p><div class="impact-live" data-live-impact role="status"><p>Loading approved field results...</p></div><header class="impact-history-heading"><h3>Historical results - November 2026</h3><p>Program results from November 2026, separate from live reporting.</p></header><div class="impact-stories">${figures}</div><dl class="impact-history-summary">${[impact[2], impact[3], impact[4]].map(stat => `<div><dt>${escape(stat.label)}</dt><dd>${escape(stat.value)}</dd></div>`).join('')}</dl></div></section>
+  <section class="impact section"><div class="wrap"><h2>Community impact reporting</h2><div class="impact-live" data-live-impact role="status" hidden></div><header class="impact-history-heading" id="historical-impact"><h3>Historical results - November 2026</h3><p>Supplied November 2026 program figures. The figures have no independent audit.</p></header><div class="impact-stories">${figures}</div><dl class="impact-history-summary">${[impact[2], impact[3], impact[4]].map(stat => `<div><dt>${escape(stat.label)}</dt><dd>${escape(stat.value)}</dd></div>`).join('')}</dl></div></section>
   <section class="map section" aria-label="Impact map"><div class="wrap"><p class="eyebrow">Where our work happens</p><h2>Impact map</h2><p class="map-intro">A closer look at where SRCA supports people across the Solomon Islands — from the capital to rural communities.</p><div class="map-board" data-impact-map><div class="map-board-placeholder" role="status">Loading impact map…</div></div><noscript><p class="map-noscript">The impact map needs JavaScript to display positions. Live results require JavaScript; November 2026 historical results are shown above.</p></noscript></div></section>
   <section class="wrap section"><div class="split split--feature"><div class="feature-art" aria-hidden="true"><img src="/coast.png" alt="" loading="lazy"></div><div class="split-copy"><p class="eyebrow">Take part</p><h2>Find a way to help</h2><p>Ask about volunteering, partnerships or supporting a program.</p>${link('/join', 'Explore ways to help')}</div></div></section>
   <section class="newsletter section"><div class="wrap split"><div><p class="eyebrow">Email updates</p><h2>Stay in touch</h2></div>${form('newsletter')}</div></section>`;
 }
 
-function about(founder = managedSections[1], results = null) {
+function historicalFigures(section) {
+  const values = historicalValues(section?.body);
+  return values ? impact.map((stat, i) => ({ ...stat, value: values[i] })) : impact;
+}
+
+function about(founder = managedSections[1], results = null, figuresSource) {
+  const impact = historicalFigures(figuresSource);
   const pillars = [
     { name: programs[0].name, id: 'education', image: '/about-schoolhouse.jpg', alt: 'School community in the Solomon Islands', stats: [impact[0]],
       mission: programs[0].description,
@@ -137,7 +144,7 @@ function about(founder = managedSections[1], results = null) {
       <div class="about-pillar-main${index % 2 ? ' about-pillar-main--reverse' : ''}"><figure><img src="${pillar.image}" alt="${escape(pillar.alt)}" width="800" height="600" loading="lazy" decoding="async"><figcaption>Illustrative image. <a href="/asset-credits.txt">Image credits</a>.</figcaption></figure>
       <div class="about-pillar-copy"><p class="eyebrow">Our three pillars</p><h2 id="pillar-${pillar.id}">${escape(pillar.name)}</h2><p class="lead">${escape(pillar.mission)}</p><p>${escape(pillar.detail)}</p>
       <p class="data-note">Historical program results as of November 2026.</p><dl class="about-pillar-stats">${pillar.stats.map(stat => `<div><dt>${escape(stat.label)}</dt><dd>${escape(stat.value)}</dd></div>`).join('')}</dl></div></div>
-      ${profiles.length ? `<div class="about-pillar-profiles"><h3>Approved business profiles</h3><p class="data-note">Latest approval: ${escape(results.asOf ? new Date(results.asOf).toISOString().slice(0, 10) : 'date unavailable')}. Employee positions are not unique beneficiaries; reporting months may differ.</p><div class="grid three">${profiles.map(profile => `<article class="program"><h4>${escape(profile.name)}</h4>${profile.province ? `<p>${escape(profile.province)}</p>` : ''}<p>Reporting month: ${escape(profile.month || 'not recorded')}</p><p>Employee positions: ${escape(profile.employees ?? 'not reported')}</p></article>`).join('')}</div></div>` : ''}
+      ${profiles.length ? `<div class="about-pillar-profiles"><h3>Approved business profiles</h3><p class="data-note">Profiles may include fictional academic sample records. Latest approval: ${escape(results.asOf ? new Date(results.asOf).toISOString().slice(0, 10) : 'date unavailable')}. Employee positions are not unique beneficiaries; reporting months may differ.</p><div class="grid three">${profiles.map(profile => `<article class="program"><h4>${escape(profile.name)}</h4>${profile.province ? `<p>${escape(profile.province)}</p>` : ''}<p>Reporting month: ${escape(profile.month || 'not recorded')}</p><p>Employee positions: ${escape(profile.employees ?? 'not reported')}</p></article>`).join('')}</div></div>` : ''}
     </div></section>`;
   }).join('');
   return `<section class="about-purpose section"><div class="wrap about-story grid two"><div><p class="eyebrow">About SRCA</p><h1>Opportunity with dignity.</h1></div><div><p>Solomon Rise &amp; Care Association (SRCA) is a charitable organization based in Honiara. Its mission is to uplift families in the Solomon Islands by bridging the gap between need and opportunity, with dignity, faith and self-reliance.</p><p>Education, basic human needs and job creation guide the work. Historical program figures below are separate from approved live reporting.</p></div></div></section>
@@ -149,9 +156,9 @@ function about(founder = managedSections[1], results = null) {
 const pages = new Map([
   ['/accountability', ['Accountability and transparency', () => `${intro('Accountability', 'How we report our work.', 'Understand where our public results come from, what they measure and what is not yet published.')}<section class="wrap reading section">
     <h2>From field reports to public results</h2><p>Staff record field activity for review. Authorized managers and administrators can approve reports, reject them or return them to pending review. Approval is an internal review step, not an independent audit.</p>
-    <p>The live public results use approved business-metrics reports for active, non-demo businesses. Pending, rejected and demonstration records are excluded. For each eligible business, the latest reporting snapshot is used rather than adding repeated reports together.</p>
+    <p>Live public results and the impact map use the latest approved business-metrics report for each active business. Pending and rejected reports are excluded. The reporting dataset can include fictional academic sample records.</p>
     <h2>What the numbers mean</h2><p>Employee positions are not a count of unique people: one person may hold more than one position. Business snapshots may cover different reporting months. We do not combine these figures with school support, water access or other beneficiary measures, and we do not sum beneficiaries across reports that cannot establish unique people.</p>
-    <p>Profile cards show their reporting month, and live results show the latest approval date. That date describes review timing, not a claim that every activity happened on that day. Map locations are approximate. Projects without linked eligible reports are not presented as verified live map results. If reporting is unavailable or there are no eligible reports, the site says so instead of substituting sample results.</p>
+    <p>Profile cards show their reporting month, and live results show the latest approval date. That date describes review timing, not a claim that every activity happened on that day. Map locations are approximate. Projects without linked eligible reports are not presented as verified live map results. The live reporting block appears when eligible reports are available.</p>
     <h2>Historical results and live reporting</h2><p>The November 2026 figures are historical program statistics supplied to the website team. They remain separately labeled and are not added to the live field-report snapshots. They are not presented as independently audited figures. <a href="/">View historical and live impact reporting</a>.</p>
     <h2>Organization and governance information</h2><p>Our <a href="/about">About page</a> provides the existing organizational background, co-founder information and three pillars: Education, Basic human needs and Job creation. This website does not currently publish a verified board roster, legal registration documentation, audited financial statements or a confirmed partner directory. We do not infer organizational partnerships from a founder's employment history or from an invitation to collaborate.</p>
     <h2 id="donors">Information for donors</h2><p>The <a href="/donate">giving page</a> identifies whether checkout is in sandbox, demonstration or payment mode. Sandbox and demonstration activity is not a real donation. Returning from checkout alone does not confirm payment; the donation-status page waits for provider confirmation.</p><p>No verified financial allocation percentages, tax-deductibility determination or approved refund policy have been supplied for publication here. <a href="/contact?subject=Donor%20or%20funder">Ask SRCA about giving, receipts, refunds or financial documentation</a> before relying on an assumption.</p>
@@ -296,21 +303,24 @@ export async function publicWebsite(request, response, next, news, donations = {
     const photo = await news.getManagedPhoto('about-founder', path.split('/').at(-1));
     return photo ? send(200, photo.type, photo.data) : send(404, 'text/plain; charset=utf-8', 'Photo unavailable.');
   }
-  let section;
+  let section, figuresSource;
   if (news && (path === '/' || path === '/about')) {
     try {
-      section = await news.getManagedSection(path === '/' ? 'home-hero' : 'about-founder');
+      [section, figuresSource] = await Promise.all([
+        news.getManagedSection(path === '/' ? 'home-hero' : 'about-founder'),
+        news.getManagedSection('historical-impact'),
+      ]);
     } catch (err) {
       console.error('[page content]', err.code || err.message);
     }
   }
   if (page) {
-    let body = page[1](section);
+    let body = path === '/' ? home(section, figuresSource) : page[1](section);
     if (path === '/' || path === '/about') response.setHeader('Cache-Control', 'no-store');
     if (path === '/about') {
       let results;
       try { results = news ? await news.publicResults() : null; } catch { results = null; }
-      body = about(section, results);
+      body = about(section, results, figuresSource);
     }
     if (path === '/contact') {
       const aliases = { 'University or student project': 'University partnership or student project', Volunteering: 'Volunteer or mentor', 'Donation inquiry': 'Donor or funder', Partnership: 'Business or employment partnership' };

@@ -3,17 +3,17 @@
 ## Final UI handoff: sample data and readiness
 
 The platform is a BYU INTEX Fall 2026 academic project. The public footer carries
-one discreet academic notice. Operational screens do not repeat development
+an academic sample-data notice. Operational screens do not repeat development
 setup instructions; this handoff and the linked rollout guides are the reference.
 
-- Preserve `is_demo`, `isDemo`, `Demo: ` names, test/live payment fields and all
-  filtering. A sample record remains identifiable by its existing name or a badge;
-  duplicate badges beside an already labeled name are unnecessary. Never remove
-  identifiers to make seeded records appear real. Approved demo reports remain
-  excluded from public results and AI newsletter sources.
-- November 2026 statistics are supplied historical program figures, not live
-  field totals or independently audited results. Public live metrics use approved,
-  non-demo reports. Employee positions are not unique beneficiaries.
+- Active businesses use the same reporting workflow, including records carrying the
+  legacy database flag. Public pages and newsletter emails disclose fictional
+  academic sample records. Test/live payment fields and safeguards remain separate.
+- November 2026 figures are supplied historical program figures. Managers and
+  Admins can draft and publish corrections under **Site content → Historical
+  impact figures**. Home and About share the published figures. Live snapshots
+  come from approved reports for active businesses. Employee positions are not
+  unique beneficiaries.
 - Bundled articles, the fictional Get Involved story and illustrative images are
   not evidence of verified project outcomes. Retain the concise contextual labels
   and image credits; do not replace an empty live response with sample results.

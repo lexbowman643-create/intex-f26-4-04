@@ -7,7 +7,7 @@ import { PGlite } from '@electric-sql/pglite';
 
 const require = createRequire(import.meta.url);
 
-test('pillar grants fail closed and demo field results stay out of live metrics', async t => {
+test('pillar grants fail closed and legacy flags do not split field reporting', async t => {
   const pg = new PGlite();
   t.after(() => pg.close());
   await pg.exec(readFileSync('srca-admin/db/schema.sql', 'utf8'));
@@ -43,6 +43,7 @@ test('pillar grants fail closed and demo field results stay out of live metrics'
   )).rows[0].business_id;
   const school = await id('Real school', 1, false);
   const water = await id('Demo: village water station', 2, true);
+  const inactive = await id('Inactive shop', 3, true);
   assert.deepEqual([...new Set((await entries.listBusinesses(all)).map(p => p.pillarId))].sort(), [1, 2, 3]);
   assert.deepEqual((await entries.listBusinesses(restricted)).map(p => p.id), [school]);
   const record = businessId => ({
@@ -53,17 +54,25 @@ test('pillar grants fail closed and demo field results stay out of live metrics'
   const demoReport = record(water);
   assert.equal((await entries.saveFromDevice(manager, demoReport)).result, 'saved');
   assert.equal(await entries.review(manager, demoReport.clientId, 'approved'), null);
-  assert.equal((await entries.saveFromDevice(manager, { ...demoReport, businessId: school, changeId: randomUUID(), baseVersion: 1 })).result, 'invalid');
+  assert.equal((await metrics.workQueue(admin)).pendingEntries, 1);
+  assert.equal((await content.publicResults()).activeBusinesses, 0);
+  const movingReport = record(water);
+  assert.equal((await entries.saveFromDevice(manager, movingReport)).result, 'saved');
+  assert.equal((await entries.saveFromDevice(manager, { ...movingReport, businessId: school, changeId: randomUUID(), baseVersion: 1 })).result, 'saved');
   assert.equal((await entries.review(admin, demoReport.clientId, 'approved')).reviewStatus, 'approved');
-  assert.deepEqual(await metrics.totals(admin), { peopleServed: 0, activeBusinesses: 1, employees: 0, approvedEntries: 0 });
+  assert.deepEqual(await metrics.totals(admin), { peopleServed: 0, activeBusinesses: 7, employees: 3, approvedEntries: 1 });
   const realReport = record(school);
   assert.equal((await entries.saveFromDevice(all, realReport)).result, 'saved');
   assert.equal((await entries.review(manager, realReport.clientId, 'approved')).reviewStatus, 'approved');
-  assert.equal((await metrics.totals(admin)).approvedEntries, 1);
+  assert.equal((await metrics.totals(admin)).approvedEntries, 2);
   const publicResults = await content.publicResults();
-  assert.equal(publicResults.activeBusinesses, 1);
-  assert.equal(publicResults.peopleEmployed, 3);
-  // Public snapshots must ignore newer pending/rejected and demo reports.
+  assert.equal(publicResults.activeBusinesses, 2);
+  assert.equal(publicResults.peopleEmployed, 6);
+  // Public snapshots exclude pending and rejected reports and inactive businesses.
+  const inactiveReport = { ...record(inactive), employees: 99 };
+  await entries.saveFromDevice(all, inactiveReport);
+  await entries.review(admin, inactiveReport.clientId, 'approved');
+  await pg.query('UPDATE businesses SET is_active=FALSE WHERE business_id=$1', [inactive]);
   const pending = { ...record(school), periodMonth: '2026-12', employees: 99 };
   await entries.saveFromDevice(all, pending);
   const rejected = { ...record(school), periodMonth: '2026-12', employees: 88 };
@@ -71,8 +80,8 @@ test('pillar grants fail closed and demo field results stay out of live metrics'
   await entries.review(manager, rejected.clientId, 'rejected');
   const unreported = await id('No approved reports', 1, false);
   let live = await content.publicResults();
-  assert.equal(live.peopleEmployed, 3);
-  assert.equal(live.activeBusinesses, 1);
+  assert.equal(live.peopleEmployed, 6);
+  assert.equal(live.activeBusinesses, 2);
   assert.equal(live.projects.length, 0);
   assert.ok(live.asOf);
   const newer = { ...record(school), periodMonth: '2026-12', employees: 5 };
@@ -80,27 +89,19 @@ test('pillar grants fail closed and demo field results stay out of live metrics'
   await entries.review(manager, newer.clientId, 'approved');
   await pg.query('UPDATE businesses SET latitude=-9.435678, longitude=160.123456 WHERE business_id=$1', [school]);
   live = await content.publicResults();
-  assert.equal(live.peopleEmployed, 5, 'latest snapshot replaces prior counts');
-  assert.equal(live.businesses[0].latitude, -9.4);
-  assert.equal(live.businesses[0].longitude, 160.1);
-  assert.equal(live.businesses[0].note, undefined);
-  assert.equal(live.businesses[0].month, '2026-12');
+  assert.equal(live.peopleEmployed, 8, 'latest snapshot replaces prior counts');
+  assert.equal((await metrics.totals(admin)).employees, 8);
+  assert.ok(live.businesses.some(b => b.name === 'village water station'));
+  const schoolProfile = live.businesses.find(b => b.name === 'Real school');
+  assert.equal(schoolProfile.latitude, -9.4);
+  assert.equal(schoolProfile.longitude, 160.1);
+  assert.equal(schoolProfile.note, undefined);
+  assert.equal(schoolProfile.month, '2026-12');
   await pg.query('DELETE FROM businesses WHERE business_id=$1', [unreported]);
   const shift = { clientId: randomUUID(), businessId: water, clockIn: '2026-11-30T01:00:00Z', clockOut: '2026-11-30T02:00:00Z' };
   const visibleProjects = await entries.listBusinesses(manager);
   assert.equal((await timeclock.syncFromDevice(restricted, [shift], visibleProjects))[0].result, 'invalid');
   assert.equal((await timeclock.syncFromDevice(manager, [shift], visibleProjects))[0].result, 'saved');
   assert.equal((await timeclock.listMine(manager)).length, 1);
-  const { seedDemoProjects } = require('../srca-admin/scripts/seed-demo-projects');
-  await assert.rejects(seedDemoProjects(pg), /end in _demo/);
-  const demoDb = { query: (sql, params) => sql.includes('current_database()')
-    ? Promise.resolve({ rows: [{ allowed: true }] }) : pg.query(sql, params) };
-  await seedDemoProjects(demoDb);
-  await seedDemoProjects(demoDb);
-  const samples = await pg.query("SELECT COUNT(*)::int AS count FROM businesses WHERE business_name LIKE 'Demo: %'");
-  assert.equal(samples.rows[0].count, 14);
-  await seedDemoProjects(demoDb, true);
-  const catalog = await entries.listBusinesses(all);
-  assert.deepEqual(catalog.map(project => project.id), [school]);
   assert.equal((await entries.findByClientId(demoReport.clientId)).reviewStatus, 'approved');
 });

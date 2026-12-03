@@ -97,6 +97,16 @@ test('full database browser regression: content publishing, university inquiries
     }
   }
 
+  await admin.goto(base + '/admin/content');
+  await admin.getByRole('row').filter({ hasText: 'Historical impact figures' }).getByRole('link').click();
+  await admin.locator('[name=figure0]').fill('978');
+  await admin.getByRole('button', { name: 'Save draft', exact: true }).click();
+  await admin.getByText('Draft saved.', { exact: false }).waitFor();
+  for (const path of ['/', '/about']) assert.doesNotMatch(await (await publicResponse(path)).text(), />978</);
+  await admin.getByRole('button', { name: 'Publish this version', exact: true }).click();
+  await admin.getByText('Published. This version is now on the public site.', { exact: true }).waitFor();
+  for (const path of ['/', '/about']) assert.match(await (await publicResponse(path)).text(), />978</);
+
   const visitor = await browser.newPage();
   await visitor.goto(base + '/join');
   await visitor.getByRole('link', { name: 'University and student inquiries' }).click();
@@ -118,6 +128,7 @@ test('full database browser regression: content publishing, university inquiries
   await field.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
   await field.getByRole('link', { name: /Record work/ }).tap();
   await field.locator('[name=businessId]').selectOption({ label: 'QA Browser Business' });
+  await field.locator('[name=entryDate]').fill('2025-11-03');
   await field.locator('[name=note]').fill('Original report before review');
   await field.getByRole('button', { name: 'Save', exact: true }).tap();
   await field.getByRole('link', { name: 'Done', exact: true }).tap();
@@ -133,7 +144,31 @@ test('full database browser regression: content publishing, university inquiries
   await field.reload();
   await field.getByText('Waiting to upload', { exact: true }).waitFor();
   await admin.goto(base + '/admin/entries?status=pending');
+  const readResults = async () => {
+    const response = await publicResponse('/api/public/results');
+    assert.equal(response.headers()['cache-control'], 'no-store');
+    return response.json();
+  };
+  const pendingResults = await readResults();
+  assert.equal(pendingResults.activeBusinesses, 0);
+  assert.equal(pendingResults.peopleEmployed, 0);
+  await visitor.goto(base + '/');
+  await visitor.locator('.map-svg').waitFor();
+  assert.equal(await visitor.locator('[data-live-impact]').isVisible(), false);
+  assert.equal(await visitor.locator('.map-marker-btn').count(), 0);
+
   await admin.getByRole('button', { name: 'Approve', exact: true }).click();
+  const approvedResults = await readResults();
+  assert.equal(approvedResults.activeBusinesses, 1);
+  assert.equal(approvedResults.peopleEmployed, 1);
+  assert.equal(approvedResults.businesses[0].name, 'QA Browser Business');
+  await visitor.reload();
+  await visitor.getByRole('heading', { name: 'Live reporting' }).waitFor();
+  assert.deepEqual(await visitor.locator('[data-live-impact] dd').allTextContents(), ['1', '1']);
+  const marker = visitor.getByRole('button', { name: /Business: QA Browser Business/ });
+  await marker.focus();
+  await marker.press('Enter');
+  await visitor.getByRole('heading', { name: 'QA Browser Business' }).waitFor();
   await fieldContext.setOffline(false);
   await field.getByRole('link', { name: 'Done', exact: true }).tap();
   await field.getByRole('button', { name: 'Sync now' }).tap();

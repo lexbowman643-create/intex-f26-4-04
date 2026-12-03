@@ -23,4 +23,11 @@ export const impact = [
 export const managedSections = [
   { slug: 'home-hero', path: '/', label: 'Home hero', title: 'Together We Rise.', summary: null, body: 'Supporting education, everyday essentials and pathways to work in the Solomon Islands.' },
   { slug: 'about-founder', path: '/about', label: 'About founder profile', title: 'Meet Corey Lindley.', summary: 'Corey Lindley', body: 'Corey brings more than 30 years of experience in direct selling, including senior leadership roles at Nu Skin Enterprises and doTERRA International. Earlier in his career, he worked at Deloitte. He holds a bachelor’s degree in accounting and a master’s degree in business administration.\n\nCorey and his wife helped establish SRCA while serving a mission in the Solomon Islands, building the association around needs they saw in local communities.', photo: true },
+  { slug: 'historical-impact', path: '/#historical-impact', label: 'Historical impact figures', title: 'Historical results - November 2026', summary: null,
+    body: impact.map(stat => stat.value).join('\n'), figures: impact },
 ];
+
+export function historicalValues(body) {
+  const values = String(body ?? '').split(/\r?\n/);
+  return values.length === impact.length && values.every(value => /^\d{1,9}\+?$/.test(value)) ? values : null;
+}

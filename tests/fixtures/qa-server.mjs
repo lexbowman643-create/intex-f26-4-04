@@ -26,5 +26,10 @@ const hash = await hashPassword('srca-demo-password');
 for (const role of ['admin', 'editor', 'field']) await query(`INSERT INTO staff_users
   (email, full_name, role_code, pillar_id, password_hash, must_change_password)
   VALUES ($1,$2,$3,$4,$5,FALSE)`, [`${role}@srca.test`, `QA ${role}`, role, role === 'field' ? 3 : null, hash]);
-await query(`INSERT INTO businesses (business_name, pillar_id, province) VALUES ('QA Browser Business', 3, 'Western')`);
+await query(`INSERT INTO businesses (business_name, pillar_id, province, latitude, longitude, is_demo)
+  VALUES ('Demo: QA Browser Business', 3, 'Western', -8.1, 157.3, TRUE)`);
+await query(`INSERT INTO time_shifts (client_id, user_id, business_id, clock_in, clock_out)
+  SELECT gen_random_uuid(), u.user_id, b.business_id, '2025-11-03T01:00Z', '2025-11-03T05:00Z'
+  FROM staff_users u CROSS JOIN businesses b
+  WHERE u.email = 'field@srca.test' AND b.business_name = 'Demo: QA Browser Business'`);
 require('../../srca-admin/server');

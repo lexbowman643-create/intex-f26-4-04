@@ -7,7 +7,7 @@ const coord = (value, limit) => (value === '' || value == null || !(Math.abs(Num
 
 async function businesses() {
   return (await query(
-    `SELECT b.*, p.pillar_name, (SELECT COUNT(*) FROM field_entries e WHERE e.business_id = b.business_id)::int AS entries
+    `SELECT b.*, regexp_replace(b.business_name, '^Demo: ', '') AS display_name, p.pillar_name, (SELECT COUNT(*) FROM field_entries e WHERE e.business_id = b.business_id)::int AS entries
      FROM businesses b JOIN pillars p ON p.pillar_id = b.pillar_id ORDER BY b.is_active DESC, b.business_name`,
   )).rows;
 }
@@ -35,7 +35,7 @@ async function saveBusiness(id, input) {
   const b = clean(input);
   if (!b.name || !b.pillarId) return { error: 'A business needs a name and a pillar.' };
   const values = [b.name, b.pillarId, b.province, b.latitude, b.longitude, b.startDate, b.description, b.isActive];
-  if (id) await query('UPDATE businesses SET business_name=$2, pillar_id=$3, province=$4, latitude=$5, longitude=$6, start_date=$7, description=$8, is_active=$9 WHERE business_id=$1', [id, ...values]);
+  if (id) await query(`UPDATE businesses SET business_name=CASE WHEN regexp_replace(business_name, '^Demo: ', '') = $2 THEN business_name ELSE $2 END, pillar_id=$3, province=$4, latitude=$5, longitude=$6, start_date=$7, description=$8, is_active=$9 WHERE business_id=$1`, [id, ...values]);
   else await query('INSERT INTO businesses (business_name, pillar_id, province, latitude, longitude, start_date, description, is_active) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)', values);
   return { ok: true };
 }

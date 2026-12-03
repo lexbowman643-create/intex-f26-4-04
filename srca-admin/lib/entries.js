@@ -33,7 +33,7 @@ const MAX_MONTH_HOURS = 744; // 31 days × 24 hours
 async function listBusinesses(user) {
   const pillar = pillarScope(user);
   const result = await query(
-    `SELECT business_id AS id, business_name AS name, pillar_id AS "pillarId", province, is_demo AS "isDemo"
+    `SELECT business_id AS id, regexp_replace(business_name, '^Demo: ', '') AS name, pillar_id AS "pillarId", province
      FROM businesses WHERE is_active AND ($1::int IS NULL OR pillar_id = $1) ORDER BY business_name`,
     [pillar],
   );
@@ -96,7 +96,7 @@ async function validate(input, user) {
   // Business: must exist and be one this user may record for.
   const business = (await listBusinesses(user)).find(b => Number(b.id) === Number(input.businessId));
   if (!business) errors.push('Choose a business.');
-  else Object.assign(entry, { businessId: Number(business.id), businessName: business.name, pillarId: Number(business.pillarId), isDemo: Boolean(business.isDemo) });
+  else Object.assign(entry, { businessId: Number(business.id), businessName: business.name, pillarId: Number(business.pillarId) });
 
   // Dates: the visit date and the month the numbers cover.
   entry.entryDate = /^\d{4}-\d{2}-\d{2}$/.test(input.entryDate) ? input.entryDate : null;
@@ -190,7 +190,7 @@ async function validate(input, user) {
 // ── Reading ─────────────────────────────────────────────────────────────────
 
 const ENTRY_COLUMNS = `
-  e.entry_id, e.client_id, e.entry_type, e.pillar_id, e.business_id, b.business_name, b.is_demo,
+  e.entry_id, e.client_id, e.entry_type, e.pillar_id, e.business_id, regexp_replace(b.business_name, '^Demo: ', '') AS business_name,
   to_char(e.entry_date, 'YYYY-MM-DD') AS entry_date, to_char(e.period_month, 'YYYY-MM') AS period_month,
   e.latitude, e.longitude, e.gps_accuracy_m, e.employees, e.hours_worked, e.hours_from, e.monthly_revenue_sbd,
   e.note, e.recorded_by, u.full_name AS recorded_by_name, e.recorded_at, e.synced_at, e.updated_at,
@@ -202,7 +202,6 @@ function fromRow(row, photos = [], workers = []) {
     clientId: row.client_id,
     entryType: row.entry_type,
     pillarId: row.pillar_id,
-    isDemo: Boolean(row.is_demo),
     businessId: row.business_id,
     businessName: row.business_name,
     entryDate: row.entry_date,
@@ -287,7 +286,7 @@ function memoryView(entry) {
     const person = memory.state.users.find(u => u.id === w.userId);
     return { userId: w.userId, name: person ? person.name : w.name, hours: w.hours };
   });
-  return { ...entry, isDemo: Boolean(memory.businesses.find(b => b.id === entry.businessId)?.isDemo), recordedByName: user ? user.name : null, reviewedByName: reviewer ? reviewer.name : null, photos: entry.photos.map(p => ({ ...p })), workers };
+  return { ...entry, recordedByName: user ? user.name : null, reviewedByName: reviewer ? reviewer.name : null, photos: entry.photos.map(p => ({ ...p })), workers };
 }
 
 async function findByClientId(clientId) {
@@ -393,11 +392,10 @@ async function saveFromDevice(user, input) {
   return saveMemory(user, entry, changeId, baseVersion, input);
 }
 
-function decide(user, existing, entry, changeId, baseVersion) {
+function decide(user, existing, changeId, baseVersion) {
   if (!existing) return 'insert';
   if (!mayEdit(user, existing)) return 'forbidden';
   if (existing.lastChangeId === changeId) return 'repeat'; // same change sent again
-  if (Boolean(existing.isDemo) !== entry.isDemo) return 'demo-mismatch';
   if (existing.reviewStatus === 'approved') return 'locked';
   if (baseVersion === existing.version) return 'update';
   return 'conflict';
@@ -406,13 +404,12 @@ function decide(user, existing, entry, changeId, baseVersion) {
 function saveMemory(user, entry, changeId, baseVersion, input) {
   const state = memory.state;
   const existing = state.entries.find(e => e.clientId === entry.clientId);
-  const action = decide(user, existing, entry, changeId, baseVersion);
+  const action = decide(user, existing, changeId, baseVersion);
   const now = new Date();
   const withUploads = (photos, old = []) =>
     photos.map(p => ({ ...p, complete: Boolean((old.find(o => o.photoId === p.photoId) || {}).complete) }));
 
   if (action === 'forbidden') return { result: 'forbidden' };
-  if (action === 'demo-mismatch') return { result: 'invalid', errors: ['A report cannot move between demo and real projects.'] };
   if (action === 'repeat') return { result: 'saved', entry: memoryView(existing) };
   if (action === 'locked') return { result: 'locked', entry: memoryView(existing) };
   if (action === 'conflict') {
@@ -435,18 +432,16 @@ function saveMemory(user, entry, changeId, baseVersion, input) {
 async function saveSql(client, user, entry, changeId, baseVersion, input) {
   // FOR UPDATE locks the row so two phones syncing at once can't both win.
   const found = await client.query(
-    `SELECT entry_id, recorded_by, version, last_change_id, review_status, pillar_id,
-       COALESCE((SELECT b.is_demo FROM businesses b WHERE b.business_id = field_entries.business_id), FALSE) AS is_demo
+    `SELECT entry_id, recorded_by, version, last_change_id, review_status, pillar_id
      FROM field_entries WHERE client_id = $1 FOR UPDATE`,
     [entry.clientId],
   );
   const row = found.rows[0];
-  const existing = row && { recordedBy: row.recorded_by, pillarId: row.pillar_id, isDemo: row.is_demo, version: row.version, lastChangeId: row.last_change_id, reviewStatus: row.review_status };
-  const action = decide(user, existing, entry, changeId, baseVersion);
+  const existing = row && { recordedBy: row.recorded_by, pillarId: row.pillar_id, version: row.version, lastChangeId: row.last_change_id, reviewStatus: row.review_status };
+  const action = decide(user, existing, changeId, baseVersion);
   const current = async () => (await selectEntries(client, 'WHERE e.client_id = $1', [entry.clientId]))[0];
 
   if (action === 'forbidden') return { result: 'forbidden' };
-  if (action === 'demo-mismatch') return { result: 'invalid', errors: ['A report cannot move between demo and real projects.'] };
   if (action === 'repeat') return { result: 'saved', entry: await current() };
   if (action === 'locked') return { result: 'locked', entry: await current() };
   if (action === 'conflict') {

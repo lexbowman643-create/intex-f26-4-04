@@ -240,8 +240,7 @@ function playConfetti() {
    reduced scale, as printed atlases do. Markers use the SAME projection as
    the land, so pins land on the right coastline.
 
-   Reads approved, non-demo snapshots from /api/public/results. Empty or
-   unavailable responses never become sample impact. */
+   Reads approved snapshots from /api/public/results. */
 (function () {
   const mapBoard = document.querySelector('[data-impact-map]');
   if (!mapBoard || !window.SVGElement || !document.createElementNS) return;
@@ -297,10 +296,7 @@ function playConfetti() {
     { t: 'Pacific Ocean', lat: -5.6, lon: 157.0, sea: true },
   ];
 
-  // ── Placeholder data & images ───────────────────────────────────────────
-  // EDITABLE SAMPLE content (not verified real-world SRCA records), used when
-  // the API isn't reachable (e.g. the standalone preview runs without the
-  // admin backend). Replace with client-verified values + photos.
+  // Illustrative images for report markers.
   const PHOTO = {
     'Education': '/schoolhouse.jpg',
     'Basic human needs': '/village-water.jpg',
@@ -326,11 +322,11 @@ function playConfetti() {
   };
   async function loadData() {
     const body = await fetchJson('/api/public/results', 5000);
-    const valid = body && !body.sample && Array.isArray(body.businesses);
+    const valid = body && Array.isArray(body.businesses);
     const live = document.querySelector('[data-live-impact]');
-    if (live) {
-      if (!valid || !body.businesses.length) live.textContent = !valid ? 'Live results temporarily unavailable.' : 'No approved reports yet.';
-      else live.innerHTML = `<h3>Live reporting</h3><dl class="impact-live-counts"><div><dt>Businesses reporting</dt><dd>${esc(body.businessesReporting)}</dd></div><div><dt>Employee positions</dt><dd>${esc(body.peopleEmployed)}</dd></div></dl><p>Latest approval: ${esc(when(body.asOf) || 'date unavailable')}.</p><p class="impact-report-note">Latest approved reports only. Positions are not unique people, and reporting months may differ. Beneficiaries are not summed across reports.</p>`;
+    if (live && valid && body.businesses.length) {
+      live.hidden = false;
+      live.innerHTML = `<h3>Live reporting</h3><dl class="impact-live-counts"><div><dt>Businesses reporting</dt><dd>${esc(body.businessesReporting)}</dd></div><div><dt>Employee positions</dt><dd>${esc(body.peopleEmployed)}</dd></div></dl><p>Latest approval: ${esc(when(body.asOf) || 'date unavailable')}.</p><p class="impact-report-note">Includes academic sample records. Positions are not unique people, and reporting months may differ. Beneficiaries are not summed across reports.</p>`;
     }
     return valid ? body : { businesses: [], projects: [], unavailable: true };
   }
@@ -347,7 +343,6 @@ function playConfetti() {
     const haveMarkers = markers.length > 0;
     const businessCount = markers.filter(m => m.kind === 'business').length;
     const projectCount = markers.filter(m => m.kind === 'project').length;
-    const isSample = false; // Only eligible live records are rendered.
 
     // ── SVG scaffold ──────────────────────────────────────────────────────
     const svg = el('svg', { class: 'map-svg', viewBox: `0 0 ${VW} ${VH}`, role: 'group', 'aria-labelledby': 'impact-map-title', preserveAspectRatio: 'xMidYMid meet' });
@@ -436,7 +431,7 @@ function playConfetti() {
     const legend = document.createElement('div');
     legend.className = 'map-legend';
     legend.innerHTML =
-      (isSample ? '<p class="map-sample-badge">Sample data — not verified SRCA records</p>' : '') +
+      '<p class="map-sample-badge">Locations may include fictional academic sample records.</p>' +
       `<p class="map-legend-line"><span class="map-pin-sample map-pin-sample--business" aria-hidden="true"></span>Business — an SRCA-supported enterprise</p>` +
       `<p class="map-legend-line"><span class="map-pin-sample map-pin-sample--project" aria-hidden="true"></span>Project — a program such as clean water or school support</p>` +
       (haveMarkers ? `<p class="map-asof"><strong>${plural(businessCount, 'business', 'businesses')}</strong> · <strong>${plural(projectCount, 'project')}</strong>. Data as of ${when(data.asOf) || 'latest reporting'}.</p>` : '');
@@ -459,7 +454,7 @@ function playConfetti() {
     let selected = null;
     const renderDetail = m => {
       if (!m) {
-        detail.innerHTML = `<p class="map-detail-hint">Select a marker to see details.${isSample ? ' Sample data is shown until verified records are added.' : ''}</p>`;
+        detail.innerHTML = `<p class="map-detail-hint">Select a marker to see details.</p>`;
         return;
       }
       const isB = m.kind === 'business';
@@ -470,11 +465,11 @@ function playConfetti() {
         `<dl class="map-detail-list">` +
         `<div><dt>Province</dt><dd>${esc(m.province || '—')}</dd></div>` +
         `<div><dt>Pillar</dt><dd>${esc(m.pillar || '—')}</dd></div>` +
-        (isB ? `<div><dt>People employed</dt><dd>${num(m.employees) ?? '—'}</dd></div>` : '') +
+        (isB ? `<div><dt>Employee positions</dt><dd>${num(m.employees) ?? '—'}</dd></div>` : '') +
         (isB ? `<div><dt>Reporting month</dt><dd>${esc(m.month || '—')}</dd></div>` : '') +
         (m.startDate ? `<div><dt>Started</dt><dd>${started(m.startDate) || '—'}</dd></div>` : '') +
         `</dl>` +
-        `<p class="map-detail-asof">${typeName(m)} — ${isSample ? 'sample' : 'approved-entry'} data as of ${when(data.asOf) || 'latest reporting'}.</p>` +
+        `<p class="map-detail-asof">${typeName(m)} — approved report data as of ${when(data.asOf) || 'latest reporting'}.</p>` +
         `<p class="map-detail-photo-note">Illustrative image; not a photo of this business.</p>`;
     };
     const select = (m, node) => {

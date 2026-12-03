@@ -118,6 +118,15 @@ router.post('/:id(\\d+)', loadItem, async (req, res, next) => {
   try {
     const input = readForm({ ...req.body, type: req.item.item_type, slug: req.item.slug });
     if (req.item.section && !req.item.section.photo) input.summary = '';
+    if (req.item.section?.figures) {
+      const { historicalValues } = await import('../../srca-website/content.mjs');
+      input.title = req.item.section.title;
+      input.body = req.item.section.figures.map((_, index) => field(req.body['figure' + index], 50)).join('\n');
+      if (!historicalValues(input.body)) {
+        flash(req, 'error', 'Enter a whole number for every historical figure. A trailing + is optional.');
+        return res.redirect(`/admin/content/${req.item.item_id}`);
+      }
+    }
     if (!input.title || !input.body) {
       flash(req, 'error', 'A title and text are required.');
       return res.redirect(`/admin/content/${req.item.item_id}`);

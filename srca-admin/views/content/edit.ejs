@@ -11,14 +11,21 @@
 <form method="post" enctype="multipart/form-data" action="/admin/content/<%= item.item_id %>" class="form card">
   <input type="hidden" name="_csrf" value="<%= csrfToken %>">
   <h2 class="h3" style="margin-top: 0">Edit</h2>
-  <label>Title <input name="title" value="<%= v.title || '' %>" required maxlength="160"></label>
+  <label>Title <input name="title" <%= item.section?.figures ? 'readonly' : '' %> value="<%= v.title || '' %>" required maxlength="160"></label>
   <% if (!item.section || item.section.photo) { %><label><%= item.section?.photo ? 'Founder name' : 'Summary' %> <textarea name="summary" rows="2" maxlength="400"><%= v.summary || '' %></textarea></label><% } %>
   <% if (item.item_type === 'story' || item.section?.photo) { %>
   <label><%= item.section?.photo ? 'Founder photo' : 'Story photo' %> <span class="hint">JPEG, PNG, or WebP, up to 2 MB. Use a photo approved for public sharing.</span>
     <input type="file" name="storyPhoto" accept="image/jpeg,image/png,image/webp">
   </label>
   <p class="small muted"><%= v.story_photo_type ? "Leave blank to keep the current draft photo." : item.section?.photo || item.originalStory ? "Leave blank to keep the existing site image." : "Stories without a photo use the default News image." %></p><% } %>
+  <% if (item.section?.figures) { %>
+  <p>Enter the supplied November 2026 figures. A trailing + indicates a lower bound.</p>
+  <% const values = (v.body || item.section.body).split(/\r?\n/); item.section.figures.forEach((stat, index) => { %>
+    <label><%= stat.label %> <input name="figure<%= index %>" value="<%= values[index] %>" maxlength="10" pattern="[0-9]{1,9}[+]?" required></label>
+  <% }); %>
+  <% } else { %>
   <label><%= item.section?.photo ? 'Founder bio' : 'Text' %> <textarea name="body" rows="16" required><%= v.body || '' %></textarea></label>
+  <% } %>
   <div class="actions-row">
     <button class="button" type="submit">Save draft</button>
     <% if (canPublish && !(item.item_type === 'story' && !item.canShowStory)) { %><button class="button button--quiet" type="submit" name="publishNow" value="1">Save and publish</button><% } %>

@@ -2,7 +2,7 @@
 <% const day = d => d ? new Date(`${d}T12:00:00`).toLocaleDateString('en-US', { dateStyle: 'medium' }) : '—'; %>
 <h1>Newsletter</h1>
 <% if (flash) { %><p class="alert alert--<%= flash.type %>" role="<%= flash.type === 'error' ? 'alert' : 'status' %>"><%= flash.message %></p><% } %>
-<p class="muted small">Drafts use approved, non-demo reports. Check each [entry N] citation before approval. Managers or Admins approve; only Admins send.</p>
+<p class="muted small">Drafts use approved business-metrics reports from active businesses. Sources can include fictional academic sample records. Check each [entry N] citation before approval. Managers or Admins approve; only Admins send.</p>
 <p class="muted small"><strong><%= subscribers %></strong> <%= subscribers === 1 ? 'contact' : 'contacts' %> opted in. Emails omit citations and include an unsubscribe link.</p>
 
 <section class="card">

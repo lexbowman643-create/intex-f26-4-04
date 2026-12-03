@@ -41,7 +41,7 @@ router.post('/stripe/webhook', express.raw({ type: 'application/json', limit: '2
 
 router.use(express.json({ limit: '20kb' }));
 router.use((req, res, next) => {
-  res.set('Cache-Control', req.method === 'GET' && !req.path.startsWith('/donations/') ? 'public, max-age=300' : 'no-store');
+  res.set('Cache-Control', req.method === 'GET' && req.path !== '/results' && !req.path.startsWith('/donations/') ? 'public, max-age=300' : 'no-store');
   next();
 });
 

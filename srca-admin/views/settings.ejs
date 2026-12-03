@@ -29,9 +29,9 @@
   <table>
     <thead><tr><th scope="col">Name</th><th scope="col">Pillar</th><th scope="col">Province</th><th scope="col">Map location</th><% if (isBusiness) { %><th scope="col">Started</th><% } %><th scope="col">Active</th><th scope="col"></th></tr></thead>
     <tbody>
-    <% list.forEach(item => { const id = isBusiness ? item.business_id : item.project_id; const name = isBusiness ? item.business_name : item.project_name; const formId = `${kind}-${id}`; %>
+    <% list.forEach(item => { const id = isBusiness ? item.business_id : item.project_id; const name = isBusiness ? item.display_name || item.business_name : item.project_name; const formId = `${kind}-${id}`; %>
       <tr>
-        <td><input form="<%= formId %>" name="name" value="<%= name %>" aria-label="Name" required><% if (isBusiness) { %><br><span class="small muted"><%= item.entries %> field entries</span><% if (item.is_demo && !name.startsWith('Demo: ')) { %> <span class="tag">Demo</span><% } %><% } %></td>
+        <td><input form="<%= formId %>" name="name" value="<%= name %>" aria-label="Name" required><% if (isBusiness) { %><br><span class="small muted"><%= item.entries %> field entries</span><% } %></td>
         <td><select form="<%= formId %>" name="pillarId" aria-label="Pillar"><% pillars.forEach(p => { %><option value="<%= p.id %>" <%= item.pillar_id === Number(p.id) ? 'selected' : '' %>><%= p.name %></option><% }) %></select></td>
         <td><input form="<%= formId %>" name="province" value="<%= item.province || '' %>" aria-label="Province"></td>
         <td><input form="<%= formId %>" name="latitude" value="<%= item.latitude ?? '' %>" aria-label="Latitude" placeholder="lat" inputmode="decimal" size="8"> <input form="<%= formId %>" name="longitude" value="<%= item.longitude ?? '' %>" aria-label="Longitude" placeholder="long" inputmode="decimal" size="8"></td>

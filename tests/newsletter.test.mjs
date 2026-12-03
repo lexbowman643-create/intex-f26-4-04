@@ -53,10 +53,11 @@ const issueFrom = res => Number(res.headers.get('location').split('/').pop());
 test.before(async () => {
   await pg.exec(readFileSync('srca-admin/db/schema.sql', 'utf8'));
   await pg.query(`INSERT INTO staff_users (user_id, email, full_name, role_code, password_hash) VALUES (1, 'ada@srca.test', 'Ada Admin', 'admin', 'x'), (2, 'mo@srca.test', 'Mo Manager', 'editor', 'x')`);
-  const b = (await pg.query('SELECT business_id, pillar_id, business_name FROM businesses ORDER BY business_id LIMIT 2')).rows;
+  const b = (await pg.query('SELECT business_id, pillar_id, business_name FROM businesses ORDER BY business_id LIMIT 3')).rows;
   await pg.query('UPDATE businesses SET is_demo=FALSE WHERE business_id=$1', [b[0].business_id]);
+  await pg.query('UPDATE businesses SET is_active=FALSE WHERE business_id=$1', [b[2].business_id]);
   entryIds = [];
-  for (const [i, status] of [['0', 'approved'], ['1', 'approved'], ['0', 'pending']]) {
+  for (const [i, status] of [['0', 'approved'], ['1', 'approved'], ['0', 'pending'], ['2', 'approved']]) {
     const row = b[Number(i)];
     entryIds.push((await pg.query(
       `INSERT INTO field_entries (client_id, entry_type, pillar_id, business_id, entry_date, recorded_by, recorded_at, last_change_id, review_status, employees, hours_worked)
@@ -102,7 +103,8 @@ test('without AI the template cites only approved entries and nothing is drafted
   assert.match(issue.body, new RegExp(`\\[entry ${entryIds[0]}\\]`));
   assert.doesNotMatch(issue.body, new RegExp(`\\[entry ${entryIds[2]}\\]`), 'Pending entries are never used');
   assert.doesNotMatch(issue.body, /Mary opens a bakery/);
-  assert.doesNotMatch(issue.body, new RegExp('\\[entry ' + entryIds[1] + '\\]'), 'Demo reports excluded');
+  assert.match(issue.body, new RegExp('\\[entry ' + entryIds[1] + '\\]'), 'Legacy flag does not block an approved report');
+  assert.doesNotMatch(issue.body, new RegExp('\\[entry ' + entryIds[3] + '\\]'), 'Inactive businesses are excluded');
 });
 
 test('an AI draft is checked, edited, approved, tested and sent once by an admin', async () => {
@@ -145,6 +147,7 @@ test('an AI draft is checked, edited, approved, tested and sent once by an admin
   assert.deepEqual(mails.map(m => m.to).sort(), ['bounce@example.org', 'dee@example.org']);
   const dee = mails.find(m => m.to === 'dee@example.org');
   assert.equal(dee.subject, 'November update');
+  assert.match(dee.body, /fictional sample records/);
   assert.doesNotMatch(dee.body, /\[entry/, 'Citations are removed from the email');
   assert.match(dee.body, /\/api\/public\/newsletter\/unsubscribe\?c=\d+&t=/);
   const issue = await newsletter.get(id);
@@ -182,6 +185,6 @@ test('provider requests exclude arbitrary personal text and reject invalid sourc
   assert.match(fallback.body, /3 employee positions; 20 hours worked \[entry 42\]/);
   for (const request of geminiPrompts.slice(-3)) assert.doesNotMatch(JSON.stringify(request), /Private Person|private@example|15551234567|Secret Street|November/);
   assert.doesNotMatch(fallback.body, /9999|million/);
-  const invalid = await newsletter.badCitations('[entry ' + entryIds[1] + ']');
-  assert.deepEqual(invalid.bad, [entryIds[1]]);
+  assert.deepEqual((await newsletter.badCitations('[entry ' + entryIds[1] + ']')).bad, []);
+  assert.deepEqual((await newsletter.badCitations('[entry ' + entryIds[3] + ']')).bad, [entryIds[3]]);
 });

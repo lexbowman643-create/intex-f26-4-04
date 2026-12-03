@@ -16,7 +16,7 @@ async function listItems({ type, onlyStories } = {}) {
   const { managedSections } = await import('../../srca-website/content.mjs');
   const sections = new Map(managedSections.map(section => [section.slug, section]));
   const result = await query(
-    `SELECT i.item_id, i.item_type, i.slug, i.withdrawn_at, p.pillar_name, b.business_name,
+    `SELECT i.item_id, i.item_type, i.slug, i.withdrawn_at, p.pillar_name, regexp_replace(b.business_name, '^Demo: ', '') AS business_name,
             latest.title AS latest_title, latest.created_at AS latest_at, latest.published_at AS latest_published, lu.full_name AS latest_by,
             live.title AS live_title, live.published_at AS live_at
      FROM content_items i
@@ -39,7 +39,7 @@ async function listItems({ type, onlyStories } = {}) {
 
 async function getItem(id) {
   const item = await query(
-    `SELECT i.*, i.consent_given_at::text AS consent_given_at, p.pillar_name, b.business_name, w.full_name AS withdrawn_by_name FROM content_items i
+    `SELECT i.*, i.consent_given_at::text AS consent_given_at, p.pillar_name, regexp_replace(b.business_name, '^Demo: ', '') AS business_name, w.full_name AS withdrawn_by_name FROM content_items i
      LEFT JOIN pillars p ON p.pillar_id = i.pillar_id LEFT JOIN businesses b ON b.business_id = i.business_id
      LEFT JOIN staff_users w ON w.user_id = i.withdrawn_by WHERE i.item_id = $1`,
     [id],
@@ -277,14 +277,14 @@ async function getNewsPhoto(slug, versionId) {
  */
 async function publicResults() {
   const businesses = await query(
-    `SELECT b.business_id, b.business_name, b.province, b.start_date, b.latitude, b.longitude, p.pillar_name,
+    `SELECT b.business_id, regexp_replace(b.business_name, '^Demo: ', '') AS business_name, b.province, b.start_date, b.latitude, b.longitude, p.pillar_name,
             latest.employees, latest.period_month, latest.reviewed_at
      FROM businesses b JOIN pillars p ON p.pillar_id = b.pillar_id
      JOIN LATERAL (
        SELECT e.employees, to_char(e.period_month, 'YYYY-MM') AS period_month, e.reviewed_at
        FROM field_entries e WHERE e.business_id = b.business_id AND e.review_status = 'approved' AND e.entry_type = 'business_metrics'
        ORDER BY e.period_month DESC NULLS LAST, e.entry_date DESC, e.reviewed_at DESC NULLS LAST, e.client_id DESC LIMIT 1) latest ON TRUE
-     WHERE b.is_active AND NOT b.is_demo ORDER BY b.business_name`,
+     WHERE b.is_active ORDER BY b.business_name`,
   );
   const rows = businesses.rows;
   const reported = rows.filter(r => r.employees != null);

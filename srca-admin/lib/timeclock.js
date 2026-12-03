@@ -47,13 +47,13 @@ const round2 = n => Math.round(n * 100) / 100;
 // ── Reading ─────────────────────────────────────────────────────────────────
 
 const SHIFT_COLUMNS = `
-  s.shift_id, s.client_id, s.user_id, u.full_name AS user_name, s.business_id, b.business_name, b.pillar_id, b.is_demo,
+  s.shift_id, s.client_id, s.user_id, u.full_name AS user_name, s.business_id, regexp_replace(b.business_name, '^Demo: ', '') AS business_name, b.pillar_id,
   s.clock_in, s.clock_out, s.source, s.edited_by, ed.full_name AS edited_by_name, s.edited_at, s.created_at`;
 
 function fromRow(r) {
   return {
     id: r.shift_id, clientId: r.client_id, userId: r.user_id, userName: r.user_name,
-    businessId: r.business_id, businessName: r.business_name, pillarId: r.pillar_id, isDemo: Boolean(r.is_demo),
+    businessId: r.business_id, businessName: r.business_name, pillarId: r.pillar_id,
     clockIn: r.clock_in, clockOut: r.clock_out, hours: r.clock_out ? round2(hoursBetween(r.clock_in, r.clock_out)) : null,
     source: r.source, editedBy: r.edited_by, editedByName: r.edited_by_name, editedAt: r.edited_at, createdAt: r.created_at,
   };
@@ -82,7 +82,7 @@ function memoryView(s) {
   const editor = memory.state.users.find(u => u.id === s.editedBy);
   const business = (memory.businesses || []).find(b => Number(b.id) === Number(s.businessId));
   return { ...s, userName: person ? person.name : null, editedByName: editor ? editor.name : null,
-    businessName: business ? business.name : null, pillarId: business ? business.pillarId : null, isDemo: Boolean(business?.isDemo),
+    businessName: business ? business.name : null, pillarId: business ? business.pillarId : null,
     hours: s.clockOut ? round2(hoursBetween(s.clockIn, s.clockOut)) : null };
 }
 
@@ -123,9 +123,9 @@ async function staffList() {
 }
 
 async function businessList() {
-  const result = await query('SELECT business_id AS id, business_name AS name, pillar_id AS "pillarId", is_demo AS "isDemo" FROM businesses WHERE is_active ORDER BY business_name');
+  const result = await query(`SELECT business_id AS id, regexp_replace(business_name, '^Demo: ', '') AS name, pillar_id AS "pillarId" FROM businesses WHERE is_active ORDER BY business_name`);
   if (result) return result.rows;
-  return (memory.businesses || []).filter(b => b.isActive).map(b => ({ id: b.id, name: b.name, pillarId: b.pillarId, isDemo: Boolean(b.isDemo) }));
+  return (memory.businesses || []).filter(b => b.isActive).map(b => ({ id: b.id, name: b.name, pillarId: b.pillarId }));
 }
 
 // ── Recalculating report hours ──────────────────────────────────────────────
@@ -280,7 +280,6 @@ async function checkManagerInput(input, existing) {
   const clockOut = input.clockOut ? fromLocalInput(input.clockOut) : null;
   if (!person) errors.push('Choose who worked.');
   if (!business) errors.push('Choose a project.');
-  else if (existing && Boolean(existing.isDemo) !== Boolean(business.isDemo)) errors.push('A shift cannot move between demo and real projects.');
   else if ((!existing || existing.businessId !== Number(business.id)) && person && !canUsePillar({ ...person, isActive: true }, business.pillarId)) errors.push('That project isn’t in the worker’s assigned pillars.');
   if (!clockIn) errors.push('Enter the clock-in date and time.');
   if (input.clockOut && !clockOut) errors.push('Enter a valid clock-out date and time, or leave it empty if they are still working.');

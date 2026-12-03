@@ -1,4 +1,4 @@
-// Newsletter: AI selects approved non-demo numeric source records. Every figure cites its source entry as [entry N] so a person can
+// Newsletter: AI selects approved numeric source records. Every figure cites its source entry as [entry N] so a person can
 // check it; a Manager or Admin edits and approves; an Admin sends it to the
 // contacts who opted in on the inquiry form. Citations are removed and an
 // unsubscribe link is added to each email.
@@ -15,7 +15,7 @@ async function sources(start, end) {
   const entries = await query(
     `SELECT e.entry_id AS id, e.employees, e.hours_worked::float AS "hoursWorked"
      FROM field_entries e JOIN businesses b ON b.business_id = e.business_id
-     WHERE e.review_status = 'approved' AND NOT b.is_demo AND e.entry_type = 'business_metrics'
+     WHERE e.review_status = 'approved' AND b.is_active AND e.entry_type = 'business_metrics'
        AND e.entry_date BETWEEN $1::date AND $2::date ORDER BY e.entry_date, e.entry_id`, [start, end]);
   return { entries: entries.rows, stories: [] };
 }
@@ -56,7 +56,7 @@ async function get(id) {
 async function badCitations(body) {
   const ids = [...new Set([...String(body).matchAll(/\[entry (\d+)\]/g)].map(m => Number(m[1])))];
   if (!ids.length) return { ids, bad: [] };
-  const result = await query(`SELECT e.entry_id FROM field_entries e JOIN businesses b ON b.business_id=e.business_id WHERE e.entry_id = ANY($1) AND e.review_status = 'approved' AND NOT b.is_demo AND e.entry_type = 'business_metrics'`, [ids]);
+  const result = await query(`SELECT e.entry_id FROM field_entries e JOIN businesses b ON b.business_id=e.business_id WHERE e.entry_id = ANY($1) AND e.review_status = 'approved' AND b.is_active AND e.entry_type = 'business_metrics'`, [ids]);
   const ok = new Set(result.rows.map(r => r.entry_id));
   return { ids, bad: ids.filter(id => !ok.has(id)) };
 }
@@ -118,7 +118,7 @@ async function unsubscribe(contactId) {
 /** The email text: citations removed, unsubscribe line added. */
 function emailBody(issue, unsubscribeUrl) {
   const clean = String(issue.body).replace(/\s*\[entry \d+\]/g, '').replace(/[ \t]+\n/g, '\n').trim();
-  return `${clean}\n\n—\nYou’re receiving this because you asked for updates from Solomon Rise & Care Association.\nUnsubscribe: ${unsubscribeUrl}`;
+  return `${clean}\n\nBYU INTEX Fall 2026 academic project. Field figures may include fictional sample records and do not establish independently verified charity outcomes.\n\n—\nYou’re receiving this because you asked for updates from Solomon Rise & Care Association.\nUnsubscribe: ${unsubscribeUrl}`;
 }
 
 /** Send a single copy to a staff member to check how it reads. */

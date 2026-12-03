@@ -527,7 +527,7 @@ button, input, textarea, select { font: inherit; }
   }
 }
 /* Mission documentary: no third-party assets before interaction. */
-.footer .academic-note { font-size: .75rem; max-width: 28ch; }
+.footer .academic-note { font-size: .75rem; max-width: 42ch; }
 .about-pillar--education { background: #f3ead8; }
 .about-pillar--basic-needs { background: #e2ebe2; }
 .about-pillar--job-creation { background: #edf0e5; }

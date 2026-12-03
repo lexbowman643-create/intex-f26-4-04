@@ -472,7 +472,7 @@
 
   function projectOptions(pillarId, selected) {
     return '<option value="">Choose a project</option>' + reference.businesses.filter(project => Number(project.pillarId) === Number(pillarId))
-      .map(project => `<option value="${project.id}" ${Number(selected) === Number(project.id) ? 'selected' : ''}>${esc(project.name)}${project.isDemo && !project.name.startsWith('Demo: ') ? ' · Demo' : ''}</option>`).join('');
+      .map(project => `<option value="${project.id}" ${Number(selected) === Number(project.id) ? 'selected' : ''}>${esc(project.name)}</option>`).join('');
   }
 
   async function renderForm(clientId) {
