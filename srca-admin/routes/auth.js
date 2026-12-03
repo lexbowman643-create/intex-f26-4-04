@@ -80,6 +80,7 @@ async function completeSignIn(req, res, user, mfaBypassed = false) {
   const next = staffDestination(user, req.session.next);
   await regenerate(req);
   req.session.userId = user.id;
+  req.user = user;
   req.session.mfaBypassed = mfaBypassed;
   if (staffHome(user) === '/app/') req.session.cookie.maxAge = APP_SESSION_DAYS * 24 * 60 * 60 * 1000;
   await users.update(user.id, { lastLoginAt: new Date() });

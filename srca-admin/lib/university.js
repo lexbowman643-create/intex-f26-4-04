@@ -125,7 +125,7 @@ async function getApplication(id) {
       [id],
     ),
     query(
-      `SELECT m.*, u.full_name AS released_by_name FROM milestones m LEFT JOIN staff_users u ON u.user_id = m.released_by
+      `SELECT m.*, m.due_date::text AS due_date, u.full_name AS released_by_name FROM milestones m LEFT JOIN staff_users u ON u.user_id = m.released_by
        WHERE m.application_id = $1 ORDER BY m.due_date NULLS LAST, m.milestone_id`,
       [id],
     ),

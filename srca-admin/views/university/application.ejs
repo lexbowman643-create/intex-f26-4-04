@@ -53,7 +53,7 @@
     <ul class="timeline">
     <% app.milestones.forEach(m => { %>
       <li>
-        <p><strong><%= m.title %></strong> · <%= usd(m.amount_usd) %><%= m.due_date ? ` · due ${day(m.due_date)}` : '' %></p>
+        <p><strong><%= m.title %></strong> · <%= usd(m.amount_usd) %><%= m.due_date ? ` · due ${day(m.due_date + 'T12:00:00')}` : '' %></p>
         <% if (m.status === 'pending') { %>
           <form method="post" action="/admin/university/applications/<%= app.application_id %>/milestones/<%= m.milestone_id %>/report" class="form">
             <input type="hidden" name="_csrf" value="<%= csrfToken %>">

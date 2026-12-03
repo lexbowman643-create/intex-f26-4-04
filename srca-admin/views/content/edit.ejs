@@ -48,11 +48,11 @@
   <% if (item.item_type === 'story') { %>
   <section class="card" id="consent" aria-labelledby="consent-h">
     <h2 id="consent-h" class="h3">Consent</h2>
-    <% if (item.consent_person) { %><p class="small"><strong><%= item.consent_person %></strong> agreed on <%= item.consent_given_at ? new Date(item.consent_given_at).toLocaleDateString('en-US', { dateStyle: 'medium' }) : '—' %><%= item.consent_guardian ? ` (child; guardian ${item.consent_guardian})` : '' %>.</p><% } else if (item.originalStory) { %><p class="small">Imported SRCA program update. Keep personal stories with individual consent in separate story records.</p><% } else { %><p class="small alert alert--error">No consent recorded: this story can’t be published.</p><% } %>
+    <% if (item.consent_person) { %><p class="small"><strong><%= item.consent_person %></strong> agreed on <%= item.consent_given_at ? new Date(item.consent_given_at + 'T12:00:00').toLocaleDateString('en-US', { dateStyle: 'medium' }) : '—' %><%= item.consent_guardian ? ` (child; guardian ${item.consent_guardian})` : '' %>.</p><% } else if (item.originalStory) { %><p class="small">Imported SRCA program update. Keep personal stories with individual consent in separate story records.</p><% } else { %><p class="small alert alert--error">No consent recorded: this story can’t be published.</p><% } %>
     <% if (canConsent) { %>
     <form method="post" action="/admin/content/<%= item.item_id %>/consent" class="form">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-      <%- include('_consent-fields', { values: { consentPerson: item.consent_person, consentDate: item.consent_given_at ? new Date(item.consent_given_at).toISOString().slice(0, 10) : '', isChild: Boolean(item.consent_guardian), consentGuardian: item.consent_guardian } }) %>
+      <%- include('_consent-fields', { values: { consentPerson: item.consent_person, consentDate: item.consent_given_at || '', isChild: Boolean(item.consent_guardian), consentGuardian: item.consent_guardian } }) %>
       <button class="button button--small" type="submit">Save consent</button>
     </form>
     <p class="small muted" style="margin-top: .8rem">To withdraw consent, use <a href="/admin/media">Photos & consent</a>.</p>

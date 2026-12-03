@@ -38,7 +38,7 @@ async function listPhotos({ view = '', page = 1, perPage = 20 } = {}) {
 
 async function listStories({ view } = {}) {
   const result = await query(
-    `SELECT i.item_id, i.slug, i.consent_person, i.consent_guardian, i.consent_given_at, i.withdrawn_at, w.full_name AS withdrawn_by_name,
+    `SELECT i.item_id, i.slug, i.consent_person, i.consent_guardian, i.consent_given_at::text AS consent_given_at, i.withdrawn_at, w.full_name AS withdrawn_by_name,
             (SELECT v.title FROM content_versions v WHERE v.item_id = i.item_id ORDER BY v.created_at DESC LIMIT 1) AS title,
             EXISTS (SELECT 1 FROM content_versions v WHERE v.item_id = i.item_id AND v.published_at IS NOT NULL) AS live
      FROM content_items i LEFT JOIN staff_users w ON w.user_id = i.withdrawn_by

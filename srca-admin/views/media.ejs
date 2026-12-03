@@ -45,7 +45,7 @@
   <% stories.forEach(s => { %>
     <tr>
       <td><a href="/admin/content/<%= s.item_id %>"><strong><%= s.title || s.slug %></strong></a></td>
-      <td class="small"><%= s.consent_person ? `${s.consent_person}${s.consent_guardian ? ` (child · guardian ${s.consent_guardian})` : ''} · ${day(s.consent_given_at)}` : 'Not recorded' %></td>
+      <td class="small"><%= s.consent_person ? `${s.consent_person}${s.consent_guardian ? ` (child · guardian ${s.consent_guardian})` : ''} · ${day(s.consent_given_at && s.consent_given_at + 'T12:00:00')}` : 'Not recorded' %></td>
       <td><% if (s.withdrawn_at) { %><span class="badge badge--warn">Withdrawn <%= day(s.withdrawn_at) %></span><% } else if (s.live) { %><span class="badge badge--ok">Published</span><% } else { %><span class="badge">Not published</span><% } %></td>
       <td>
         <% if (s.withdrawn_at) { %>

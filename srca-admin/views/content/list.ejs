@@ -6,7 +6,7 @@
 <% if (!storiesOnly) { %>
 <nav class="filters" aria-label="Filter by type">
   <a href="/admin/content"<%- !type ? ' aria-current="true"' : '' %>>All</a>
-  <% Object.entries(types).forEach(([key, label]) => { %><a href="/admin/content?type=<%= key %>"<%- type === key ? ' aria-current="true"' : '' %>><%= label %>s</a><% }) %>
+  <% Object.entries(types).forEach(([key, label]) => { %><a href="/admin/content?type=<%= key %>"<%- type === key ? ' aria-current="true"' : '' %>><%= key === 'story' ? 'Stories' : label + 's' %></a><% }) %>
 </nav>
 <% } %>
 <% if (!items.length) { %><p class="note">Nothing here yet.</p><% } else { %>
