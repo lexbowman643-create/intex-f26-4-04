@@ -54,6 +54,7 @@ test.before(async () => {
   await pg.exec(readFileSync('srca-admin/db/schema.sql', 'utf8'));
   await pg.query(`INSERT INTO staff_users (user_id, email, full_name, role_code, password_hash) VALUES (1, 'ada@srca.test', 'Ada Admin', 'admin', 'x'), (2, 'mo@srca.test', 'Mo Manager', 'editor', 'x')`);
   const b = (await pg.query('SELECT business_id, pillar_id, business_name FROM businesses ORDER BY business_id LIMIT 2')).rows;
+  await pg.query('UPDATE businesses SET is_demo=FALSE WHERE business_id=$1', [b[0].business_id]);
   entryIds = [];
   for (const [i, status] of [['0', 'approved'], ['1', 'approved'], ['0', 'pending']]) {
     const row = b[Number(i)];
@@ -100,7 +101,8 @@ test('without AI the template cites only approved entries and nothing is drafted
   assert.equal(issue.ai_source, 'rules');
   assert.match(issue.body, new RegExp(`\\[entry ${entryIds[0]}\\]`));
   assert.doesNotMatch(issue.body, new RegExp(`\\[entry ${entryIds[2]}\\]`), 'Pending entries are never used');
-  assert.match(issue.body, /Mary opens a bakery/);
+  assert.doesNotMatch(issue.body, /Mary opens a bakery/);
+  assert.doesNotMatch(issue.body, new RegExp('\\[entry ' + entryIds[1] + '\\]'), 'Demo reports excluded');
 });
 
 test('an AI draft is checked, edited, approved, tested and sent once by an admin', async () => {
@@ -108,16 +110,19 @@ test('an AI draft is checked, edited, approved, tested and sent once by an admin
   delete require.cache[require.resolve('../srca-admin/lib/ai')];
   delete require.cache[require.resolve('../srca-admin/lib/newsletter')];
   delete require.cache[require.resolve('../srca-admin/routes/newsletter')];
-  geminiReply = { title: 'November in the Solomon Islands', body: `Dear friends,\n\nFour people worked 160 hours at a bakery [entry ${entryIds[0]}]. Another business grew too [entry 9999].\n\nWith gratitude,\nSolomon Rise & Care Association` };
+  geminiReply = { entryIds: [entryIds[0]], body: 'Invented 9999 beneficiaries [entry 9999]' };
   // The route module was loaded with the old AI module; use the library directly for this draft.
   const fresh = require('../srca-admin/lib/newsletter');
   const made = await fresh.draft('2026-11-01', '2026-11-30', users.editor);
   assert.equal(made.source, 'gemini');
   const prompt = JSON.stringify(geminiPrompts.at(-1));
-  assert.match(prompt, new RegExp(`\\[entry ${entryIds[0]}\\]`));
+  assert.ok(prompt.includes('hoursWorked'));
+  assert.doesNotMatch(prompt, /Mary|bakery|neighbours/);
   assert.doesNotMatch(prompt, /dee@example\.org|Ada Admin/, 'No contacts or staff names go to the AI');
   const id = made.id;
 
+  assert.doesNotMatch((await fresh.get(id)).body, /9999|beneficiaries \[entry/);
+  await request(`/admin/newsletter/${id}`, { title: 'Needs review', body: 'Invented result [entry 9999]' });
   const refused = await request(`/admin/newsletter/${id}/approve`, {});
   assert.equal((await newsletter.get(id)).status, 'draft', 'A made-up citation blocks approval');
   assert.match(await (await request(`/admin/newsletter/${id}`)).text(), /Entry 9999 isn’t an approved entry/);
@@ -159,4 +164,24 @@ test('an AI draft is checked, edited, approved, tested and sent once by an admin
   assert.equal(done.status, 200);
   assert.equal((await pg.query('SELECT newsletter_opt_in FROM contacts WHERE contact_id = $1', [link[2]])).rows[0].newsletter_opt_in, false);
   assert.ok(audit.some(a => a.event === 'newsletter.send'));
+});
+
+
+test('provider requests exclude arbitrary personal text and reject invalid source selection', async () => {
+  process.env.GEMINI_API_KEY = 'test-key';
+  const ai = require('../srca-admin/lib/ai');
+  const privateText = 'Private Person private@example.org +15551234567 123 Secret Street';
+  const inquiry = { type: privateText, message: privateText, organization: privateText, interests: privateText, givingRange: privateText, supportType: privateText };
+  geminiReply = { type: 'other', pillar: null, value: 'low', spam: false };
+  await ai.triage(inquiry);
+  await ai.draftReply({ name: privateText, organization: privateText }, inquiry, privateText);
+  const input = { periodLabel: 'November 2026', entries: [{ id: 42, employees: 3, hoursWorked: 20, note: privateText, businessName: privateText }], stories: [{ title: privateText, body: privateText }] };
+  geminiReply = { entryIds: [9999], body: 'A million people helped' };
+  const fallback = await ai.newsletterDraft(input);
+  assert.equal(fallback.source, 'rules');
+  assert.match(fallback.body, /3 employee positions; 20 hours worked \[entry 42\]/);
+  for (const request of geminiPrompts.slice(-3)) assert.doesNotMatch(JSON.stringify(request), /Private Person|private@example|15551234567|Secret Street|November/);
+  assert.doesNotMatch(fallback.body, /9999|million/);
+  const invalid = await newsletter.badCitations('[entry ' + entryIds[1] + ']');
+  assert.deepEqual(invalid.bad, [entryIds[1]]);
 });

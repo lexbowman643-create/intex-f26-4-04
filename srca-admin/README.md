@@ -10,7 +10,7 @@ One Node server for Solomon Rise & Care Association staff:
   - **Time clock:** every shift Staff clocked in the field app, hours by person, and corrections (Managers and Admins; each change needs a reason and is audited).
   - **Site content:** drafts, publishing and version history.
   - **Photos & consent:** consent records and withdrawal.
-  - **Newsletter:** AI drafts from approved entries and published stories; staff approve; Admins send to subscribers.
+  - **Newsletter:** AI selects approved, non-demo numeric reports for locally rendered drafts; staff approve; Admins send to subscribers.
   - **University projects:** problems for student teams, applications scored on a rubric, and milestone funding.
   - **Admin tools:** staff accounts, exports, audit log and settings.
 
@@ -126,7 +126,7 @@ The CRM, content, consent, donations and settings screens store their data only 
 | Field entries | Manager, Admin review; Staff view their pillar | Approve, or reject with a note the field worker sees in the app. Self-approval allowed and flagged in the audit log. Sync conflicts screen: both versions side by side. |
 | Site content | Manager, Admin publish; Staff draft stories only | Pages, pillar pages, business profiles, stories. Every save is a new version; publish any version; restore old versions as drafts; take off the public site. Stories need recorded consent before publishing. |
 | Photos & consent | Manager, Admin | Every photo and story with who consented and when; children view; withdraw (off the public site immediately) and restore. Paged, with small copies of each photo. |
-| Newsletter | Manager, Admin draft and approve; only Admins send | Pick a period and click **Write draft with AI**. Gemini (or the template if AI is off) writes from approved field entries (business, date, employees, hours, note) and stories published in that period; no contacts, staff or beneficiary details are sent to the AI. Every figure cites `[entry N]`; approval is blocked until every citation is an approved entry. **Send me a test**, then an Admin sends to contacts who ticked the newsletter box on the inquiry form (archived contacts skipped). Citations are removed and every email has an unsubscribe link (`/api/public/newsletter/unsubscribe`, signed per contact). Each subscriber gets an issue once; an interrupted send carries on without duplicates. |
+| Newsletter | Manager, Admin draft and approve; only Admins send | Pick a period and click **Write draft with AI**. Gemini selects approved, non-demo business-metrics records in the chosen period. Only safe entry IDs, employee positions and hours are sent. The application renders each statistic from its cited record; model prose is ignored. Notes, business names and published story text are excluded, even when approved. Every figure cites `[entry N]`; approval is blocked until every citation is an approved entry. **Send me a test**, then an Admin sends to contacts who ticked the newsletter box on the inquiry form (archived contacts skipped). Citations are removed and every email has an unsubscribe link (`/api/public/newsletter/unsubscribe`, signed per contact). Each subscriber gets an issue once; an interrupted send carries on without duplicates. |
 | University projects | Manager, Admin; only Admins release money | Post problems for student teams. Applications come from the public API or are added from a "University or student project" inquiry (button on the inquiry). Each reviewer scores the rubric; approve or reject; plan milestones; record each progress report; an Admin then releases that milestone's money (audited). |
 | Settings | Admin | Businesses and projects (with map locations) that the field app lists; auto-reply text; AI on/off; shows whether AI and email are configured. |
 
@@ -153,8 +153,8 @@ Mounted before sessions, so visitors get no cookie. Protected by a same-site Ori
   - The standard auto-reply ("thanks, we got your message", Settings) is a fixed template and still goes out straight away; it isn't AI-written.
   - Waiting items show on the dashboard ("AI categories and draft replies to approve") and with a *To approve* badge and filter on Inquiries & contacts.
 - **Data sent:**
-  - Only what the inquirer wrote about themselves (type, organization, pillars, giving range, message), never their email or phone.
-  - No beneficiary personal information is ever sent.
+  - Inquiry free text is processed by local keyword rules only. The provider receives fixed type, pillar, value and spam categories, not messages, names, organizations, giving-range text, contact details, addresses or staff signatures.
+  - Newsletter inputs are an allowlist of numeric record IDs, employee positions and hours from approved, non-demo business-metrics reports. No notes, stories, photos, names or locations are sent. These safeguards apply to both Gemini and the Claude fallback.
 - **If the service is unavailable** (no key, switched off in Settings, slow over 20 s, or erroring), both features fall back to keyword rules and a template, labelled "Rules" in the UI, and still wait for approval.
 - **Monthly cost:** fill in from Google's current Gemini pricing (a free tier exists for low volume) × expected volume, which is a few hundred short requests a month at SRCA's scale.
 - **Accuracy:** run the 30+ sample inquiries through the form. The CRM page shows how many suggestions staff changed (`triage_overrides`).
@@ -271,3 +271,9 @@ Tested against PostgreSQL 16 with these roles: the admin and role tests, plus th
 - **Admin → Time clock** (Managers, Admins): filter by month, business and person; hours by person; shifts over 12 hours are flagged; correct a shift, add a missed one or delete one. Each change asks for a reason, which goes in the audit log with the before and after times. Phones pick up corrections on their next sync.
 - Tables: `time_shifts`, plus `field_entries.hours_from` (`clock`, `people` or `typed` for older reports). Rerun `schema.sql` after pulling.
 
+
+### AI source safeguards and limitations
+
+Newsletter AI selects/orders existing source IDs; unknown or duplicate IDs cause the deterministic template fallback. All generated numeric report statements are rendered locally from the selected record, with `[entry N]` linked to the authenticated source in the existing review screen. No cross-report totals or unique-beneficiary claims are generated. Stories alone do not produce a draft because published prose is not verified structured field data. Staff can still edit, approve and send; citation eligibility checks reject demo, pending and rejected records. Human-authored edits require human fact-checking: citation existence does not prove an edited sentence. Existing saved drafts are not rewritten and should be reviewed under these safeguards.
+
+Reply drafts are intentionally less personalized because Gemini cannot read the original inquiry. Staff can add context locally before approval; signatures are appended locally. Local rules continue to classify raw inquiry text without transmitting it. Numeric report accuracy still depends on staff review; safe IDs are pseudonymous, not a claim of formal anonymization. No new dependencies, schema changes or AI request persistence are introduced.

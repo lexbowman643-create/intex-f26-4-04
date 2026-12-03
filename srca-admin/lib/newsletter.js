@@ -1,5 +1,4 @@
-// Newsletter: AI drafts an issue from APPROVED field entries and PUBLISHED
-// stories. Every figure cites its source entry as [entry N] so a person can
+// Newsletter: AI selects approved non-demo numeric source records. Every figure cites its source entry as [entry N] so a person can
 // check it; a Manager or Admin edits and approves; an Admin sends it to the
 // contacts who opted in on the inquiry form. Citations are removed and an
 // unsubscribe link is added to each email.
@@ -13,24 +12,12 @@ const text = (value, max) => String(value == null ? '' : value).trim().slice(0, 
 
 /** The material an issue is written from. */
 async function sources(start, end) {
-  const [entries, stories] = await Promise.all([
-    query(
-      `SELECT e.entry_id AS id, b.business_name AS "businessName", p.pillar_name AS pillar, to_char(e.entry_date, 'YYYY-MM-DD') AS "entryDate",
-              e.employees, e.hours_worked::float AS "hoursWorked", e.note
-       FROM field_entries e JOIN businesses b ON b.business_id = e.business_id LEFT JOIN pillars p ON p.pillar_id = e.pillar_id
-       WHERE e.review_status = 'approved' AND e.entry_date BETWEEN $1::date AND $2::date
-       ORDER BY b.business_name, e.entry_date`,
-      [start, end],
-    ),
-    query(
-      `SELECT DISTINCT ON (i.item_id) v.title, v.summary, v.body
-       FROM content_items i JOIN content_versions v ON v.item_id = i.item_id
-       WHERE i.item_type = 'story' AND i.withdrawn_at IS NULL AND v.published_at::date BETWEEN $1::date AND $2::date
-       ORDER BY i.item_id, v.published_at DESC`,
-      [start, end],
-    ),
-  ]);
-  return { entries: entries.rows, stories: stories.rows };
+  const entries = await query(
+    `SELECT e.entry_id AS id, e.employees, e.hours_worked::float AS "hoursWorked"
+     FROM field_entries e JOIN businesses b ON b.business_id = e.business_id
+     WHERE e.review_status = 'approved' AND NOT b.is_demo AND e.entry_type = 'business_metrics'
+       AND e.entry_date BETWEEN $1::date AND $2::date ORDER BY e.entry_date, e.entry_id`, [start, end]);
+  return { entries: entries.rows, stories: [] };
 }
 
 function periodLabel(start, end) {
@@ -69,7 +56,7 @@ async function get(id) {
 async function badCitations(body) {
   const ids = [...new Set([...String(body).matchAll(/\[entry (\d+)\]/g)].map(m => Number(m[1])))];
   if (!ids.length) return { ids, bad: [] };
-  const result = await query(`SELECT entry_id FROM field_entries WHERE entry_id = ANY($1) AND review_status = 'approved'`, [ids]);
+  const result = await query(`SELECT e.entry_id FROM field_entries e JOIN businesses b ON b.business_id=e.business_id WHERE e.entry_id = ANY($1) AND e.review_status = 'approved' AND NOT b.is_demo AND e.entry_type = 'business_metrics'`, [ids]);
   const ok = new Set(result.rows.map(r => r.entry_id));
   return { ids, bad: ids.filter(id => !ok.has(id)) };
 }
