@@ -64,6 +64,16 @@ function inquiryConfirmation(hidden = false) {
     </div>
   </section>`;
 }
+const missionVideo = () => `<section class="mission-video section" aria-labelledby="mission-video-heading"><div class="wrap">
+  <p class="eyebrow">OUR MISSION IN MOTION</p><h2 id="mission-video-heading">More than a mission. A better tomorrow.</h2>
+  <p class="mission-video-intro">Discover the people, communities and possibilities behind our work.</p>
+  <div class="video-facade" data-mission-video><button type="button" data-play-mission aria-label="Play the SRCA inspirational documentary">
+    <span class="video-play" aria-hidden="true">&#9654;</span><span>Watch our story</span><small>YouTube loads only when you press play.</small>
+  </button></div>
+  <p class="video-fallback"><a href="https://www.youtube.com/watch?v=SdPi1J95JD0" target="_blank" rel="noopener noreferrer">Watch directly on YouTube</a></p>
+  <p class="video-disclosure">Illustrative or AI-generated scenes, where used, represent possibilities rather than verified SRCA activities.</p>
+</div></section>`;
+
 function home(hero = undefined) {
   const impactRows = [
     { image: '/schoolhouse.jpg', alt: 'Students and community members outside a school in the Solomon Islands', label: 'Education', stats: [impact[0]] },
@@ -72,6 +82,7 @@ function home(hero = undefined) {
   ];
   const figures = impactRows.map((row, index) => `<article class="impact-row${index % 2 ? ' impact-row--reverse' : ''}"><div class="impact-photo"><img src="${row.image}" alt="${escape(row.alt)}" loading="lazy"></div><div class="impact-copy"><p class="eyebrow">${escape(row.label)}</p><div class="impact-stats">${row.stats.map(stat => `<div class="impact-stat"><strong>${escape(stat.value)}</strong><span>${escape(stat.label)}</span></div>`).join('')}</div></div></article>`).join('');
   return `<section class="hero"><div class="hero-copy"><p class="eyebrow">Solomon Islands</p><h1>${escape((hero || managedSections[0]).title)}</h1><p>${escape((hero || managedSections[0]).body)}</p><div class="actions">${link('/join', 'Get involved')}</div></div></section>
+  ${missionVideo()}
   <section class="impact section"><div class="wrap"><p class="eyebrow">Community impact</p><h2>Real work. Measurable impact.</h2><p class="impact-intro">A closer look at the people and communities behind the numbers.</p><div class="impact-stories">${figures}</div></div></section>
   <section class="map section" aria-label="Impact map"><div class="wrap"><p class="eyebrow">Where our work happens</p><h2>Impact map</h2><p class="map-intro">A closer look at where SRCA supports people across the Solomon Islands — from the capital to rural communities.</p><div class="map-board" data-impact-map><div class="map-board-placeholder" role="status">Loading impact map…</div></div><noscript><p class="map-noscript">The impact map needs JavaScript to display positions. Even so, our reporting covers <strong>600+</strong> microloans and growing businesses across the Solomon Islands.</p></noscript></div></section>
   <section class="wrap section"><div class="split split--feature"><div class="feature-art" aria-hidden="true"></div><div class="split-copy"><p class="eyebrow">Take part</p><h2>Find a way to help</h2><p>Ask about volunteering, partnerships or supporting a program.</p>${link('/join', 'Explore ways to help')}</div></div></section>
@@ -97,6 +108,7 @@ const pages = new Map([
     <small>This fictional story illustrates the possibilities created through community support.</small>
   </div>
 </section>
+${missionVideo()}
 <section class="wrap section grid three">${[['Volunteer', 'Ask about ways to contribute your time or skills.', 'Volunteering', 'gold'], ['Give', 'Support education, essential needs and pathways to local work.', 'Donation inquiry', 'sea'], ['Partner', 'Start a conversation about sponsorship or collaboration.', 'Partnership', 'leaf']].map(([title, copy, subject, tone]) => `<article class="program ${tone}"><h2>${title}</h2><p>${copy}</p>${title === 'Give' ? link('/donate', 'Explore giving', true) : link(`/contact?subject=${encodeURIComponent(subject)}`, 'Contact us', true)}</article>`).join('')}</section>`]],
   ['/donate/thanks', ['Donation status', () => `<section class="wrap section thanks-hero">
 <div class="thanks-mark" aria-hidden="true"><img src="/srca-emblem.png" alt="" width="72" height="72"></div>

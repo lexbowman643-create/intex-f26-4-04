@@ -1,3 +1,18 @@
+// No YouTube script, image, connection or iframe is loaded before a click.
+for (const button of document.querySelectorAll('[data-play-mission]')) {
+  button.addEventListener('click', () => {
+    const frame = document.createElement('iframe');
+    frame.title = 'SRCA inspirational documentary';
+    frame.src = 'https://www.youtube-nocookie.com/embed/SdPi1J95JD0?autoplay=1&playsinline=1&rel=0';
+    frame.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+    frame.allowFullscreen = true;
+    // YouTube requires an origin referrer. Do not change staff form policy.
+    frame.referrerPolicy = 'strict-origin-when-cross-origin';
+    button.parentElement.replaceChildren(frame);
+    frame.focus();
+  }, { once: true });
+}
+
 const menu = document.querySelector('.menu-toggle');
 const navigation = document.querySelector('#site-nav');
 const desktop = window.matchMedia('(min-width: 53rem)');

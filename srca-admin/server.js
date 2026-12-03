@@ -64,6 +64,8 @@ app.use(
         scriptSrc: ["'self'"],
         formAction: ["'self'"],
         frameAncestors: ["'none'"],
+        frameSrc: [(req) => req.site === 'public' || (!origins.split && ['/', '/join'].includes(req.path))
+          ? 'https://www.youtube-nocookie.com' : "'none'"],
         upgradeInsecureRequests: production ? [] : null,
       },
     },

@@ -16,6 +16,8 @@
   let user = null;
   let reference = null;
   let serverReached = null;
+  let photoProgress = null;
+  let photoProblem = null;
   let draft = null; // the entry being written on the form screen
 
   // ── Small helpers ─────────────────────────────────────────────────────────
@@ -98,9 +100,33 @@
 
   function showNet() {
     document.querySelectorAll('[data-net]').forEach(el => {
-      el.textContent = serverReached === true ? 'Connected' : serverReached === false ? 'Sync unavailable' : 'Checking connection';
+      el.textContent = photoProgress ? `${photoProgress.slow ? 'Slow photo upload' : 'Uploading photo'} · ${photoProgress.percent}% confirmed`
+        : photoProblem ? 'Photos waiting to retry'
+        : serverReached === true ? 'Connected' : serverReached === false ? 'Cannot reach SRCA' : 'Checking connection';
       el.className = serverReached === true ? 'net net--on' : 'net net--off';
     });
+  }
+
+  async function hydratePhotos(photos) {
+    for (const image of view.querySelectorAll('[data-local-photo]')) {
+      const photo = photos.find(p => p.photoId === image.dataset.localPhoto);
+      if (!photo) continue;
+      try {
+        const source = await window.SrcaPhoto.preview(photo);
+        if (!source || !image.isConnected) continue;
+        // Data URLs survive IndexedDB round-trips on iOS without retaining
+        // revocable Blob URLs or rebuilding every thumbnail on upload progress.
+        image.onerror = async () => {
+          image.onerror = null;
+          try {
+            const fallback = await window.SrcaPhoto.preview({ blob: photo.blob });
+            if (fallback) image.src = fallback;
+            else image.alt = 'Preview unavailable; photo remains saved';
+          } catch { image.alt = 'Preview unavailable; photo remains saved'; }
+        };
+        image.src = source;
+      } catch { image.alt = 'Preview unavailable; photo remains saved'; }
+    }
   }
 
   // ── Router (#/, #/new, #/entries, #/entry/ID, #/edit/ID, #/conflict/ID) ───
@@ -141,7 +167,7 @@
     const sum = await S.summary(user.id);
     const lastSync = await S.getMeta('lastSync');
     const signedOut = await S.getMeta('signedOut');
-    const problem = await S.getMeta('lastProblem');
+    const problem = await S.getMeta('lastProblem') || await S.getMeta('lastPhotoProblem');
     const mine = (await S.getAll('entries')).filter(e => e.ownerId === user.id);
     const waiting = sum.queued + sum.photosWaiting + sum.shiftsWaiting;
     const openShift = user.canClock ? (await myShifts()).find(s => !s.clockOut) : null;
@@ -251,11 +277,12 @@
       </dl>
       ${d.workers && d.workers.length ? `<h2>Who worked</h2><ul class="worker-summary">${d.workers.map(w => `<li><span>${esc(w.name)}</span><span>${esc(w.hours)} h</span></li>`).join('')}</ul>` : ''}
       ${d.note ? `<p>${esc(d.note)}</p>` : ''}
-      ${photos.length ? `<h2>Photos</h2><ul class="photo-strip">${photos.map(p => `<li>${p.thumb ? `<img src="${URL.createObjectURL(p.thumb)}" alt="Photo${p.peopleShown ? ' of ' + esc(p.consents.map(c => c.personName).join(', ')) : ''}" width="96" height="96">` : ''}
-        <span class="small muted">${p.complete ? 'Sent' : `${Math.round(((p.uploaded || 0) / p.size) * 100)}% sent`}</span></li>`).join('')}</ul>` : ''}
+      ${photos.length ? `<h2>Photos</h2><ul class="photo-strip">${photos.map(p => `<li>${p.thumb || p.thumbData || p.blob ? `<img data-local-photo="${esc(p.photoId)}" alt="Photo${p.peopleShown ? ' of ' + esc(p.consents.map(c => c.personName).join(', ')) : ''}" width="96" height="96">` : ''}
+        <span class="small muted" data-photo-progress="${esc(p.photoId)}">${p.complete ? 'Sent' : `${Math.min(99, Math.floor(((p.uploaded || 0) / p.size) * 100))}% sent`}</span></li>`).join('')}</ul>` : ''}
       ${canEdit ? `<a class="big-button button--outline" href="#/edit/${entry.clientId}">Edit this record</a>` : ''}
       ${entry.photoSummary && entry.photoSummary.length ? '<p class="muted small">Recorded on another phone. Edit it there.</p>' : ''}
     </div>`);
+    hydratePhotos(photos);
   }
 
   function renderMissing() {
@@ -543,18 +570,6 @@
 
   // Photos are shrunk on the phone before saving: about 100–200 KB each
   // instead of 3–5 MB, which saves storage, data and upload time.
-  const MAX_SIDE = 1280;
-  async function shrink(file, maxSide, quality) {
-    const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
-    const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.round(bitmap.width * scale);
-    canvas.height = Math.round(bitmap.height * scale);
-    canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    bitmap.close && bitmap.close();
-    return new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', quality));
-  }
-
   async function addPhotos(files) {
     for (const file of files) {
       if (draft.photos.length >= 6) {
@@ -562,9 +577,8 @@
         break;
       }
       try {
-        const blob = await shrink(file, MAX_SIDE, 0.72);
-        const thumb = await shrink(blob, 200, 0.6);
-        draft.photos.push({ photoId: S.uuid(), blob, thumb, size: blob.size, peopleShown: null, consents: [] });
+        const prepared = await window.SrcaPhoto.prepare(file);
+        draft.photos.push({ photoId: S.uuid(), ...prepared, peopleShown: null, consents: [] });
       } catch {
         toast('That file couldn’t be read as a photo.');
       }
@@ -592,7 +606,7 @@
           .join('');
         return `
         <div class="photo-card" data-photo="${i}">
-          <img src="${URL.createObjectURL(p.thumb)}" alt="Photo ${i + 1}" width="88" height="88">
+          <img data-local-photo="${esc(p.photoId)}" alt="Photo ${i + 1}" width="88" height="88">
           <div>
             <p class="small muted" style="margin:0 0 .3rem">Photo ${i + 1} · ${Math.round(p.size / 1024)} KB</p>
             <fieldset class="choice"><legend>Are there people in this photo?</legend>
@@ -605,6 +619,7 @@
         </div>`;
       })
       .join('');
+    hydratePhotos(draft.photos);
   }
 
   /** Copy the form's values into the draft (so photo re-renders don't lose typing). */
@@ -801,7 +816,7 @@
   }
 
   function syncFinished(status) {
-    serverReached = !status.transport;
+    serverReached = !status.transport && !status.signedOut;
     showNet();
     refreshIfIdle();
   }
@@ -819,9 +834,26 @@
   }
 
   window.addEventListener('srca-sync-end', event => syncFinished(event.detail));
-  window.addEventListener('srca-progress', () => /^#\/entry\//.test(location.hash) && refreshIfIdle());
+  function photoEvent(type, detail) {
+    if (type === 'progress') {
+      photoProgress = detail;
+      photoProblem = null;
+      if (detail.received > 0) serverReached = true;
+      for (const el of document.querySelectorAll('[data-photo-progress]')) {
+        if (el.dataset.photoProgress === detail.photoId) el.textContent = detail.complete ? 'Sent' : `${detail.percent}% confirmed`;
+      }
+    } else if (type === 'photo-end') {
+      photoProgress = null;
+      photoProblem = detail.problem;
+      refreshIfIdle();
+    }
+    showNet();
+  }
+  window.addEventListener('srca-progress', event => photoEvent('progress', event.detail));
+  window.addEventListener('srca-photo-end', event => photoEvent('photo-end', event.detail));
   if ('BroadcastChannel' in window) new BroadcastChannel('srca-field').onmessage = event => {
     if (event.data.type === 'sync-end') syncFinished(event.data);
+    if (['progress', 'photo-end'].includes(event.data.type)) photoEvent(event.data.type, event.data);
     if (event.data.type === 'signed-out') location.replace('/login');
   };
   window.addEventListener('online', resume);

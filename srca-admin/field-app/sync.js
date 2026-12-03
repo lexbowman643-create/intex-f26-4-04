@@ -15,7 +15,7 @@
   'use strict';
 
   const DB_NAME = 'srca-field';
-  const CHUNK = 64 * 1024; // photo upload piece size
+  const CHUNK = 256 * 1024; // new compressed photos normally fit one request
   const BATCH = 10; // entries per request
 
   // ── IndexedDB, wrapped in promises ────────────────────────────────────────
@@ -155,11 +155,19 @@
   // ── The sync run ──────────────────────────────────────────────────────────
 
   let running = null;
+  let photoRun = null;
 
   /** Sync everything now. Safe to call often; concurrent calls share one run. */
   function run() {
     running = running || runOnce().finally(() => (running = null));
-    return running;
+    // Release the report lane before waiting for photos. A second call can
+    // sync a newly saved report while an earlier photo request is still slow.
+    return running.then(async status => {
+      if (status.problem || status.signedOut) return status;
+      photoRun ||= runPhotos().finally(() => { photoRun = null; });
+      const photos = await photoRun;
+      return { ...status, photos: photos.photos, photoProblem: photos.problem };
+    });
   }
 
   async function runOnce() {
@@ -175,7 +183,6 @@
         await pullShifts(session.user);
       }
       await sendEntries(session.user, status);
-      await sendPhotos(session.user, status);
       await pullStatuses(session.user);
       await setMeta('lastSync', new Date().toISOString());
     } catch (err) {
@@ -193,6 +200,25 @@
     await setMeta('lastProblem', status.problem);
     announce('sync-end', status);
     return status;
+  }
+
+  async function runPhotos() {
+    const work = async () => {
+      const status = { photos: 0, problem: null };
+      try {
+        const user = await getMeta('user');
+        if (user && !(await getMeta('signedOut'))) await sendPhotos(user, status);
+      } catch (err) {
+        status.problem = err.signedOut ? 'Sign in to finish sending photos.' : 'Photo upload paused. Photos remain saved on this phone; reports can still sync.';
+        if (err.signedOut) await setMeta('signedOut', true);
+      }
+      await setMeta('lastPhotoProblem', status.problem);
+      announce('photo-end', status);
+      return status;
+    };
+    // Coordinate foreground/background uploads on browsers supporting Web Locks.
+    // Older clients remain compatible with the server's offset checks.
+    return scope.navigator?.locks ? scope.navigator.locks.request('srca-photo-upload', { ifAvailable: true }, lock => lock ? work() : { photos: 0, problem: null }) : work();
   }
 
   async function sendEntries(user, status) {
@@ -254,29 +280,52 @@
       return !p.complete && p.blob && entry && entry.ownerId === user.id && entry.server; // entry must be on the server first
     });
     for (const photo of pending) {
+      if ((await getMeta('user'))?.id !== user.id || await getMeta('signedOut')) break;
+      try {
       const path = `/api/app/photos/${photo.photoId}`;
       let { received, complete } = await api(path); // resume from what the server already has
+      const validate = () => {
+        if (!Number.isInteger(received) || received < 0 || received > photo.size || (complete && received !== photo.size)) throw new Error('Invalid photo acknowledgement');
+      };
+      const progress = slow => announce('progress', { photoId: photo.photoId, received, size: photo.size, complete,
+        percent: complete ? 100 : Math.min(99, Math.floor(received / photo.size * 100)), slow });
+      validate();
+      await updatePhoto(photo.photoId, { uploaded: received });
+      progress(false);
       while (!complete) {
+        if ((await getMeta('user'))?.id !== user.id || await getMeta('signedOut')) throw Object.assign(new Error('signed-out'), { signedOut: true });
         const piece = photo.blob.slice(received, received + CHUNK);
+        const before = received;
+        const slow = setTimeout(() => progress(true), 8000);
         const reply = await api(path, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/octet-stream', 'X-Upload-Offset': String(received) },
           body: piece,
-        });
+        }, 120000).finally(() => clearTimeout(slow));
         received = reply.received;
         complete = reply.complete;
+        validate();
+        if (!complete && received === before) throw new Error('Photo upload made no progress');
         await updatePhoto(photo.photoId, { uploaded: received });
-        announce('progress');
+        progress(false);
       }
       // Uploaded: drop the full-size copy to free space on the phone; keep the thumbnail.
       await updatePhoto(photo.photoId, { complete: true, uploaded: photo.size, blob: null });
       status.photos++;
+      } catch (err) {
+        if (err.signedOut) throw err;
+        status.problem = 'Photo upload paused. Photos remain saved on this phone; reports can still sync.';
+        // One troublesome photo must not block other photos or report records.
+      }
     }
   }
 
   async function updatePhoto(photoId, changes) {
-    const photo = await get('photos', photoId);
-    if (photo) await put('photos', { ...photo, ...changes });
+    await tx(['photos'], 'readwrite', async t => {
+      const store = t.objectStore('photos');
+      const photo = await req(store.get(photoId));
+      if (photo) store.put({ ...photo, ...changes });
+    });
   }
 
   /** Bring down review results (and entries recorded on another phone). */
@@ -418,7 +467,7 @@
       const store = transaction.objectStore('meta');
       const prior = (await req(store.get('user')))?.value;
       if (prior?.id !== session.user.id || prior.role !== session.user.role || prior.pillarId !== session.user.pillarId || prior.allPillars !== session.user.allPillars) {
-        for (const key of ['reference', 'lastSync', 'lastProblem']) store.delete(key);
+        for (const key of ['reference', 'lastSync', 'lastProblem', 'lastPhotoProblem']) store.delete(key);
       }
       store.put({ key: 'user', value: session.user });
       store.put({ key: 'signedOut', value: false });
@@ -430,7 +479,7 @@
   async function clearOfflineIdentity() {
     await tx(['meta'], 'readwrite', transaction => {
       const store = transaction.objectStore('meta');
-      for (const key of ['user', 'reference', 'lastSync', 'lastProblem']) store.delete(key);
+      for (const key of ['user', 'reference', 'lastSync', 'lastProblem', 'lastPhotoProblem']) store.delete(key);
       store.put({ key: 'signedOut', value: true });
     });
   }

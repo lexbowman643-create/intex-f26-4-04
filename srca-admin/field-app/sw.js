@@ -8,8 +8,8 @@
 
 importScripts('/app/sync.js');
 
-const VERSION = 'srca-field-v13';
-const FILES = ['/app/', '/app/app.css', '/app/sync.js', '/app/app.js', '/app/manifest.webmanifest', '/app/icon-192.png', '/app/icon-512.png', '/app/emblem.png'];
+const VERSION = 'srca-field-v14';
+const FILES = ['/app/', '/app/app.css', '/app/sync.js', '/app/photo.js', '/app/app.js', '/app/manifest.webmanifest', '/app/icon-192.png', '/app/icon-512.png', '/app/emblem.png'];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(VERSION).then(cache => cache.addAll(FILES.map(path => new Request(path, { cache: 'reload' })))).then(() => self.skipWaiting()));
@@ -58,6 +58,6 @@ self.addEventListener('fetch', event => {
 self.addEventListener('sync', event => {
   if (event.tag === 'srca-sync') event.waitUntil(self.SrcaSync.run().then(status => {
     // Ask Android to try again later if there was no connection after all.
-    if (status.problem) throw new Error('retry');
+    if (status.problem || status.photoProblem) throw new Error('retry');
   }));
 });

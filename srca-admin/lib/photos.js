@@ -1,6 +1,7 @@
 // Photo storage with resumable uploads.
 //
-// Phones send each photo in small pieces (64 KB). The server accepts a piece
+// Phones send resumable pieces (up to 256 KB; old 64 KB clients still work).
+// The server accepts a piece
 // only if it starts exactly where the stored part ends, then reports how many
 // bytes it has. If signal drops mid-photo, the phone asks how much arrived and
 // carries on from there instead of starting over: important when data is slow
@@ -130,7 +131,22 @@ const bucket = {
     return { received: (await pieces(id)).received, complete: false };
   },
   async savePiece(id, offset, chunk) {
-    await s3().send(new (cmd('PutObjectCommand'))({ Bucket: BUCKET, Key: pieceKey(id, offset), Body: chunk }));
+    try {
+      await s3().send(new (cmd('PutObjectCommand'))({ Bucket: BUCKET, Key: pieceKey(id, offset), Body: chunk, IfNoneMatch: '*' }));
+    } catch (err) {
+      // An older client may use a different chunk length at this same offset.
+      // Never overwrite its confirmed bytes; re-read the authoritative offset.
+      if (err.$metadata?.httpStatusCode === 412) return false;
+      throw err;
+    }
+  },
+  async saveWhole(id, photo) {
+    try {
+      await s3().send(new (cmd('PutObjectCommand'))({ Bucket: BUCKET, Key: finalKey(id), Body: photo,
+        ContentType: 'image/jpeg', IfNoneMatch: '*' }));
+    } catch (err) {
+      if (err.$metadata?.httpStatusCode !== 412) throw err;
+    }
   },
   async finish(id) {
     const { joined } = await pieces(id);
@@ -184,7 +200,7 @@ function status(photoId) {
 // The page and its background worker can both be uploading the same photo.
 // Handling one piece per photo at a time (on this server) stops two pieces
 // landing at once. Across servers, S3 pieces are keyed by offset, so a piece
-// sent twice simply overwrites itself with the same bytes.
+// sent twice is conditionally rejected and resumes from confirmed bytes.
 const locks = new Map();
 function appendChunk(photoId, offset, chunk, totalSize) {
   const previous = locks.get(photoId) || Promise.resolve();
@@ -204,7 +220,14 @@ async function appendNow(photoId, offset, chunk, totalSize) {
   const current = await store.status(photoId);
   if (current.complete || offset !== current.received) return { ...current, accepted: false };
   if (offset + chunk.length > totalSize) throw badRequest('Piece goes past the end of the photo');
-  await store.savePiece(photoId, offset, chunk);
+  // A compressed new photo usually fits a single request. Store it directly,
+  // avoiding temporary-object writes/listing/downloads/cleanup on the S3 path.
+  if (offset === 0 && chunk.length === totalSize && store.saveWhole) {
+    if (!isJpeg(chunk)) throw badRequest('Not a JPEG image');
+    await store.saveWhole(photoId, chunk);
+    return { received: totalSize, complete: true, accepted: true };
+  }
+  if (await store.savePiece(photoId, offset, chunk) === false) return { ...await store.status(photoId), accepted: false };
   const received = offset + chunk.length;
   if (received < totalSize) return { received, complete: false, accepted: true };
   // Last piece: check it really is a JPEG before keeping it. Phones re-encode

@@ -14,7 +14,7 @@ const { staffHome } = require('../lib/screens');
 
 const router = express.Router();
 const MAX_BATCH = 25;
-const CHUNK_LIMIT = 80 * 1024; // phones send 64 KB pieces
+const CHUNK_LIMIT = 272 * 1024; // 256 KB pieces; old 64 KB clients still work
 
 // API callers get JSON errors, not redirects to the sign-in page.
 router.use((req, res, next) => {
@@ -134,8 +134,13 @@ async function loadPhoto(req, res, next) {
   }
 }
 
-router.get('/photos/:photoId', loadPhoto, async (req, res) => {
-  res.json(await photos.status(req.photo.photoId));
+router.get('/photos/:photoId', loadPhoto, async (req, res, next) => {
+  try {
+    const stored = await photos.status(req.photo.photoId);
+    // Repair a lost final response / DB update before acknowledging completion.
+    if (stored.complete) await entries.markPhotoComplete(req.photo.photoId);
+    res.json(stored);
+  } catch (err) { next(err); }
 });
 
 router.put('/photos/:photoId', loadPhoto, express.raw({ type: 'application/octet-stream', limit: CHUNK_LIMIT }), async (req, res, next) => {
@@ -145,9 +150,9 @@ router.put('/photos/:photoId', loadPhoto, express.raw({ type: 'application/octet
       return res.status(400).json({ error: 'bad-chunk' });
     }
     const result = await photos.appendChunk(req.photo.photoId, offset, req.body, req.photo.size);
-    if (result.complete && result.accepted) {
+    if (result.complete) {
       await entries.markPhotoComplete(req.photo.photoId);
-      await audit.record(req, 'photo.upload', { type: 'photo', id: req.photo.photoId }, { entry: req.photo.clientId, bytes: req.photo.size });
+      if (result.accepted) await audit.record(req, 'photo.upload', { type: 'photo', id: req.photo.photoId }, { entry: req.photo.clientId, bytes: req.photo.size });
     }
     res.json(result);
   } catch (err) {
