@@ -197,7 +197,7 @@ test('full database browser regression: content publishing, university inquiries
   const approvedResults = await readResults();
   assert.equal(approvedResults.activeBusinesses, 1);
   assert.equal(approvedResults.peopleEmployed, 1);
-  assert.deepEqual(approvedResults.locations, [{ province: 'Western', businesses: 1 }]);
+  assert.deepEqual(approvedResults.locations, [{ province: 'Western', businesses: 1, businessDetails: [] }]);
   assert.doesNotMatch(JSON.stringify(approvedResults), /QA Browser Business|2025-11|employees|latitude|longitude/);
   await visitor.reload();
   await visitor.getByRole('heading', { name: 'Live reporting' }).waitFor();

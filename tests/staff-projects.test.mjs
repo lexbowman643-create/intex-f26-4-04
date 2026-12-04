@@ -128,8 +128,9 @@ test('pillar grants fail closed and legacy flags do not split field reporting', 
   // The map detail panel uses the same active businesses with approved metric reports.
   const westOne = await id('Western catalog business', 3, false);
   const westTwo = await id('Western second business', 3, false);
+  const demoWest = await id('Demo: Western business', 3, true);
   const unreportedWest = await id('Unreported Western business', 3, false);
-  for (const businessId of [westOne, westTwo, unreportedWest]) {
+  for (const businessId of [westOne, westTwo, demoWest, unreportedWest]) {
     await pg.query('UPDATE businesses SET province=$2, latitude=-8.31, longitude=157.4 WHERE business_id=$1', [businessId, 'Western']);
   }
   const catalog = require('../srca-admin/lib/catalog');
@@ -141,19 +142,19 @@ test('pillar grants fail closed and legacy flags do not split field reporting', 
     name: 'Western second business', pillarId: '3', province: 'Western', latitude: '-8.31', longitude: '157.4',
     startDate: '', description: '', isActive: 'on',
   });
-  for (const businessId of [westOne, westTwo]) {
+  for (const businessId of [westOne, westTwo, demoWest]) {
     const entry = record(businessId);
     assert.equal((await entries.saveFromDevice(all, entry)).result, 'saved');
     assert.equal((await entries.review(admin, entry.clientId, 'approved')).reviewStatus, 'approved');
   }
   const mapResults = await content.publicResults();
   assert.deepEqual(mapResults.locations.find(area => area.province === 'Western'), {
-    province: 'Western', businesses: 2, businessDetails: [
+    province: 'Western', businesses: 3, businessDetails: [
       { businessName: 'Western catalog business', province: 'Western', pillar: 'Job creation', description: 'Description maintained through the staff catalog.' },
       { businessName: 'Western second business', province: 'Western', pillar: 'Job creation' },
     ],
   });
-  assert.doesNotMatch(JSON.stringify(mapResults.locations), /Unreported Western business/);
+  assert.doesNotMatch(JSON.stringify(mapResults.locations), /Demo: Western business|Unreported Western business/);
   await catalog.saveBusiness(westOne, {
     name: 'Western catalog business', pillarId: '3', province: 'Western', latitude: '-8.31', longitude: '157.4',
     startDate: '', description: 'A freshly saved staff description.', isActive: 'on',
