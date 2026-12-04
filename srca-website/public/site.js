@@ -434,12 +434,52 @@ function playConfetti() {
 
     // ── Marker selection ──────────────────────────────────────────────────
     let selected = null;
+    const detailMessage = message => {
+      const paragraph = document.createElement('p');
+      paragraph.className = 'map-detail-hint';
+      paragraph.textContent = message;
+      detail.replaceChildren(paragraph);
+    };
     const renderDetail = m => {
       if (!m) {
-        detail.innerHTML = `<p class="map-detail-hint">Select a marker to see details.</p>`;
+        detailMessage('Select a marker to see details.');
         return;
       }
-      detail.innerHTML = `<h3>${esc(m.province)}</h3><p>${esc(plural(m.businesses, 'reporting business', 'reporting businesses'))}</p>`;
+      const businesses = Array.isArray(m.businessDetails) ? m.businessDetails : [];
+      if (!businesses.length) {
+        detailMessage('No eligible business information is available for this reporting area.');
+        return;
+      }
+      const sections = businesses.map(business => {
+        const section = document.createElement('section');
+        section.className = 'map-business-detail';
+        const heading = document.createElement('h3');
+        heading.textContent = business.businessName || 'Business information unavailable';
+        section.appendChild(heading);
+
+        const facts = document.createElement('dl');
+        facts.className = 'map-business-facts';
+        for (const [label, value] of [['Province', business.province], ['Pillar', business.pillar]]) {
+          if (!value) continue;
+          const row = document.createElement('div');
+          const term = document.createElement('dt');
+          term.textContent = label;
+          const description = document.createElement('dd');
+          description.textContent = value;
+          row.append(term, description);
+          facts.appendChild(row);
+        }
+        if (facts.childElementCount) section.appendChild(facts);
+
+        if (business.description) {
+          const description = document.createElement('p');
+          description.className = 'map-business-description';
+          description.textContent = business.description;
+          section.appendChild(description);
+        }
+        return section;
+      });
+      detail.replaceChildren(...sections);
     };
     const select = (m, node) => {
       if (selected) {
@@ -537,6 +577,8 @@ function playConfetti() {
     else window.addEventListener('resize', layout);
 
     if (haveMarkers) renderDetail(null);
-    else detail.innerHTML = '<p class="map-detail-hint">No location data is available yet, but our work reaches communities across the Solomon Islands.</p>';
+    else detailMessage(data.unavailable
+      ? 'Business information is temporarily unavailable. Please try again later.'
+      : 'No location data is available yet, but our work reaches communities across the Solomon Islands.');
   })();
 })();

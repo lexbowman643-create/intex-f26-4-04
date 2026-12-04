@@ -90,8 +90,10 @@ test('pillar grants fail closed and legacy flags do not split field reporting', 
   live = await content.publicResults();
   assert.equal(live.peopleEmployed, 8, 'latest snapshot replaces prior counts');
   assert.equal((await metrics.totals(admin)).employees, 2);
-  assert.deepEqual(live.locations, [{ province: 'Guadalcanal', businesses: 1 }]);
-  assert.doesNotMatch(JSON.stringify(live), /Real school|village water station|2026-12|latitude|longitude/);
+  assert.deepEqual(live.locations, [{ province: 'Guadalcanal', businesses: 1, businessDetails: [
+    { businessName: 'Real school', province: 'Guadalcanal', pillar: 'Education' },
+  ] }]);
+  assert.doesNotMatch(JSON.stringify(live), /village water station|2026-12|latitude|longitude|business_id|recorded_by/);
   await pg.query('DELETE FROM businesses WHERE business_id=$1', [unreported]);
   const shift = { clientId: randomUUID(), businessId: water, clockIn: '2026-11-30T01:00:00Z', clockOut: '2026-11-30T02:00:00Z' };
   const visibleProjects = await entries.listBusinesses(manager);
@@ -122,5 +124,42 @@ test('pillar grants fail closed and legacy flags do not split field reporting', 
   assert.equal(after.activeBusinesses - before.activeBusinesses, 6);
   assert.equal(after.employees - before.employees, 6);
   assert.equal(after.approvedEntries, (await entries.pageForAdmin(admin, { status: 'approved' })).total);
+
+  // The map detail panel uses the same active businesses with approved metric reports.
+  const westOne = await id('Western catalog business', 3, false);
+  const westTwo = await id('Western second business', 3, false);
+  const unreportedWest = await id('Unreported Western business', 3, false);
+  for (const businessId of [westOne, westTwo, unreportedWest]) {
+    await pg.query('UPDATE businesses SET province=$2, latitude=-8.31, longitude=157.4 WHERE business_id=$1', [businessId, 'Western']);
+  }
+  const catalog = require('../srca-admin/lib/catalog');
+  await catalog.saveBusiness(westOne, {
+    name: 'Western catalog business', pillarId: '3', province: 'Western', latitude: '-8.31', longitude: '157.4',
+    startDate: '', description: 'Description maintained through the staff catalog.', isActive: 'on',
+  });
+  await catalog.saveBusiness(westTwo, {
+    name: 'Western second business', pillarId: '3', province: 'Western', latitude: '-8.31', longitude: '157.4',
+    startDate: '', description: '', isActive: 'on',
+  });
+  for (const businessId of [westOne, westTwo]) {
+    const entry = record(businessId);
+    assert.equal((await entries.saveFromDevice(all, entry)).result, 'saved');
+    assert.equal((await entries.review(admin, entry.clientId, 'approved')).reviewStatus, 'approved');
+  }
+  const mapResults = await content.publicResults();
+  assert.deepEqual(mapResults.locations.find(area => area.province === 'Western'), {
+    province: 'Western', businesses: 2, businessDetails: [
+      { businessName: 'Western catalog business', province: 'Western', pillar: 'Job creation', description: 'Description maintained through the staff catalog.' },
+      { businessName: 'Western second business', province: 'Western', pillar: 'Job creation' },
+    ],
+  });
+  assert.doesNotMatch(JSON.stringify(mapResults.locations), /Unreported Western business/);
+  await catalog.saveBusiness(westOne, {
+    name: 'Western catalog business', pillarId: '3', province: 'Western', latitude: '-8.31', longitude: '157.4',
+    startDate: '', description: 'A freshly saved staff description.', isActive: 'on',
+  });
+  assert.equal((await content.publicResults()).locations.find(area => area.province === 'Western')
+    .businessDetails.find(business => business.businessName === 'Western catalog business').description,
+  'A freshly saved staff description.');
 
 });
