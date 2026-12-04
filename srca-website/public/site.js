@@ -445,9 +445,15 @@ function playConfetti() {
         detailMessage('Select a marker to see details.');
         return;
       }
+      const heading = document.createElement('h2');
+      heading.textContent = m.province;
+      detail.replaceChildren(heading);
       const businesses = Array.isArray(m.businessDetails) ? m.businessDetails : [];
       if (!businesses.length) {
-        detailMessage('No eligible business information is available for this reporting area.');
+        const message = document.createElement('p');
+        message.className = 'map-detail-hint';
+        message.textContent = 'No eligible business information is available for this reporting area.';
+        detail.appendChild(message);
         return;
       }
       const sections = businesses.map(business => {
@@ -479,7 +485,7 @@ function playConfetti() {
         }
         return section;
       });
-      detail.replaceChildren(...sections);
+      detail.append(...sections);
     };
     const select = (m, node) => {
       if (selected) {
