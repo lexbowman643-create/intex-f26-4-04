@@ -155,6 +155,10 @@ button, input, textarea, select { font: inherit; }
 .about-details { margin-top: 2rem; }
 .about-details article { padding: 1.35rem; border-top: 2px solid var(--gold); background: #fffdf7; border-radius: .25rem .25rem .8rem .8rem; }
 .about-details h3 { font-size: 1.55rem; }
+.footer-contact a { color: inherit; }
+.contact-direct { margin-top: 1.4rem; padding-top: 1.1rem; border-top: 1px solid var(--line, rgba(0,0,0,.12)); }
+.contact-direct h3 { margin-bottom: .35rem; }
+.contact-direct p { margin-top: .25rem; }
 .data-note, .contact-note { margin-top: 1.2rem; color: var(--muted); font-size: .88rem; }
 .future .program small { margin-top: auto; font-weight: 750; letter-spacing: .04em; text-transform: uppercase; }
 .about-callout { padding: clamp(1.5rem, 5vw, 3.5rem); border-radius: 1rem; color: var(--paper); background: var(--ink); }
@@ -318,6 +322,21 @@ button, input, textarea, select { font: inherit; }
 
 /* Simple donation form */
 .donation-simple { display: flex; justify-content: center; padding-top: 1rem; }
+/* Donate: copy and the gift form side by side, so the form is visible without scrolling. */
+.donate-hero { display: grid; gap: 1.5rem; align-items: start; padding-block: 1.5rem 3rem; }
+.donate-copy h1 { max-width: 12ch; }
+.donate-copy .lead { margin-top: .9rem; }
+.donate-points { margin: 1.2rem 0 0; padding-left: 1.1rem; color: var(--muted); display: grid; gap: .45rem; }
+.donate-transparency { margin-top: 1.2rem; font-size: .92rem; }
+.donate-hero .donation-panel { padding: clamp(1.2rem, 3vw, 2rem); }
+.donate-hero .donation-panel h2 { font-size: clamp(1.5rem, 2.6vw, 2rem); margin-bottom: 1rem; }
+.donate-hero .donation-panel .form { gap: .9rem; }
+@media (max-width: 52.99rem) { .donate-points, .donate-copy .lead { display: none; } .donate-copy h1 { font-size: clamp(2.2rem, 10vw, 3rem); } }
+.donate-alert { margin-top: 1rem; padding: .7rem 1rem; border-radius: .6rem; background: #fff4df; border: 1px solid #ecd29b; }
+@media (min-width: 53rem) {
+  .donate-hero { grid-template-columns: 1fr minmax(24rem, 30rem); gap: clamp(2rem, 5vw, 4.5rem); padding-block: clamp(1.5rem, 3vw, 2.5rem) 4rem; }
+  .donate-copy { padding-top: 1rem; }
+}
 .donation-panel { width: min(100%, 39rem); padding: clamp(1.4rem, 4vw, 2.6rem); border: 1px solid var(--line); border-radius: 1rem; background: #fffdf7; box-shadow: 0 1rem 3rem #214b3b0d; }
 .donation-panel h2 { margin-bottom: 1.6rem; font-size: clamp(1.9rem, 4vw, 2.7rem); }
 .donation-panel .form { gap: 1.2rem; }
