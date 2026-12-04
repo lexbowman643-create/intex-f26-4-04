@@ -284,12 +284,14 @@ const PROVINCES = new Map([
 
 async function publicResults() {
   const [businesses, services] = await Promise.all([
-    query(`SELECT b.province, b.latitude IS NOT NULL AND b.longitude IS NOT NULL AS mapped, latest.employees
-      FROM businesses b JOIN LATERAL (
+    query(`SELECT b.business_name, b.province, p.pillar_name, b.description, b.is_demo,
+        b.latitude IS NOT NULL AND b.longitude IS NOT NULL AS mapped, latest.employees
+      FROM businesses b LEFT JOIN pillars p ON p.pillar_id = b.pillar_id
+      JOIN LATERAL (
         SELECT e.employees FROM field_entries e
         WHERE e.business_id = b.business_id AND e.review_status = 'approved' AND e.entry_type = 'business_metrics'
         ORDER BY e.period_month DESC NULLS LAST, e.entry_date DESC, e.reviewed_at DESC NULLS LAST, e.client_id DESC LIMIT 1
-      ) latest ON TRUE WHERE b.is_active`),
+      ) latest ON TRUE WHERE b.is_active ORDER BY b.business_name`),
     query(`SELECT SUM(people_served)::bigint AS encounters
       FROM field_entries WHERE review_status = 'approved' AND people_served IS NOT NULL`),
   ]);
@@ -299,7 +301,19 @@ async function publicResults() {
   for (const row of businesses.rows) {
     const key = String(row.province || '').toLowerCase().replace(/province|&|\\band\\b/g, '').replace(/[^a-z]/g, '');
     const province = PROVINCES.get(key);
-    if (row.mapped && province) byProvince.set(province, (byProvince.get(province) || 0) + 1);
+    if (row.mapped && province) {
+      const area = byProvince.get(province) || { province, businesses: 0, businessDetails: [] };
+      area.businesses += 1;
+      if (!row.is_demo) {
+        area.businessDetails.push({
+          businessName: row.business_name,
+          province: row.province,
+          pillar: row.pillar_name,
+          ...(row.description ? { description: row.description } : {}),
+        });
+      }
+      byProvince.set(province, area);
+    }
   }
   const encounters = services.rows[0].encounters;
   return {
@@ -307,7 +321,7 @@ async function publicResults() {
     peopleEmployed: reported.reduce((sum, row) => sum + Number(row.employees), 0),
     activeBusinesses: businesses.rows.length,
     businessesReporting: reported.length,
-    locations: [...byProvince].sort(([a], [b]) => a.localeCompare(b)).map(([province, count]) => ({ province, businesses: count })),
+    locations: [...byProvince.values()].sort((a, b) => a.province.localeCompare(b.province)),
   };
 }
 
