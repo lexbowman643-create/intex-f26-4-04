@@ -284,7 +284,7 @@ const PROVINCES = new Map([
 
 async function publicResults() {
   const [businesses, services] = await Promise.all([
-    query(`SELECT b.business_name, b.province, p.pillar_name, b.description, b.is_demo,
+    query(`SELECT b.business_name, b.province, p.pillar_name, b.description,
         b.latitude IS NOT NULL AND b.longitude IS NOT NULL AS mapped, latest.employees
       FROM businesses b LEFT JOIN pillars p ON p.pillar_id = b.pillar_id
       JOIN LATERAL (
@@ -304,14 +304,12 @@ async function publicResults() {
     if (row.mapped && province) {
       const area = byProvince.get(province) || { province, businesses: 0, businessDetails: [] };
       area.businesses += 1;
-      if (!row.is_demo) {
-        area.businessDetails.push({
-          businessName: row.business_name,
-          province: row.province,
-          pillar: row.pillar_name,
-          ...(row.description ? { description: row.description } : {}),
-        });
-      }
+      area.businessDetails.push({
+        businessName: row.business_name,
+        province: row.province,
+        pillar: row.pillar_name,
+        ...(row.description ? { description: row.description } : {}),
+      });
       byProvince.set(province, area);
     }
   }

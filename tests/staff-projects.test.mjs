@@ -150,11 +150,12 @@ test('pillar grants fail closed and legacy flags do not split field reporting', 
   const mapResults = await content.publicResults();
   assert.deepEqual(mapResults.locations.find(area => area.province === 'Western'), {
     province: 'Western', businesses: 3, businessDetails: [
+      { businessName: 'Demo: Western business', province: 'Western', pillar: 'Job creation' },
       { businessName: 'Western catalog business', province: 'Western', pillar: 'Job creation', description: 'Description maintained through the staff catalog.' },
       { businessName: 'Western second business', province: 'Western', pillar: 'Job creation' },
     ],
   });
-  assert.doesNotMatch(JSON.stringify(mapResults.locations), /Demo: Western business|Unreported Western business/);
+  assert.doesNotMatch(JSON.stringify(mapResults.locations), /Unreported Western business/);
   await catalog.saveBusiness(westOne, {
     name: 'Western catalog business', pillarId: '3', province: 'Western', latitude: '-8.31', longitude: '157.4',
     startDate: '', description: 'A freshly saved staff description.', isActive: 'on',

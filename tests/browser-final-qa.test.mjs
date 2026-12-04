@@ -197,8 +197,10 @@ test('full database browser regression: content publishing, university inquiries
   const approvedResults = await readResults();
   assert.equal(approvedResults.activeBusinesses, 1);
   assert.equal(approvedResults.peopleEmployed, 1);
-  assert.deepEqual(approvedResults.locations, [{ province: 'Western', businesses: 1, businessDetails: [] }]);
-  assert.doesNotMatch(JSON.stringify(approvedResults), /QA Browser Business|2025-11|employees|latitude|longitude/);
+  assert.deepEqual(approvedResults.locations, [{ province: 'Western', businesses: 1, businessDetails: [
+    { businessName: 'Demo: QA Browser Business', province: 'Western', pillar: 'Job creation' },
+  ] }]);
+  assert.doesNotMatch(JSON.stringify(approvedResults), /2025-11|employees|latitude|longitude/);
   await visitor.reload();
   await visitor.getByRole('heading', { name: 'Live reporting' }).waitFor();
   assert.deepEqual(await visitor.locator('[data-live-impact] dd').allTextContents(), ['1', '1']);
@@ -206,7 +208,7 @@ test('full database browser regression: content publishing, university inquiries
   await marker.focus();
   await marker.press('Enter');
   await visitor.getByRole('heading', { name: 'Western', exact: true }).waitFor();
-  assert.doesNotMatch(await visitor.locator('main').innerText(), /QA Browser Business/);
+  assert.match(await visitor.locator('main').innerText(), /Demo: QA Browser Business/);
   await fieldContext.setOffline(false);
   await field.getByRole('link', { name: 'Done', exact: true }).tap();
   await field.getByRole('button', { name: 'Sync now' }).tap();
