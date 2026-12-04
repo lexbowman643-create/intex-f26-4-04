@@ -1,0 +1,77 @@
+digraph ERD {
+  graph [rankdir=LR, splines=ortho, nodesep=0.7, ranksep=1.2, pad=0.3, bgcolor="white", fontname="Helvetica", newrank=true, compound=true];
+  node [shape=plain, fontname="Helvetica"];
+  edge [dir=both, color="#5b6670", penwidth=1.3, arrowsize=0.9];
+  subgraph "cluster_0" { label=<<B>Staff, roles and security</B>>; fontcolor="#1f4b3b"; color="#1f4b3b"; style="rounded"; margin=14;
+    "roles" [shape=box, style="rounded,filled", fillcolor="white", color="#1f4b3b", fontsize=11, label="roles"];
+    "pillars" [shape=box, style="rounded,filled", fillcolor="white", color="#1f4b3b", fontsize=11, label="pillars"];
+    "staff_users" [shape=box, style="rounded,filled", fillcolor="white", color="#1f4b3b", fontsize=11, label="staff_users"];
+    "user_sessions" [shape=box, style="rounded,filled", fillcolor="white", color="#1f4b3b", fontsize=11, label="user_sessions"];
+    "audit_log" [shape=box, style="rounded,filled", fillcolor="white", color="#1f4b3b", fontsize=11, label="audit_log"];
+    "app_settings" [shape=box, style="rounded,filled", fillcolor="white", color="#1f4b3b", fontsize=11, label="app_settings"];
+  }
+  subgraph "cluster_1" { label=<<B>Field reporting</B>>; fontcolor="#2f6f8f"; color="#2f6f8f"; style="rounded"; margin=14;
+    "businesses" [shape=box, style="rounded,filled", fillcolor="white", color="#2f6f8f", fontsize=11, label="businesses"];
+    "projects" [shape=box, style="rounded,filled", fillcolor="white", color="#2f6f8f", fontsize=11, label="projects"];
+    "field_entries" [shape=box, style="rounded,filled", fillcolor="white", color="#2f6f8f", fontsize=11, label="field_entries"];
+    "entry_workers" [shape=box, style="rounded,filled", fillcolor="white", color="#2f6f8f", fontsize=11, label="entry_workers"];
+    "time_shifts" [shape=box, style="rounded,filled", fillcolor="white", color="#2f6f8f", fontsize=11, label="time_shifts"];
+    "entry_photos" [shape=box, style="rounded,filled", fillcolor="white", color="#2f6f8f", fontsize=11, label="entry_photos"];
+    "photo_consents" [shape=box, style="rounded,filled", fillcolor="white", color="#2f6f8f", fontsize=11, label="photo_consents"];
+    "entry_conflicts" [shape=box, style="rounded,filled", fillcolor="white", color="#2f6f8f", fontsize=11, label="entry_conflicts"];
+  }
+  subgraph "cluster_2" { label=<<B>CRM and inquiries</B>>; fontcolor="#8a5a14"; color="#8a5a14"; style="rounded"; margin=14;
+    "contacts" [shape=box, style="rounded,filled", fillcolor="white", color="#8a5a14", fontsize=11, label="contacts"];
+    "contact_pillars" [shape=box, style="rounded,filled", fillcolor="white", color="#8a5a14", fontsize=11, label="contact_pillars"];
+    "contact_people" [shape=box, style="rounded,filled", fillcolor="white", color="#8a5a14", fontsize=11, label="contact_people"];
+    "contact_notes" [shape=box, style="rounded,filled", fillcolor="white", color="#8a5a14", fontsize=11, label="contact_notes"];
+    "inquiries" [shape=box, style="rounded,filled", fillcolor="white", color="#8a5a14", fontsize=11, label="inquiries"];
+    "triage_overrides" [shape=box, style="rounded,filled", fillcolor="white", color="#8a5a14", fontsize=11, label="triage_overrides"];
+    "email_outbox" [shape=box, style="rounded,filled", fillcolor="white", color="#8a5a14", fontsize=11, label="email_outbox"];
+  }
+  subgraph "cluster_3" { label=<<B>Site content</B>>; fontcolor="#6b4c9a"; color="#6b4c9a"; style="rounded"; margin=14;
+    "content_items" [shape=box, style="rounded,filled", fillcolor="white", color="#6b4c9a", fontsize=11, label="content_items"];
+    "content_versions" [shape=box, style="rounded,filled", fillcolor="white", color="#6b4c9a", fontsize=11, label="content_versions"];
+  }
+  subgraph "cluster_4" { label=<<B>Donations</B>>; fontcolor="#9a3d3d"; color="#9a3d3d"; style="rounded"; margin=14;
+    "donations" [shape=box, style="rounded,filled", fillcolor="white", color="#9a3d3d", fontsize=11, label="donations"];
+    "donation_events" [shape=box, style="rounded,filled", fillcolor="white", color="#9a3d3d", fontsize=11, label="donation_events"];
+    "donation_payments" [shape=box, style="rounded,filled", fillcolor="white", color="#9a3d3d", fontsize=11, label="donation_payments"];
+    "donation_charge_refunds" [shape=box, style="rounded,filled", fillcolor="white", color="#9a3d3d", fontsize=11, label="donation_charge_refunds"];
+    "donation_referrals" [shape=box, style="rounded,filled", fillcolor="white", color="#9a3d3d", fontsize=11, label="donation_referrals"];
+    "referral_visits" [shape=box, style="rounded,filled", fillcolor="white", color="#9a3d3d", fontsize=11, label="referral_visits"];
+    "share_actions" [shape=box, style="rounded,filled", fillcolor="white", color="#9a3d3d", fontsize=11, label="share_actions"];
+  }
+  subgraph "cluster_5" { label=<<B>Newsletter</B>>; fontcolor="#3d6e3d"; color="#3d6e3d"; style="rounded"; margin=14;
+    "newsletter_issues" [shape=box, style="rounded,filled", fillcolor="white", color="#3d6e3d", fontsize=11, label="newsletter_issues"];
+    "newsletter_deliveries" [shape=box, style="rounded,filled", fillcolor="white", color="#3d6e3d", fontsize=11, label="newsletter_deliveries"];
+  }
+  "staff_users" -> "app_settings" [arrowtail=teeodot, arrowhead=crowodot];
+  "staff_users" -> "audit_log" [arrowtail=teeodot, arrowhead=crowodot];
+  "contacts" -> "contact_notes" [arrowtail=teetee, arrowhead=crowodot];
+  "contacts" -> "contact_people" [arrowtail=teetee, arrowhead=crowodot];
+  "contacts" -> "contact_pillars" [arrowtail=teetee, arrowhead=crowodot];
+  "businesses" -> "content_items" [arrowtail=teeodot, arrowhead=crowodot];
+  "content_items" -> "content_versions" [arrowtail=teetee, arrowhead=crowodot];
+  "donation_payments" -> "donation_charge_refunds" [arrowtail=teetee, arrowhead=crowodot];
+  "donations" -> "donation_payments" [arrowtail=teetee, arrowhead=crowodot];
+  "donations" -> "donation_referrals" [arrowtail=teeodot, arrowhead=crowodot];
+  "contacts" -> "donations" [arrowtail=teeodot, arrowhead=crowodot];
+  "donation_referrals" -> "donations" [arrowtail=teeodot, arrowhead=crowodot];
+  "donations" -> "donations" [arrowtail=teeodot, arrowhead=crowodot];
+  "inquiries" -> "email_outbox" [arrowtail=teeodot, arrowhead=crowodot];
+  "field_entries" -> "entry_conflicts" [arrowtail=teetee, arrowhead=crowodot];
+  "field_entries" -> "entry_photos" [arrowtail=teetee, arrowhead=crowodot];
+  "field_entries" -> "entry_workers" [arrowtail=teetee, arrowhead=crowodot];
+  "businesses" -> "field_entries" [arrowtail=teeodot, arrowhead=crowodot];
+  "contacts" -> "inquiries" [arrowtail=teetee, arrowhead=crowodot];
+  "contacts" -> "newsletter_deliveries" [arrowtail=teetee, arrowhead=crowodot];
+  "newsletter_issues" -> "newsletter_deliveries" [arrowtail=teetee, arrowhead=crowodot];
+  "entry_photos" -> "photo_consents" [arrowtail=teetee, arrowhead=crowodot];
+  "donation_referrals" -> "referral_visits" [arrowtail=teetee, arrowhead=crowodot];
+  "donation_referrals" -> "share_actions" [arrowtail=teetee, arrowhead=crowodot];
+  "pillars" -> "staff_users" [arrowtail=teeodot, arrowhead=crowodot];
+  "roles" -> "staff_users" [arrowtail=teetee, arrowhead=crowodot];
+  "businesses" -> "time_shifts" [arrowtail=teetee, arrowhead=crowodot];
+  "inquiries" -> "triage_overrides" [arrowtail=teetee, arrowhead=crowodot];
+}

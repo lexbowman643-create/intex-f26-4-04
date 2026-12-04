@@ -190,7 +190,8 @@ Settings come from environment variables, or from a `.env` file in development (
 | `db/owner-defaults.sql` | Run as `srca_owner` before schema.sql; assigns default table/sequence grants without changing roles or passwords |
 | `npm run db:setup` | Initializes an empty database as `srca_owner`; avoid replaying the canonical schema on populated databases |
 | `npm run db:admin -- "Full Name" email` | Creates the first real admin and prints a temporary password |
-| `db/sample-data.sql` | Populate script for the IS 402 deliverable: 10 staff, 10 businesses, 36 field reports (72 worker rows), 32 contacts, 44 inquiries, 48 pillar interests, all fictional. Run after `schema.sql` on a **separate** database (e.g. `intex_demo`); it refuses to run on `intex` or twice. Sample staff can't sign in. |
+| `db/sample-data.sql` | Populate script for the IS 402 deliverable: 10 staff, 10 businesses, 36 field reports (72 worker rows), 32 contacts, 44 inquiries, 48 pillar interests, all fictional. Run after `schema.sql`; it only adds rows (existing data is untouched) and refuses to run twice. Sample staff can't sign in. |
+| `scripts/generate-erd.js` | Regenerates the ERD in [`docs/erd.md`](../docs/erd.md) and `docs/erd/` (all tables, column types, keys, crow's-foot cardinality and optionality) from the live schema: `npm run db:erd` with the usual `PG*` variables. Needs Graphviz (`sudo apt install graphviz`) to redraw the SVGs. |
 
 Database roles and grants:
 Use `PGDATABASE=intex` locally or `RDS_DB_NAME=intex` on Beanstalk; no database

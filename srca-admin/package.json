@@ -8,7 +8,8 @@
     "start": "node server.js",
     "dev": "node --watch server.js",
     "db:setup": "node scripts/db-setup.js",
-    "db:admin": "node scripts/create-admin.js"
+    "db:admin": "node scripts/create-admin.js",
+    "db:erd": "node scripts/generate-erd.js"
   },
   "engines": {
     "node": ">=20"

@@ -349,74 +349,10 @@ CREATE INDEX IF NOT EXISTS content_versions_item ON content_versions (item_id, c
 -- still have it.
 DROP TABLE IF EXISTS donor_updates;
 
--- ── University project board (restored Dec 2) ───────────────────────────────
--- SRCA posts problems; student teams apply (public API, or staff add one from a
--- "University or student project" inquiry); applications are scored against a
--- rubric; approved teams are funded in milestones, released after a report.
-CREATE TABLE IF NOT EXISTS university_problems (
-  problem_id  SERIAL PRIMARY KEY,
-  title       VARCHAR(160) NOT NULL,
-  description TEXT NOT NULL,
-  pillar_id   INT REFERENCES pillars (pillar_id),
-  budget_usd  NUMERIC(12, 2) CHECK (budget_usd >= 0),
-  status      VARCHAR(10) NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'closed')),
-  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
-CREATE TABLE IF NOT EXISTS university_applications (
-  application_id SERIAL PRIMARY KEY,
-  problem_id     INT NOT NULL REFERENCES university_problems (problem_id),
-  team_name      VARCHAR(120) NOT NULL,
-  university     VARCHAR(160) NOT NULL,
-  contact_name   VARCHAR(120) NOT NULL,
-  contact_email  VARCHAR(254) NOT NULL,
-  proposal       TEXT NOT NULL,
-  requested_usd  NUMERIC(12, 2) CHECK (requested_usd >= 0),
-  status         VARCHAR(10) NOT NULL DEFAULT 'submitted' CHECK (status IN ('submitted', 'approved', 'rejected')),
-  decided_by     INT REFERENCES staff_users (user_id),
-  decided_at     TIMESTAMPTZ,
-  created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
-CREATE TABLE IF NOT EXISTS rubric_criteria (
-  criterion_id   SERIAL PRIMARY KEY,
-  criterion_name VARCHAR(80) NOT NULL UNIQUE,
-  description    VARCHAR(300),
-  max_points     INT NOT NULL CHECK (max_points > 0),
-  sort_order     INT NOT NULL DEFAULT 0
-);
-INSERT INTO rubric_criteria (criterion_name, description, max_points, sort_order) VALUES
-  ('Fit with the problem', 'Does the proposal solve the problem SRCA posted?', 5, 1),
-  ('Feasibility', 'Realistic scope, timeline and budget for the team.', 5, 2),
-  ('Local benefit', 'Lasting value for the community after the team leaves.', 5, 3),
-  ('Team capability', 'Relevant skills and faculty support.', 5, 4)
-  ON CONFLICT (criterion_name) DO NOTHING;
-
-CREATE TABLE IF NOT EXISTS application_scores (
-  application_id   INT NOT NULL REFERENCES university_applications (application_id) ON DELETE CASCADE,
-  criterion_id     INT NOT NULL REFERENCES rubric_criteria (criterion_id),
-  reviewer_user_id INT NOT NULL REFERENCES staff_users (user_id),
-  points           INT NOT NULL CHECK (points >= 0),
-  comment          VARCHAR(500),
-  scored_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  PRIMARY KEY (application_id, criterion_id, reviewer_user_id)
-);
-
-CREATE TABLE IF NOT EXISTS milestones (
-  milestone_id   SERIAL PRIMARY KEY,
-  application_id INT NOT NULL REFERENCES university_applications (application_id) ON DELETE CASCADE,
-  title          VARCHAR(160) NOT NULL,
-  due_date       DATE,
-  amount_usd     NUMERIC(12, 2) NOT NULL CHECK (amount_usd >= 0),
-  status         VARCHAR(20) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'report_received', 'released')),
-  report_text    TEXT,
-  report_at      TIMESTAMPTZ,
-  released_by    INT REFERENCES staff_users (user_id),
-  released_at    TIMESTAMPTZ
-);
-
--- Which inquiry an application came from, when staff added it from one.
-ALTER TABLE university_applications ADD COLUMN IF NOT EXISTS inquiry_id INT REFERENCES inquiries (inquiry_id) ON DELETE SET NULL;
+-- ── University project board: removed (Dec 3) ───────────────────────────────
+-- The app no longer has the board; university teams use the inquiry form
+-- (inquiry type "university"). Rerunning this file drops the old tables.
+DROP TABLE IF EXISTS milestones, application_scores, rubric_criteria, university_applications, university_problems;
 
 -- ── Who worked at the business, and their hours (Dec 1) ──────────────────────
 -- A business report lists each employee (they are SRCA staff accounts with the
