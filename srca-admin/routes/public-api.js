@@ -198,15 +198,10 @@ router.post('/newsletter/unsubscribe', sameSite, limiter(), needDatabase, async 
 
 router.get('/results', needDatabase, async (req, res, next) => {
   try {
-    res.set('Cache-Control', 'no-store');
     res.json(await content.publicResults());
   } catch (err) {
     next(err);
   }
-});
-
-router.get('/impact', needDatabase, async (req, res, next) => {
-  try { res.json({ statistics: await content.publicImpact() }); } catch (err) { next(err); }
 });
 
 router.get('/content/:slug', needDatabase, async (req, res, next) => {
@@ -217,14 +212,6 @@ router.get('/content/:slug', needDatabase, async (req, res, next) => {
   } catch (err) {
     next(err);
   }
-});
-
-router.get('/impact-photo/:versionId(\\d+)', needDatabase, async (req, res, next) => {
-  try {
-    const photo = await content.getImpactPhoto(Number(req.params.versionId));
-    if (!photo) return res.sendStatus(404);
-    res.set('Cache-Control', 'public, max-age=300').type(photo.type).send(photo.data);
-  } catch (err) { next(err); }
 });
 
 // A photo for the public site: only from approved entries, with consent intact.

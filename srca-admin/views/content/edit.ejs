@@ -1,5 +1,5 @@
 <%- include('../partials/head') %>
-<% const when = d => d ? new Date(d).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) : '—'; const v = item.latest || {}; const impactPreviewFallback = ({ 'impact-stat-education': '/schoolhouse.jpg', 'impact-stat-wash-stations': '/village-water.jpg', 'impact-stat-water-sanitation': '/village-water.jpg', 'impact-stat-employees': '/agriculture.jpg', 'impact-stat-food-support': '/village-water.jpg', 'impact-stat-microloans': '/agriculture.jpg' })[item.slug]; %>
+<% const when = d => d ? new Date(d).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) : '—'; const v = item.latest || {}; %>
 <p><a href="/admin/content">← Site content</a></p>
 <div class="heading-row"><h1><%= v.title || item.slug %></h1><span class="badge"><%= item.section?.label || types[item.item_type] %></span></div>
 <% if (flash) { %><p class="alert alert--<%= flash.type %>" role="<%= flash.type === 'error' ? 'alert' : 'status' %>"><%= flash.message %></p><% } %>
@@ -11,19 +11,14 @@
 <form method="post" enctype="multipart/form-data" action="/admin/content/<%= item.item_id %>" class="form card">
   <input type="hidden" name="_csrf" value="<%= csrfToken %>">
   <h2 class="h3" style="margin-top: 0">Edit</h2>
-  <label><%= item.isImpactStat ? 'Category or label' : 'Title' %> <input name="title" <%= item.section?.figures ? 'readonly' : '' %> value="<%= v.title || '' %>" required maxlength="160"></label>
-  <% if (item.isImpactStat) { %><label>Numerical value <input name="summary" value="<%= v.summary || '' %>" required maxlength="10" pattern="[0-9,]{1,9}[+]?" inputmode="numeric"></label>
-  <% } else if (!item.section || item.section.photo) { %><label><%= item.section?.photo ? 'Founder name' : 'Summary' %> <textarea name="summary" rows="2" maxlength="400"><%= v.summary || '' %></textarea></label><% } %>
-  <% if (item.item_type === 'story' || item.section?.photo || item.isImpactStat) { %>
-  <label><%= item.isImpactStat ? 'Associated image' : item.section?.photo ? 'Founder photo' : 'Story photo' %> <span class="hint">JPEG, PNG, or WebP, up to 2 MB.</span>
+  <label>Title <input name="title" <%= item.section?.figures ? 'readonly' : '' %> value="<%= v.title || '' %>" required maxlength="160"></label>
+  <% if (!item.section || item.section.photo) { %><label><%= item.section?.photo ? 'Founder name' : 'Summary' %> <textarea name="summary" rows="2" maxlength="400"><%= v.summary || '' %></textarea></label><% } %>
+  <% if (item.item_type === 'story' || item.section?.photo) { %>
+  <label><%= item.section?.photo ? 'Founder photo' : 'Story photo' %> <span class="hint">JPEG, PNG, or WebP, up to 2 MB. Use a photo approved for public sharing.</span>
     <input type="file" name="storyPhoto" accept="image/jpeg,image/png,image/webp">
   </label>
-  <p class="small muted"><%= v.story_photo_type ? "Leave blank to keep the current draft photo." : item.section?.photo || item.originalStory || item.isImpactStat ? "Leave blank to keep the current image." : "Stories without a photo use the default News image." %></p>
-  <% if (item.isImpactStat) { %><figure class="impact-image-preview"><img data-photo-preview src="<%= item.live?.story_photo_type ? `/api/public/impact-photo/${item.live.version_id}` : impactPreviewFallback %>" alt="Impact statistic image preview" <%= impactPreviewFallback ? '' : 'hidden' %>></figure><% } %><% } %>
-  <% if (item.isImpactStat) { %>
-  <label>Descriptive text <textarea name="body" rows="5" required><%= v.body || '' %></textarea></label>
-  <section class="card impact-editor-preview" data-impact-preview aria-label="Impact statistic preview"><p class="eyebrow" data-preview-category><%= v.title || '' %></p><strong data-preview-value><%= v.summary || '' %></strong><p data-preview-copy><%= v.body || '' %></p></section>
-  <% } else if (item.section?.figures) { %>
+  <p class="small muted"><%= v.story_photo_type ? "Leave blank to keep the current draft photo." : item.section?.photo || item.originalStory ? "Leave blank to keep the existing site image." : "Stories without a photo use the default News image." %></p><% } %>
+  <% if (item.section?.figures) { %>
   <p>Enter the supplied November 2026 figures. A trailing + indicates a lower bound.</p>
   <% const values = (v.body || item.section.body).split(/\r?\n/); item.section.figures.forEach((stat, index) => { %>
     <label><%= stat.label %> <input name="figure<%= index %>" value="<%= values[index] %>" maxlength="10" pattern="[0-9]{1,9}[+]?" required></label>

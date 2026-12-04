@@ -7,28 +7,6 @@ document.addEventListener('submit', event => {
   if (message && !window.confirm(message)) event.preventDefault();
 });
 
-for (const form of document.querySelectorAll('form[action^="/admin/content/"]')) {
-  const preview = form.querySelector('[data-impact-preview]');
-  if (preview) {
-    const title = form.querySelector('[name="title"]');
-    const value = form.querySelector('[name="summary"]');
-    const body = form.querySelector('[name="body"]');
-    const update = () => {
-      preview.querySelector('[data-preview-category]').textContent = title.value;
-      preview.querySelector('[data-preview-value]').textContent = value.value;
-      preview.querySelector('[data-preview-copy]').textContent = body.value;
-    };
-    form.addEventListener('input', update);
-  }
-  const file = form.querySelector('input[name="storyPhoto"]');
-  const image = form.querySelector('[data-photo-preview]');
-  if (file && image) file.addEventListener('change', () => {
-    if (!file.files?.[0]) return;
-    image.src = URL.createObjectURL(file.files[0]);
-    image.hidden = false;
-  });
-}
-
 // Show the pillar picker only when "Field staff" is chosen.
 for (const form of document.querySelectorAll('[data-role-form]')) {
   const field = form.querySelector('[data-pillar-field]');

@@ -33,11 +33,10 @@ test('accountability and contact are discoverable without changing reporting or 
   assert.match(await render('/donate'), /href="\/accountability#donors"/);
   assert.match(await render('/'), /data-live-impact role="status" hidden/);
   const home = await render('/');
-  const currentMonth = new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
-  assert.ok(home.includes(`Our Impact — ${currentMonth}`));
-  assert.match(home, /A look at the lives changed and communities strengthened through our work\./);
-  assert.doesNotMatch(home, /Supplied November 2026 program figures|Historical results - November 2026|fictional academic sample records|LOCATIONS MAY INCLUDE FICTIONAL ACADEMIC SAMPLE RECORDS|Coastlines: Solomon Islands National Statistics Office/);
-  assert.match(home, /data-approved-field-reports/);
+  assert.match(home, /Historical results - November 2026/);
+  assert.doesNotMatch(home, /fictional academic sample records|LOCATIONS MAY INCLUDE FICTIONAL ACADEMIC SAMPLE RECORDS|Coastlines: Solomon Islands National Statistics Office/);
+  assert.match(home, /Supplied November 2026 program figures/);
+  assert.doesNotMatch(home, /data-approved-field-reports/);
   assert.match(await render('/privacy-policy'), /full approved privacy policy will go here/);
   assert.match(home, /<footer[\s\S]*class="brand-mark"[\s\S]*aria-label="Footer"[\s\S]*href="\/donate"[\s\S]*href="\/contact"/);
 });

@@ -40,9 +40,8 @@ async function loadItem(req, res, next) {
     if (!allowedType(req.user, item.item_type)) {
       return res.status(403).render('error', { title: 'Not available for your role', message: 'Staff accounts can work on stories only.' });
     }
-    item.isImpactStat = item.item_type === 'page' && item.slug.startsWith('impact-stat-');
     if (item.item_type === 'page') item.section = await content.managedSection(item.slug);
-    if (item.item_type !== 'story' && !item.section && !item.isImpactStat) {
+    if (item.item_type !== 'story' && !item.section) {
       return res.status(404).render('error', { title: 'Not found', message: 'This item has no editable location on the public site.' });
     }
     req.item = item;
@@ -128,19 +127,15 @@ router.post('/:id(\\d+)', loadItem, async (req, res, next) => {
         return res.redirect(`/admin/content/${req.item.item_id}`);
       }
     }
-    if (req.item.isImpactStat && (!input.title || !/^\d[\d,]*(?:\+)?$/.test(input.summary) || !input.body)) {
-      flash(req, 'error', 'Enter a category, numerical value, and descriptive text.');
-      return res.redirect(`/admin/content/${req.item.item_id}`);
-    }
     if (!input.title || !input.body) {
       flash(req, 'error', 'A title and text are required.');
       return res.redirect(`/admin/content/${req.item.item_id}`);
     }
-    if ((req.item.item_type === 'story' || req.item.section?.photo || req.item.isImpactStat) && req.storyPhotoError) {
+    if ((req.item.item_type === 'story' || req.item.section?.photo) && req.storyPhotoError) {
       flash(req, 'error', req.storyPhotoError);
       return res.redirect(`/admin/content/${req.item.item_id}`);
     }
-    if (req.item.item_type === 'story' || req.item.section?.photo || req.item.isImpactStat) input.photo = req.storyPhoto;
+    if (req.item.item_type === 'story' || req.item.section?.photo) input.photo = req.storyPhoto;
     const versionId = await content.saveDraft(req.item.item_id, input, req.user);
     await audit.record(req, 'content.draft', { type: 'content', id: req.item.item_id }, { versionId });
     // Editors can save and publish in one step.

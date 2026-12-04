@@ -30,21 +30,6 @@ test('pillar grants fail closed and legacy flags do not split field reporting', 
   const restricted = await create('field', 'education@test.invalid', 1);
   const manager = await create('editor', 'manager@test.invalid', null);
   const admin = await create('admin', 'admin@test.invalid', null);
-  const initialImpact = await content.publicImpact();
-  assert.equal(initialImpact.length, 6);
-  assert.equal(initialImpact.find(item => item.slug === 'impact-stat-education').value, '977');
-  const editableImpact = (await content.listItems({})).find(item => item.slug === 'impact-stat-education');
-  assert.ok(editableImpact, 'impact figures appear in Site Content');
-  const replacementPhoto = Buffer.from('test impact image');
-  const draftVersion = await content.saveDraft(editableImpact.id, {
-    title: 'Education and learning', summary: '978', body: 'Children kept in school through school fees.',
-    photo: { data: replacementPhoto, type: 'image/png' },
-  }, admin);
-  await content.publish(editableImpact.id, draftVersion, admin);
-  const publishedImpact = await content.publicImpact();
-  assert.equal(publishedImpact.find(item => item.slug === 'impact-stat-education').value, '978');
-  assert.equal(publishedImpact.find(item => item.slug === 'impact-stat-education').category, 'Education and learning');
-  assert.deepEqual(Buffer.from((await content.getImpactPhoto(draftVersion)).data), replacementPhoto, 'published image persists in existing content version storage');
   await assert.rejects(create('field', 'missing@test.invalid', null), /staff_pillar_assignment/);
   assert.equal(all.mustChangePassword, true);
   assert.equal(all.allPillars, true);
@@ -75,16 +60,14 @@ test('pillar grants fail closed and legacy flags do not split field reporting', 
   assert.equal((await entries.saveFromDevice(manager, movingReport)).result, 'saved');
   assert.equal((await entries.saveFromDevice(manager, { ...movingReport, businessId: school, changeId: randomUUID(), baseVersion: 1 })).result, 'saved');
   assert.equal((await entries.review(admin, demoReport.clientId, 'approved')).reviewStatus, 'approved');
-  assert.equal((await content.publicResults()).approvedFieldReports, 0, 'approved reports attached to demo businesses stay out of public totals');
   assert.deepEqual(await metrics.totals(admin), { peopleServed: 0, activeBusinesses: 7, employees: 2, approvedEntries: 1 });
   const realReport = record(school);
   assert.equal((await entries.saveFromDevice(all, realReport)).result, 'saved');
   assert.equal((await entries.review(manager, realReport.clientId, 'approved')).reviewStatus, 'approved');
   assert.equal((await metrics.totals(admin)).approvedEntries, 2);
   const publicResults = await content.publicResults();
-  assert.equal(publicResults.approvedFieldReports, 1);
-  assert.equal(publicResults.activeBusinesses, 1);
-  assert.equal(publicResults.peopleEmployed, 3);
+  assert.equal(publicResults.activeBusinesses, 2);
+  assert.equal(publicResults.peopleEmployed, 6);
   // Public snapshots exclude pending and rejected reports and inactive businesses.
   const inactiveReport = { ...record(inactive), employees: 99 };
   await entries.saveFromDevice(all, inactiveReport);
@@ -97,17 +80,15 @@ test('pillar grants fail closed and legacy flags do not split field reporting', 
   await entries.review(manager, rejected.clientId, 'rejected');
   const unreported = await id('No approved reports', 1, false);
   let live = await content.publicResults();
-  assert.equal(live.approvedFieldReports, 1, 'inactive demo reports are not public reports');
-  assert.equal(live.peopleEmployed, 3);
-  assert.equal(live.activeBusinesses, 1);
+  assert.equal(live.peopleEmployed, 6);
+  assert.equal(live.activeBusinesses, 2);
   assert.deepEqual(live.locations, []);
   const newer = { ...record(school), periodMonth: '2026-12', employees: 5 };
   await entries.saveFromDevice(all, newer);
   await entries.review(manager, newer.clientId, 'approved');
   await pg.query('UPDATE businesses SET province=\'Guadalcanal\', latitude=-9.435678, longitude=160.123456 WHERE business_id=$1', [school]);
   live = await content.publicResults();
-  assert.equal(live.approvedFieldReports, 2, 'a newly approved report appears in the total');
-  assert.equal(live.peopleEmployed, 5, 'latest snapshot replaces prior counts');
+  assert.equal(live.peopleEmployed, 8, 'latest snapshot replaces prior counts');
   assert.equal((await metrics.totals(admin)).employees, 2);
   assert.deepEqual(live.locations, [{ province: 'Guadalcanal', businesses: 1 }]);
   assert.doesNotMatch(JSON.stringify(live), /Real school|village water station|2026-12|latitude|longitude/);
@@ -132,7 +113,6 @@ test('pillar grants fail closed and legacy flags do not split field reporting', 
   assert.equal((await entries.pageForAdmin(admin, { status: 'approved', serviceOnly: true })).total, 3);
   assert.equal((await entries.pageForAdmin(restricted, { status: 'approved' })).total, (await metrics.totals(restricted)).approvedEntries);
   assert.equal((await content.publicResults()).serviceEncounters, 18);
-  assert.equal((await content.publicResults()).approvedFieldReports, 5, 'distinct approved reports count once; pending, rejected and demo reports do not count');
 
   // Load Calvin’s existing populate script only into the disposable test database.
   const before = await metrics.totals(admin);

@@ -17,22 +17,6 @@ const menu = document.querySelector('.menu-toggle');
 const navigation = document.querySelector('#site-nav');
 const desktop = window.matchMedia('(min-width: 53rem)');
 
-const approvedReportCount = document.querySelector('[data-approved-field-reports]');
-if (approvedReportCount) {
-  const refreshApprovedReportCount = async () => {
-    try {
-      const response = await fetch('/api/public/results', { headers: { Accept: 'application/json' }, cache: 'no-store' });
-      if (!response.ok) return;
-      const result = await response.json();
-      if (Number.isInteger(result.approvedFieldReports) && result.approvedFieldReports >= 0) {
-        approvedReportCount.textContent = String(result.approvedFieldReports);
-      }
-    } catch { /* Keep the server-rendered count if the API is unavailable. */ }
-  };
-  void refreshApprovedReportCount();
-  window.setInterval(refreshApprovedReportCount, 30_000);
-}
-
 function setMenu(open) {
   menu.hidden = desktop.matches;
   menu.textContent = open ? 'Close menu' : 'Menu';
