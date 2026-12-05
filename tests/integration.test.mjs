@@ -399,7 +399,7 @@ test('turning testing off invalidates sessions that skipped MFA', () => {
     const {loadUser}=require('./srca-admin/lib/middleware');
     let destroyed=false,redirected=false;
     loadUser({session:{userId:1,mfaBypassed:true,destroy:cb=>{destroyed=true;cb();}}},
-      {redirect:url=>{assert.equal(url,'/login');redirected=true;}},()=>{throw Error('Must not authenticate');})
+      {redirect:url=>{assert.ok(url.startsWith('/login?next='), 'rejected sessions should keep the destination');redirected=true;}},()=>{throw Error('Must not authenticate');})
       .then(()=>{assert.ok(destroyed&&redirected);});
   `;
   const result = spawnSync(process.execPath, ['-e', code], { env: environment({ NODE_ENV: 'production', MFA_TEST_MODE: 'off' }), encoding: 'utf8' });

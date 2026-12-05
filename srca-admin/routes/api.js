@@ -40,7 +40,12 @@ router.get('/session', (req, res) => {
 router.get('/reference', async (req, res, next) => {
   try {
     const [businesses, staff, pillars] = await Promise.all([entries.listBusinesses(req.user), entries.listWorkers(req.user), require('../lib/users').listPillars()]);
-    res.json({ businesses, staff, pillars: pillars.filter(p => canUsePillar(req.user, p.id)), asOf: new Date().toISOString() });
+    // In production (real database) the phone must only see real SRCA
+    // businesses — demo/test rows are for local development and must not be
+    // selectable by field staff. In demo mode (no database) everything is
+    // demo by design, so keep them so the flow stays exercisable locally.
+    const visible = require('../lib/db').configured ? businesses.filter(b => !b.isDemo) : businesses;
+    res.json({ businesses: visible, staff, pillars: pillars.filter(p => canUsePillar(req.user, p.id)), asOf: new Date().toISOString() });
   } catch (err) {
     next(err);
   }

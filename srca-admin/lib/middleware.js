@@ -18,16 +18,36 @@ const { SCREENS, staffHome } = require('./screens');
 async function loadUser(req, res, next) {
   try {
     req.user = null;
+    // When a session is rejected, remember where the person was headed so a
+    // re-sign-in returns them there. Never send them to a bare /login and
+    // strand a form they were mid-way through.
     const rejectSession = (revoked = false) => req.session.destroy(() => {
       if (req.path?.startsWith('/api/')) return res.status(revoked ? 403 : 401).json({ error: revoked ? 'role' : 'signed-out' });
-      res.redirect('/login');
+      let back = '/admin';
+      if (req.method === 'GET') back = req.originalUrl;
+      else if (typeof req.get === 'function') {
+        const referer = req.get('referer');
+        if (referer) { try { back = new URL(referer).pathname; } catch { /* keep /admin */ } }
+      }
+      res.redirect(`/login?next=${encodeURIComponent(back)}`);
     });
     // Turning testing off also invalidates sessions created without MFA.
     if (req.session.mfaBypassed && !mfaTesting) {
       return rejectSession();
     }
     if (req.session.userId) {
-      const user = await users.findById(req.session.userId);
+      let user;
+      try {
+        user = await users.findById(req.session.userId);
+      } catch (err) {
+        // The user row could not be read (database/session-store hiccup).
+        // Treat it as signed-out for this request WITHOUT destroying the
+        // session: destroying it here would also throw away a form POST that
+        // is mid-flight (the draft the person just typed). The error page
+        // tells them to retry; the session survives.
+        if (req.path?.startsWith('/api/')) return res.status(503).json({ error: 'server' });
+        return next(err);
+      }
       if (user && user.isActive) req.user = user;
       else return rejectSession(true);
     }
